@@ -2,7 +2,7 @@
 // walks into it, kicked, slammed by a blast, seen and shot through where holed.
 
 import { clamp } from '../core/math.js';
-import { KNOCK, MATERIALS, MAT } from './materials.js';
+import { KNOCK, MAT } from './materials.js';
 import { RES } from './voxels.js';
 
 const HIGH = 2.05, OPENS = 1.52;
@@ -100,7 +100,7 @@ export function tear(world, d) {
   world.sightVersion++;
   const [ex, ey] = leafEnd(d);
   for (let k = 0; k < 5; k++) world.emit({ kind: 'broke', x: d.x + ((ex - d.x) * k) / 5, y: d.y + ((ey - d.y) * k) / 5, z: 0.3 + k * 0.3, m: d.m, count: 26, push: [0, 0, 1] });
-  world.rubble((d.x + ex) / 2, (d.y + ey) / 2, MATERIALS[d.m].breaks);
+  world.rubble((d.x + ex) / 2, (d.y + ey) / 2, d.m);
 }
 
 /** Moves the leaves, and works out which way a person pushes one. */

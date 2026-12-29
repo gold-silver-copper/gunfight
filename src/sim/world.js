@@ -214,8 +214,8 @@ export class World {
     this.stain(x, y, r, 'soot');
   }
 
-  rubble(x, y, breaks) {
-    this.stain(x + this.rng.range(-0.2, 0.2), y + this.rng.range(-0.2, 0.2), this.rng.range(0.2, 0.45), 'rubble', { breaks });
+  rubble(x, y, m) {
+    this.stain(x + this.rng.range(-0.2, 0.2), y + this.rng.range(-0.2, 0.2), this.rng.range(0.2, 0.45), 'rubble', { m });
   }
 
   /** Blood thrown on past a body by what went through it. */
