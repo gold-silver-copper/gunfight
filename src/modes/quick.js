@@ -28,8 +28,8 @@ export class QuickFight {
   }
 
   step() {
-    if (this.over) return;
     this.world.step();
+    if (this.over) return;
     this.clock += 1 / 60;
     if (this.me.state === 'dead') this.over = 'dead';
     else if (this.g.rooms.every((r) => r.clear)) this.over = 'cleared';
@@ -128,8 +128,8 @@ export class Sandbox {
   }
 
   step() {
-    if (this.over) return;
     this.world.step();
+    if (this.over) return;
     this.clock += 1 / 60;
     if (this.me.state === 'dead') this.over = 'dead';
   }

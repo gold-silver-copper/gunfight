@@ -70,6 +70,9 @@ vec3 lampLight(vec2 p) {
 }
 /* What the eye makes of a lit colour at a place. */
 vec3 finish(vec3 c, vec2 p, float s, float known) {
+  // Bright things ease toward white's edge together, so none loses its colour.
+  float top = max(c.r, max(c.g, c.b));
+  if (top > 0.55) c *= (0.55 + 0.45 * (1.0 - exp((0.55 - top) / 0.8))) / top;
   float g = dot(c, vec3(0.3, 0.55, 0.15));
   vec3 dim = mix(vec3(g), c, 0.35) * known * vec3(0.86, 0.94, 1.08);
   vec3 o = mix(dim, c, s);
@@ -422,7 +425,7 @@ void main() {
   const float W[5] = float[5](0.227, 0.195, 0.122, 0.054, 0.016);
   for (int k = -4; k <= 4; k++) {
     vec3 c = texture(uPicture, vUv + uStep * float(k)).rgb;
-    if (uFirst > 0.5) c *= smoothstep(0.86, 1.0, max(c.r, max(c.g, c.b)));
+    if (uFirst > 0.5) c *= smoothstep(0.93, 1.0, max(c.r, max(c.g, c.b)));
     s += c * W[abs(k)];
   }
   oColour = vec4(s, 1.0);

@@ -413,11 +413,12 @@ class App {
     if (this.renderer.of === w) this.renderer.marks.follow(w.events);
     this.audio.hear(w);
     if (w.steps % 30 === 0) bindQuick(w, me);
-    if (s.over) this.ended();
+    if (s.over && this.endedOf !== s) this.ended();
   }
 
   ended() {
     const s = this.session;
+    this.endedOf = s;
     this.kit.hide();
     if (s.over === 'cleared') {
       const key = s.options.theme ?? 'drawn', best = this.settings.best;
@@ -426,7 +427,7 @@ class App {
     }
     if (s.over !== 'dead') this.audio.play('done', { gain: 0.8 });
     const at = s;
-    setTimeout(() => { if (this.session === at) this.pages.show(s.over, s); }, s.over === 'dead' ? 1300 : 350);
+    setTimeout(() => { if (this.session === at) this.pages.show(s.over, s); }, s.over === 'dead' ? 1500 : s.over === 'cleared' ? 1700 : 350);
   }
 
   frame(now) {
@@ -439,13 +440,15 @@ class App {
     const s = this.session;
     if (!s) return;
     const began = performance.now();
-    const running = !this.pages.open && s.begun && !s.over;
+    // A fight that is over goes on until its page comes up, so the last to
+    // fall is seen to fall.
+    const running = !this.pages.open && s.begun && (!s.over || s.kind !== 'days');
     if (running) {
       this.owed = Math.min(this.owed + dt, CATCH_UP * DT);
       while (this.owed >= DT && !this.pages.open) {
         this.owed -= DT;
         this.step();
-        if (this.session !== s || s.over) break;
+        if (this.session !== s || (s.over && s.kind === 'days')) break;
       }
     }
     if (this.session !== s) return;

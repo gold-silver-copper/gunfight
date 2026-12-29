@@ -33,14 +33,16 @@ const STRAINED = 60000;
 export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36) {
   const v = world.vox;
   const cx = Math.floor(x * RES), cy = Math.floor(y * RES), cz = Math.floor(z * RES) + v.ground;
-  let left = energy, count = 0, main = 0;
+  let left = energy, count = 0, main = 0, edge = widest;
   const out = [];
   for (const [ox, oy, oz, d] of NEAR) {
-    if (left < 1 || d * VOX > widest) break;
+    if (left < 1 || d * VOX > edge) break;
     const vx = cx + ox, vy = cy + oy, vz = cz + oz;
     const raw = v.raw(vx, vy, vz);
     if (raw === 0) continue;
     const m = raw & 127;
+    // What was struck says how far to look: no further than it lets a blow go.
+    if (edge === widest) edge = Math.min(widest, Math.max(d * VOX, MATERIALS[m].reach) + VOX);
     if (d * VOX > MATERIALS[m].reach && d > 1) continue;
     const key = vx + v.nx * (vy + v.ny * vz);
     const had = world.strain.get(key) || 0;
@@ -85,16 +87,21 @@ export function burst(world, x, y, z, energy, radius) {
   for (let bz = Math.max(g >> 3, Math.floor((cz - r) / 8)); bz <= Math.min(v.bz - 1, Math.floor((cz + r) / 8)); bz++) {
     for (let by = Math.max(0, Math.floor((cy - r) / 8)); by <= Math.min(v.by - 1, Math.floor((cy + r) / 8)); by++) {
       for (let bx = Math.max(0, Math.floor((cx - r) / 8)); bx <= Math.min(v.bx - 1, Math.floor((cx + r) / 8)); bx++) {
-        if (v.index[v.brickAt(bx, by, bz)] === 0) continue;
+        const slot = v.index[v.brickAt(bx, by, bz)];
+        if (slot === 0) continue;
         const mx = bx * 8 + 4 - cx, my = by * 8 + 4 - cy, mz = bz * 8 + 4 - cz, far = Math.max(1, Math.hypot(mx, my, mz));
         if (far > r + 7) continue;
+        // The most any voxel here can get; matter it cannot mark is passed over.
+        const most = (face / Math.max(4, (far - 7) ** 2)) * 1.28;
+        if (far > 7 && slot < 0 && most < KNOCK[-slot] * 0.35) continue;
         const free = v.walk(x, y, z, mx / far, my / far, mz / far, far * VOX, () => true);
         if (free < (far - 9) * VOX) continue;
         let count = 0, main = 0;
         for (let i = 0; i < 512; i++) {
           const a = bx * 8 + (i & 7), b = by * 8 + ((i >> 3) & 7), c = bz * 8 + (i >> 6);
-          const raw = v.raw(a, b, c);
-          if (raw === 0) continue;
+          const now = v.index[v.brickAt(bx, by, bz)];
+          const raw = now < 0 ? -now : v.store[now * 512 + i];
+          if (raw === 0 || (far > 7 && most < KNOCK[raw & 127] * 0.35)) continue;
           const d2 = Math.max(4, (a + 0.5 - cx) ** 2 + (b + 0.5 - cy) ** 2 + (c + 0.5 - cz) ** 2);
           const m = raw & 127, h = Math.imul((a >> 1) * 73856093 ^ (b >> 1) * 19349663 ^ (c >> 1) * 83492791, 1274126177);
           const got = (face / d2) * (0.72 + 0.56 * (((h ^ (h >>> 15)) & 255) / 255));
