@@ -47,6 +47,27 @@ if (process.argv[3] === 'cold') {
   process.exit(0);
 }
 
+/** The first fight of a fresh process through its host, after so much rehearsal. */
+if (process.argv[3] === 'rehearsed') {
+  const link = await load('src/link/host.js').catch(() => null);
+  if (!link) process.exit(0);
+  const ms = +process.argv[4];
+  let heard;
+  const host = new link.Host((a) => { heard = a; });
+  const began = performance.now();
+  if (ms === 0) host.practice = null;
+  else if (ms > 1000) host.rehearse(ms);
+  host.hear({ id: 1, ask: 'begin', kind: 'quick', options: { seed: +process.argv[5], theme: process.argv[6] } });
+  const waited = performance.now() - began, times = [];
+  for (let k = 0; k < 2000 && !heard.error && !host.session.over; k++) {
+    const { me } = host.session;
+    host.hear({ id: 1, ask: 'go', intents: [null], view: { x: me.x, y: me.y, hw: 16, hh: 10 }, fallback: { hw: 16, hh: 10 }, watched: true });
+    times.push(heard.out.news[0].cost);
+  }
+  row(`${process.argv[6]} ${process.argv[5]}, ${ms === 0 ? 'none' : ms > 1000 ? 'all of it' : 'as on a link'}`, times, `  ready in ${waited.toFixed(0)} ms`);
+  process.exit(0);
+}
+
 const all = { times: [], stages: {} };
 for (const theme of THEMES) for (const seed of [1, 2]) {
   const { world, rooms } = quickFight({ seed, theme });
