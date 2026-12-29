@@ -49,7 +49,9 @@ export class World {
     this.pieces = [];
     this.smokes = [];
     this.strain = new Map();
-    this.loosened = [];
+    /** Bricks that have lost matter, and the question of what still stands round them. */
+    this.loosened = new Set();
+    this.asking = null;
     this.falling = [];
     /** The last blast, while it can still throw what comes loose. */
     this.gust = null;
@@ -86,6 +88,11 @@ export class World {
   emit(event) {
     event.step = this.steps;
     this.events.push(event);
+  }
+
+  /** Notes a voxel gone, for asking later what still stands. */
+  loosen(x, y, z) {
+    this.loosened.add(this.vox.brickAt(x >> 3, y >> 3, z >> 3));
   }
 
   /** A sound someone makes, `z` metres up. */

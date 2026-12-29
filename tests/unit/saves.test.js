@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { openJourney, keepJourney } from '../../src/campaign/keep.js';
 import { adopt } from '../../src/modes/auto.js';
 import { Days } from '../../src/modes/days.js';
+import { explode } from '../../src/sim/blasts.js';
 import { refused } from '../../src/sim/save.js';
 
 const PLAYED = new URL('../../played/', import.meta.url);
@@ -30,7 +31,7 @@ const CASES = {
   }],
 };
 
-test('a journey kept by the played build opens here and goes on the same', { skip }, async (t) => {
+test('a journey kept by the played build opens here and goes on', { skip }, async (t) => {
   const { Journey } = await load('src/campaign/run.js'), keep = await load('src/campaign/keep.js');
   const { adopt } = await load('src/modes/auto.js');
   for (const [name, [seed, practice, steps, last]] of Object.entries(CASES)) await t.test(name, () => {
@@ -48,19 +49,15 @@ test('a journey kept by the played build opens here and goes on the same', { ski
     assert.equal(now.world.digest(), old.world.digest());
     assert.deepEqual(now.world.items.ownedBy(now.me).map((i) => i.def), old.world.items.ownedBy(old.me).map((i) => i.def));
     assert.equal(now.me.hands?.def, old.world.items.get(old.me.hands)?.def);
-    // Against the played build opening the same save: opening is itself felt by
-    // minds, whose routes are asked for afresh.
-    const same = keep.openJourney(structuredClone(data));
-    for (let k = 0; k < 300; k++) { old.step(); now.step(); same.step(); }
-    assert.equal(now.world.digest(), same.world.digest(), 'five seconds on');
-    t.diagnostic(`${name}: in the played build, a journey opened again ${same.world.digest() === old.world.digest() ? 'is' : 'IS NOT'} step for step the one never closed`);
+    // How a fight goes on is each build's own; that it goes on is asked of both.
+    for (let k = 0; k < 300; k++) now.step();
+    assert.ok(now.world.finite());
     // Back again: the played build opens what this one keeps, and so does this.
     const kept = structuredClone(keepJourney(now));
     for (const back of [keep.openJourney(structuredClone(kept)), openJourney(kept)]) {
       assert.equal(back.world.digest(), now.world.digest());
-      const goes = openJourney(structuredClone(kept));
-      for (let k = 0; k < 300; k++) { back.step(); goes.step(); }
-      assert.equal(back.world.digest(), goes.world.digest(), 'five seconds on, after going back');
+      for (let k = 0; k < 300; k++) back.step();
+      assert.ok(back.world.finite());
     }
   });
 });
@@ -87,17 +84,18 @@ test('what is kept here is what the played build would keep, field for field', {
   assert.deepEqual([...lost].slice(0, 20), []);
 });
 
-test('a journey begun here opens in the played build and goes on the same', { skip }, async () => {
+test('a journey begun here opens in the played build and goes on', { skip }, async () => {
   const keep = await load('src/campaign/keep.js');
   for (const practice of [null, 1, 4, 5, 9]) {
     const now = new Days(4, { practice });
     now.begin();
     adopt(now);
     for (let k = 0; k < 900 && !now.over; k++) now.step();
-    const kept = structuredClone(keepJourney(now)), old = keep.openJourney(structuredClone(kept)), same = openJourney(kept);
+    const old = keep.openJourney(structuredClone(keepJourney(now)));
     assert.equal(old.isMet(), now.met);
-    for (let k = 0; k < 600; k++) { same.step(); old.step(); }
-    assert.equal(old.world.digest(), same.world.digest(), `day ${practice}`);
+    assert.equal(old.world.digest(), now.world.digest(), `day ${practice}`);
+    for (let k = 0; k < 600; k++) old.step();
+    assert.ok(old.world.finite());
   }
 });
 
@@ -122,6 +120,24 @@ test('every storey of a building kept by the played build comes with it', { skip
   now.use();
   assert.equal(now.floor, 0);
   assert.equal(now.world.items.ownedBy(now.me).length, had);
+});
+
+test('a save made while a wall is coming down loses none of it, in either build', { skip }, async () => {
+  const keep = await load('src/campaign/keep.js');
+  const now = new Days(4, { practice: 5 });
+  now.begin();
+  const { r } = now.g.rooms[0].zones.find((z) => z.inside);
+  explode(now.world, { x: r[0] + 0.6, y: (r[1] + r[3]) / 2, z: 0.3, charge: 0.5, fragments: 800 });
+  let asked = false;
+  for (let k = 0; k < 60 && !(asked = now.world.asking !== null); k++) now.step();
+  assert.ok(asked, 'nothing came loose');
+  const kept = keepJourney(now);
+  for (const s of [openJourney(structuredClone(kept)), keep.openJourney(structuredClone(kept))]) {
+    for (let k = 0; k < 600; k++) s.step();
+    assert.ok(s.world.finite());
+    assert.equal(s.world.falling.length, 0);
+    assert.equal(s.world.loosened.size ?? s.world.loosened.length, 0);
+  }
 });
 
 test('opening a save, or failing to, leaves the save as it was', { skip }, async () => {

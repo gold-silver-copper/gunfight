@@ -65,7 +65,7 @@ jobs:
             node $tree/tools/bank.mjs artifacts/sounds${tree#.} && (cd artifacts/sounds${tree#.} && sha256sum * > ../sounds${tree#.}.txt); rm -r artifacts/sounds${tree#.}
           done
           node tools/compare.mjs artifacts/fights.jsonl artifacts/fightsbase.jsonl
-          for tree in . base; do [ ! -d $tree/tools ] || { echo "== slow steps, $tree"; node tools/spikes.mjs $tree; }; done | tee artifacts/spikes.txt
+          for tree in . base; do [ ! -d $tree/tools ] || { echo "== slow steps, $tree"; node tools/spikes.mjs $tree cold; node tools/spikes.mjs $tree; }; done | tee artifacts/spikes.txt
           [ ! -f artifacts/soundsbase.txt ] || diff -q artifacts/sounds.txt artifacts/soundsbase.txt || echo "sounds differ"
       - uses: actions/upload-artifact@v5
         if: always()

@@ -36,6 +36,17 @@ function timed(world, steps, each = () => {}) {
   return { times, stages };
 }
 
+/** One fight three times over in a fresh process: how much of a spike is code never run before. */
+if (process.argv[3] === 'cold') {
+  for (const pass of ['first time', 'again', 'and again']) {
+    const s = new QuickFight({ seed: 2, theme: 'office' });
+    adopt(s);
+    const { times, stages } = timed({ step() { lead(s); s.world.view = { x: s.me.x, y: s.me.y, hw: 16, hh: 10 }; s.step(); }, set probe(f) { s.world.probe = f; } }, 2000);
+    row(`office 2, ${pass}`, times, `  minds ${at(stages.minds, 1).toFixed(2)}  hearing ${at(stages.hearing, 1).toFixed(2)}`);
+  }
+  process.exit(0);
+}
+
 const all = { times: [], stages: {} };
 for (const theme of THEMES) for (const seed of [1, 2]) {
   const { world, rooms } = quickFight({ seed, theme });
@@ -48,7 +59,7 @@ for (const theme of THEMES) for (const seed of [1, 2]) {
     const n = k / 40;
     for (const z of n % 3 === 2 ? [zones[n], zones[n - 1]] : [zones[n]]) explode(world, { x: z.r[0] + 0.6, y: (z.r[1] + z.r[3]) / 2, z: 0.3, charge: n % 4 === 3 ? 0.5 : 0.25, fragments: 800, reach: 15 });
   });
-  row(`wreck ${theme} ${seed}`, times, `  voxel edits ${world.vox.edits - before}  still falling ${world.falling.length + world.loosened.length}`);
+  row(`wreck ${theme} ${seed}`, times, `  voxel edits ${world.vox.edits - before}  still falling ${world.falling.length} pieces, ${world.loosened.size ?? world.loosened.length} loosened`);
   all.times.push(...times);
   for (const [k, v] of Object.entries(stages)) (all.stages[k] ??= []).push(...v);
 }

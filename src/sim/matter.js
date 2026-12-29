@@ -17,12 +17,6 @@ for (let z = -12; z <= 12; z++) {
 }
 NEAR.sort((a, b) => a[3] - b[3] || a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
 
-/** The six ways on, down last: a stack takes the last first. */
-const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-/** The voxels a loose piece is looked for among before bricks are used. */
-const SMALL = 2500;
-/** The bricks one hanging piece is followed through before it counts as held. */
-const LARGE = 6000;
 /** Strain is forgotten, oldest first, past this many strained voxels. */
 const STRAINED = 60000;
 
@@ -34,7 +28,6 @@ export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36) 
   const v = world.vox;
   const cx = Math.floor(x * RES), cy = Math.floor(y * RES), cz = Math.floor(z * RES) + v.ground;
   let left = energy, count = 0, main = 0, fuel = false, edge = widest;
-  const out = [];
   for (const [ox, oy, oz, d] of NEAR) {
     if (left < 1 || d * VOX > edge) break;
     const vx = cx + ox, vy = cy + oy, vz = cz + oz;
@@ -51,7 +44,7 @@ export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36) 
       left -= price;
       world.strain.delete(key);
       v.set(vx, vy, vz, 0);
-      out.push([vx, vy, vz]);
+      world.loosen(vx, vy, vz);
       count++;
       main = m;
       fuel ||= m === MAT.fuel;
@@ -69,184 +62,197 @@ export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36) 
   }
   if (count > 0) {
     world.emit({ kind: 'broke', x, y, z, m: main, count, push, fuel });
-    world.loosened.push(...out);
   }
   return { count, left, m: main };
 }
 
-/**
- * A blast: every voxel `from` to `radius` metres off (reckoned by bricks) gets what reaches its face there,
- * thinning by the square of the way, and goes if that is more than its
- * material's price. What stands in front shelters what is behind it.
- */
-export function burst(world, x, y, z, energy, from, radius) {
-  const v = world.vox, g = v.ground;
-  const cx = x * RES, cy = y * RES, cz = z * RES + g, r = radius * RES;
-  const face = energy / (4 * Math.PI);
-  const heard = new Map();
-  let broken = 0;
+/** The bricks a blast at a place can reach into, nearest first. */
+export function inReach(world, { x, y, z }, radius) {
+  const v = world.vox, g = v.ground, cx = x * RES, cy = y * RES, cz = z * RES + g, r = radius * RES;
+  const out = [];
   for (let bz = Math.max(g >> 3, Math.floor((cz - r) / 8)); bz <= Math.min(v.bz - 1, Math.floor((cz + r) / 8)); bz++) {
     for (let by = Math.max(0, Math.floor((cy - r) / 8)); by <= Math.min(v.by - 1, Math.floor((cy + r) / 8)); by++) {
       for (let bx = Math.max(0, Math.floor((cx - r) / 8)); bx <= Math.min(v.bx - 1, Math.floor((cx + r) / 8)); bx++) {
-        const slot = v.index[v.brickAt(bx, by, bz)];
-        if (slot === 0) continue;
-        const mx = bx * 8 + 4 - cx, my = by * 8 + 4 - cy, mz = bz * 8 + 4 - cz, far = Math.max(1, Math.hypot(mx, my, mz));
-        if (far > r + 7 || far < from * RES || (from === 0 && far >= r)) continue;
-        // The most any voxel here can get; matter it cannot mark is passed over.
-        const most = (face / Math.max(4, (far - 7) ** 2)) * 1.28;
-        if (far > 7 && slot < 0 && most < HOLDS[-slot] * 0.35) continue;
-        const free = v.walk(x, y, z, mx / far, my / far, mz / far, far * VOX, () => true);
-        if (free < (far - 9) * VOX) continue;
-        let count = 0, main = 0, fuel = false, own = slot > 0 ? slot : 0;
-        for (let i = 0; i < 512; i++) {
-          const a = bx * 8 + (i & 7), b = by * 8 + ((i >> 3) & 7), c = bz * 8 + (i >> 6);
-          const raw = own === 0 ? -slot : v.store[own * 512 + i];
-          if (raw === 0 || (far > 7 && most < HOLDS[raw & 127] * 0.35)) continue;
-          const d2 = Math.max(4, (a + 0.5 - cx) ** 2 + (b + 0.5 - cy) ** 2 + (c + 0.5 - cz) ** 2);
-          const m = raw & 127, h = Math.imul((a >> 1) * 73856093 ^ (b >> 1) * 19349663 ^ (c >> 1) * 83492791, 1274126177);
-          const got = (face / d2) * (0.72 + 0.56 * (((h ^ (h >>> 15)) & 255) / 255));
-          if (got >= HOLDS[m]) {
-            if (own === 0) own = v.slotFor(v.brickAt(bx, by, bz));
-            v.store[own * 512 + i] = 0;
-            world.loosened.push([a, b, c]);
-            count++;
-            main = m;
-            fuel ||= m === MAT.fuel;
-          } else if (got > HOLDS[m] * 0.35 && !(raw & CRACK)) {
-            if (own === 0) own = v.slotFor(v.brickAt(bx, by, bz));
-            v.store[own * 512 + i] = m | CRACK;
-          }
-        }
-        // The brick is told of once, not for every voxel in it.
-        if (own > 0) v.touch(bx, by, bz, count);
-        if (count === 0) continue;
-        broken += count;
-        // Told in lumps, so a wall coming down is a dozen sounds, not a thousand.
-        const key = `${main},${bx >> 1},${by >> 1}`, e = heard.get(key);
-        if (e) {
-          e.count += count;
-          e.fuel ||= fuel;
-        }
-        else heard.set(key, { kind: 'broke', x: (bx * 8 + 4) * VOX, y: (by * 8 + 4) * VOX, z: (bz * 8 + 4 - g) * VOX, m: main, count, fuel, push: [(mx / far) * 6, (my / far) * 6, 2] });
+        const brick = v.brickAt(bx, by, bz), far = Math.hypot(bx * 8 + 4 - cx, by * 8 + 4 - cy, bz * 8 + 4 - cz);
+        if (v.index[brick] !== 0 && far < r + 7) out.push([brick, far]);
       }
     }
   }
-  for (const e of [...heard.values()].sort((p, q) => q.count - p.count).slice(0, 14)) world.emit(e);
-  return broken;
-}
-
-/** Voxels looked at in one step while asking what still stands. */
-const LOOKS = 5000;
-
-/**
- * Drops whatever breaking left without footing. A big break is worked through
- * over several steps, and not while an earlier one is still letting go: what
- * hangs would only be found again.
- */
-export function collapse(world) {
-  const seeds = world.loosened;
-  if (seeds.length === 0 || world.falling.length > 0) return;
-  const v = world.vox;
-  const seen = new Set();
-  const spent = { looks: 0 };
-  let done = 0;
-  for (; done < seeds.length && spent.looks < LOOKS; done++) {
-    const [x, y, z] = seeds[done];
-    spent.looks++;
-    for (const [ox, oy, oz] of SIDES) {
-      const a = x + ox, b = y + oy, c = z + oz;
-      if (v.raw(a, b, c) === 0 || seen.has(a + v.nx * (b + v.ny * c))) continue;
-      const piece = follow(v, a, b, c, seen, spent);
-      if (piece) looseFrom(world, piece);
-    }
-  }
-  world.loosened = done < seeds.length ? seeds.slice(done) : [];
+  return out.sort((a, b) => a[1] - b[1]).map(([brick]) => brick);
 }
 
 /**
- * The voxels joined to a start that nothing holds up, or null if held. The
- * way down is always tried first, so what stands is found standing at once and
- * only what has really come away is walked through whole.
+ * A blast strikes the next `most` of its bricks: every voxel gets what reaches
+ * its face there, thinning by the square of the way, and goes if that is more
+ * than its material's price. What stands in front shelters what is behind it.
  */
-function follow(v, x, y, z, seen, spent) {
-  const { nx, ny } = v, layer = nx * ny;
-  const start = x + nx * (y + ny * z);
-  const mine = new Set([start]);
-  const stack = [start];
-  const list = [];
-  while (stack.length > 0) {
-    const at = stack.pop();
-    spent.looks++;
-    const c = Math.floor(at / layer), rest = at - c * layer, b = Math.floor(rest / nx), a = rest - b * nx;
-    if (c < v.ground || seen.has(-at)) return mark(mine, seen);
-    if (mine.size > SMALL) return followBricks(v, x, y, z, seen, mine, spent);
-    list.push([a, b, c]);
-    for (let s = 0; s < 6; s++) {
-      const p = a + SIDES[s][0], q = b + SIDES[s][1], r = c + SIDES[s][2];
-      if (v.raw(p, q, r) === 0) continue;
-      const key = p + nx * (q + ny * r);
-      if (mine.has(key)) continue;
-      mine.add(key);
-      stack.push(key);
-    }
-  }
-  for (const key of mine) seen.add(key);
-  return list;
-}
-
-/** Notes what is held, so the next question that reaches it is answered. */
-function mark(mine, seen) {
-  for (const key of mine) { seen.add(key); seen.add(-key); }
-  return null;
-}
-
-/** The same question for a big piece, brick by brick. */
-function followBricks(v, x, y, z, seen, mine, spent) {
-  const { bx, by, bz } = v, layer = bx * by, footing = v.ground >> 3;
-  const first = (x >> 3) + bx * ((y >> 3) + by * (z >> 3));
-  const got = new Set([first]), stack = [first], list = [];
-  while (stack.length > 0) {
-    const at = stack.pop();
-    spent.looks += 40;
-    const c = Math.floor(at / layer), rest = at - c * layer, b = [rest % bx, Math.floor(rest / bx), c];
-    if (c < footing || list.length > LARGE) return mark(mine, seen);
-    list.push(b);
-    for (let s = 0; s < 6; s++) {
-      const n = [b[0] + SIDES[s][0], b[1] + SIDES[s][1], c + SIDES[s][2]];
-      if (n[0] < 0 || n[1] < 0 || n[2] < 0 || n[0] >= bx || n[1] >= by || n[2] >= bz) continue;
-      const k = n[0] + bx * (n[1] + by * n[2]);
-      if (got.has(k) || v.index[k] === 0 || !joined(v, b, n, s)) continue;
-      got.add(k);
-      stack.push(k);
-    }
-  }
-  const out = [];
-  for (const [p0, q0, r0] of list) {
+export function burst(world, { x, y, z, todo }, energy, most) {
+  const v = world.vox, g = v.ground;
+  const cx = x * RES, cy = y * RES, cz = z * RES + g;
+  const face = energy / (4 * Math.PI);
+  const heard = new Map();
+  for (const brick of todo.splice(0, most)) {
+    const slot = v.index[brick];
+    if (slot === 0) continue;
+    const bx = brick % v.bx, by = Math.floor(brick / v.bx) % v.by, bz = Math.floor(brick / (v.bx * v.by));
+    const mx = bx * 8 + 4 - cx, my = by * 8 + 4 - cy, mz = bz * 8 + 4 - cz, far = Math.max(1, Math.hypot(mx, my, mz));
+    // The most any voxel here can get; matter it cannot mark is passed over.
+    const best = (face / Math.max(4, (far - 7) ** 2)) * 1.28;
+    if (far > 7 && slot < 0 && best < HOLDS[-slot] * 0.35) continue;
+    const free = v.walk(x, y, z, mx / far, my / far, mz / far, far * VOX, () => true);
+    if (free < (far - 9) * VOX) continue;
+    let count = 0, main = 0, fuel = false, own = slot > 0 ? slot : 0;
     for (let i = 0; i < 512; i++) {
-      const p = p0 * 8 + (i & 7), q = q0 * 8 + ((i >> 3) & 7), r = r0 * 8 + (i >> 6);
-      if (v.raw(p, q, r) !== 0) {
-        out.push([p, q, r]);
-        seen.add(p + v.nx * (q + v.ny * r));
+      const a = bx * 8 + (i & 7), b = by * 8 + ((i >> 3) & 7), c = bz * 8 + (i >> 6);
+      const raw = own === 0 ? -slot : v.store[own * 512 + i];
+      if (raw === 0 || (far > 7 && best < HOLDS[raw & 127] * 0.35)) continue;
+      const d2 = Math.max(4, (a + 0.5 - cx) ** 2 + (b + 0.5 - cy) ** 2 + (c + 0.5 - cz) ** 2);
+      const m = raw & 127, h = Math.imul((a >> 1) * 73856093 ^ (b >> 1) * 19349663 ^ (c >> 1) * 83492791, 1274126177);
+      const got = (face / d2) * (0.72 + 0.56 * (((h ^ (h >>> 15)) & 255) / 255));
+      if (got >= HOLDS[m]) {
+        if (own === 0) own = v.slotFor(brick);
+        v.store[own * 512 + i] = 0;
+        count++;
+        main = m;
+        fuel ||= m === MAT.fuel;
+      } else if (got > HOLDS[m] * 0.35 && !(raw & CRACK)) {
+        if (own === 0) own = v.slotFor(brick);
+        v.store[own * 512 + i] = m | CRACK;
+      }
+    }
+    // The brick is told of once, not for every voxel in it.
+    if (own > 0) v.touch(bx, by, bz, count);
+    if (count === 0) continue;
+    world.loosened.add(brick);
+    // Told in lumps, so a wall coming down is a dozen sounds, not a thousand.
+    const key = `${main},${bx >> 1},${by >> 1}`, e = heard.get(key);
+    if (e) {
+      e.count += count;
+      e.fuel ||= fuel;
+    }
+    else heard.set(key, { kind: 'broke', x: (bx * 8 + 4) * VOX, y: (by * 8 + 4) * VOX, z: (bz * 8 + 4 - g) * VOX, m: main, count, fuel, push: [(mx / far) * 6, (my / far) * 6, 2] });
+  }
+  for (const e of [...heard.values()].sort((p, q) => q.count - p.count).slice(0, 8)) world.emit(e);
+}
+
+/** Parts of bricks looked at in one step while asking what still stands. */
+const LOOKS = 500;
+/** A hanging piece followed through more parts than this counts as held. */
+const LARGE = 6000;
+/** The six ways on, down last: a stack takes the last first. */
+const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+/** For each way on, the 64 cells of a brick's face and those they meet. */
+const FACES = SIDES.map((_, s) => {
+  const step = 8 ** (s >> 1), out = [];
+  for (let i = 0; i < 512; i++) if (Math.floor(i / step) % 8 === (s & 1 ? 0 : 7)) out.push([i, s & 1 ? i + 7 * step : i - 7 * step]);
+  return out;
+});
+const AIR = new Uint8Array(512), SOLID = new Uint8Array(512).fill(1);
+
+/** Which joined part of a brick each voxel is in, from 1; 0 is air. */
+function partsOf(v, brick) {
+  const slot = v.index[brick];
+  if (slot <= 0) return slot === 0 ? AIR : SOLID;
+  const out = new Uint8Array(512), base = slot * 512, stack = [];
+  let n = 0;
+  for (let from = 0; from < 512; from++) {
+    if (out[from] !== 0 || v.store[base + from] === 0) continue;
+    n = Math.min(255, n + 1);
+    out[from] = n;
+    stack.push(from);
+    while (stack.length > 0) {
+      const i = stack.pop();
+      for (let s = 0; s < 6; s++) {
+        const step = 8 ** (s >> 1), at = Math.floor(i / step) % 8;
+        if (at === (s & 1 ? 0 : 7)) continue;
+        const j = s & 1 ? i - step : i + step;
+        if (out[j] === 0 && v.store[base + j] !== 0) { out[j] = n; stack.push(j); }
       }
     }
   }
   return out;
 }
 
-/** Whether matter in brick b touches matter in its neighbour n on side s. */
-function joined(v, b, n, s) {
-  const axis = s >> 1, up = (s & 1) === 0;
-  for (let i = 0; i < 8; i++) {
-    for (let j = 0; j < 8; j++) {
-      const p = [0, 0, 0];
-      p[axis] = up ? 7 : 0;
-      p[(axis + 1) % 3] = i;
-      p[(axis + 2) % 3] = j;
-      const q = [...p];
-      q[axis] = up ? 0 : 7;
-      if (v.raw(b[0] * 8 + p[0], b[1] * 8 + p[1], b[2] * 8 + p[2]) !== 0
-        && v.raw(n[0] * 8 + q[0], n[1] * 8 + q[1], n[2] * 8 + q[2]) !== 0) return true;
+/**
+ * Asks what still stands where matter was broken, and drops what does not. The
+ * question is about whole bricks' joined parts, not voxels, and each is asked
+ * once: `world.asking` keeps the answers between steps until a break is worked
+ * through. A brick is remembered as it was first seen, so what breaks meanwhile
+ * is left to the next question.
+ */
+export function collapse(world) {
+  if (!world.asking) {
+    if (world.loosened.size === 0 || world.falling.length > 0) return;
+    world.asking = { bricks: [...world.loosened], parts: new Map(), seen: new Map(), search: 0, starts: [], stack: [], mine: [], loose: [] };
+    world.loosened = new Set();
+  }
+  const v = world.vox, q = world.asking, layer = v.bx * v.by, footing = v.ground >> 3;
+  const parts = (brick) => {
+    let p = q.parts.get(brick);
+    if (!p) q.parts.set(brick, (p = partsOf(v, brick)));
+    return p;
+  };
+  /** The brick on side `s` of another, or -1 off the grid. */
+  const beside = (brick, s) => {
+    const x = (brick % v.bx) + SIDES[s][0], y = (Math.floor(brick / v.bx) % v.by) + SIDES[s][1], z = Math.floor(brick / layer) + SIDES[s][2];
+    return x < 0 || y < 0 || z < 0 || x >= v.bx || y >= v.by || z >= v.bz ? -1 : v.brickAt(x, y, z);
+  };
+  for (let looks = 0; looks < LOOKS; looks++) {
+    if (q.stack.length === 0) {
+      // Everything joined to the start has been seen and none of it is held.
+      if (q.mine.length > 0) q.loose.push(q.mine);
+      q.mine = [];
+      if (q.starts.length === 0) {
+        if (q.bricks.length === 0) return letFall(world, q);
+        const brick = q.bricks.pop();
+        for (const b of [brick, ...SIDES.map((_, s) => beside(brick, s))]) {
+          if (b >= 0 && b >= footing * layer) for (let n = Math.max(...parts(b)); n > 0; n--) q.starts.push(b * 256 + n);
+        }
+        continue;
+      }
+      const start = q.starts.pop();
+      if (q.seen.has(start)) continue;
+      q.seen.set(start, ++q.search);
+      q.stack.push(start);
+    }
+    const node = q.stack.pop(), brick = Math.floor(node / 256), part = node % 256, here = parts(brick);
+    q.mine.push(node);
+    let held = brick < footing * layer || q.mine.length > LARGE;
+    for (let s = 0; s < 6 && !held; s++) {
+      const b = beside(brick, s);
+      if (b < 0 || v.index[b] === 0) continue;
+      const there = parts(b);
+      let last = 0;
+      for (const [i, j] of FACES[s]) {
+        const n = there[j];
+        if (here[i] !== part || n === 0 || n === last) continue;
+        last = n;
+        const next = b * 256 + n, by = q.seen.get(next);
+        if (by === undefined) {
+          q.seen.set(next, q.search);
+          q.stack.push(next);
+        // Joined to what an earlier search found held.
+        } else if (by !== q.search) held = true;
+      }
+    }
+    if (held) {
+      q.mine = [];
+      q.stack = [];
     }
   }
-  return false;
+}
+
+/** Lets go of what a question found hanging. */
+function letFall(world, q) {
+  const v = world.vox;
+  world.asking = null;
+  for (const piece of q.loose) {
+    const voxels = [];
+    for (const node of piece) {
+      const brick = Math.floor(node / 256), part = node % 256, p = q.parts.get(brick);
+      const x = (brick % v.bx) * 8, y = (Math.floor(brick / v.bx) % v.by) * 8, z = Math.floor(brick / (v.bx * v.by)) * 8;
+      for (let i = 0; i < 512; i++) if (p[i] === part) voxels.push([x + (i & 7), y + ((i >> 3) & 7), z + (i >> 6)]);
+    }
+    looseFrom(world, voxels);
+  }
 }

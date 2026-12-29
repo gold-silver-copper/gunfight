@@ -4,7 +4,7 @@
 
 import { World } from './world.js';
 import { Items } from './items.js';
-import { Voxels } from './voxels.js';
+import { RES, Voxels } from './voxels.js';
 import { Rng, hash } from '../core/rng.js';
 import { ITEMS } from '../data/catalogue.js';
 
@@ -58,6 +58,9 @@ function* links(world) {
   for (const t of world.thrown) yield [t, 'item'];
 }
 
+/** How many bricks a kept world is across, from its size in metres. */
+const bricksOf = ({ w, h }) => ({ bx: Math.round((w * RES) / 8), by: Math.round((h * RES) / 8) });
+
 /** Turns what a world's copy points at into numbers. */
 function number(world) {
   for (const i of world.items.list.values()) {
@@ -67,8 +70,13 @@ function number(world) {
   for (const t of world.thrown) t.def = t.item.def;
   for (const p of world.people) if (p.held) p.held.item = p.hands.id;
   for (const [o, k] of links(world)) o[k] = o[k]?.id ?? null;
-  const { player, ...rest } = world;
-  return { ...rest, playerId: player?.id ?? null };
+  const { player, asking, loosened, ...rest } = world;
+  // Kept as voxels, every one of the bricks still to be asked about.
+  const { bx, by } = bricksOf(world.vox), cells = [];
+  for (const b of new Set([...loosened, ...(asking ? [...asking.bricks, ...[...asking.starts, ...asking.seen.keys()].map((n) => Math.floor(n / 256))] : [])])) {
+    for (let i = 0; i < 512; i++) cells.push([(b % bx) * 8 + (i & 7), (Math.floor(b / bx) % by) * 8 + ((i >> 3) & 7), Math.floor(b / (bx * by)) * 8 + (i >> 6)]);
+  }
+  return { ...rest, loosened: cells, playerId: player?.id ?? null };
 }
 
 /** And back. */
@@ -80,7 +88,9 @@ function unnumber({ playerId, ...world }) {
     if (by !== undefined) i.place = { ...rest, in: person(by) };
     else if (rest.in !== undefined) i.place.in = item(rest.in);
   }
-  return { ...world, player: person(playerId) };
+  const { bx, by } = bricksOf(world.vox);
+  const loosened = new Set(world.loosened.map(([x, y, z]) => (x >> 3) + bx * ((y >> 3) + by * (z >> 3))));
+  return { ...world, loosened, asking: null, player: person(playerId) };
 }
 
 /** Says why a saved journey cannot be opened, or '' if it can. */

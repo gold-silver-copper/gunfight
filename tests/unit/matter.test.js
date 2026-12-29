@@ -89,7 +89,7 @@ test('what loses its footing falls and becomes still matter again', () => {
   w.vox.box(7.6, 7.6, 1.2, 8.6, 8.6, 1.3, MAT.wood);
   w.ready();
   w.vox.box(8, 8, 0.4, 8.2, 8.2, 0.6, 0);
-  w.loosened.push([260, 260, w.vox.ground + 18]);
+  w.loosen(260, 260, w.vox.ground + 18);
   w.step();
   assert.equal(w.pieces.length, 1);
   assert.equal(w.vox.at(7.8, 7.8, 1.25), 0, 'the top has left its place');
@@ -116,8 +116,8 @@ test('nothing is laid hanging in the air: every prop and every site stands by it
     L.prop(name, 12, 8, 0, new Rng(5));
     w.ready();
     const g = w.vox.ground;
-    for (let z = g; z < w.vox.nz; z += 2) for (let y = 128; y < 384; y += 3) for (let x = 250; x < 520; x += 3) if (w.vox.raw(x, y, z)) w.loosened.push([x, y, z - 1]);
-    for (let k = 0; k < 200 && w.loosened.length > 0; k++) w.step();
+    for (let z = g; z < w.vox.nz; z += 2) for (let y = 128; y < 384; y += 3) for (let x = 250; x < 520; x += 3) if (w.vox.raw(x, y, z)) w.loosen(x, y, z - 1);
+    for (let k = 0; k < 200 && (w.loosened.size > 0 || w.asking); k++) w.step();
     assert.equal(w.pieces.length, 0, `${name} falls when touched`);
   }
 });
@@ -137,7 +137,7 @@ test('a grenade by a thin wall opens a way through; brick keeps standing', () =>
 test('a wall cut off at its foot comes down in more than one step, and all of it', () => {
   const w = field('brick');
   w.vox.box(9.9, 1.9, 0.3, 10.4, 14.1, 0.5, 0);
-  for (let y = 70; y < 440; y += 8) w.loosened.push([322, y, w.vox.ground + 15]);
+  for (let y = 70; y < 440; y += 8) w.loosen(322, y, w.vox.ground + 15);
   let most = 0;
   for (let k = 0; k < 900; k++) { w.step(); most = Math.max(most, w.pieces.length); }
   assert.ok(most > 5, `${most} pieces`);
@@ -151,7 +151,26 @@ test('what a run of blasts loosens is worked off, not kept', () => {
   w.ready();
   for (const y of [4, 7, 10, 12]) explode(w, { x: 8, y, z: 0.2, charge: 0.25, fragments: 800 });
   for (let k = 0; k < 300; k++) w.step();
-  assert.equal(w.loosened.length, 0);
+  assert.equal(w.loosened.size, 0);
+  assert.equal(w.asking, null);
   assert.equal(w.falling.length, 0);
   assert.equal(w.waves.length, 0);
+});
+
+test('what stands on one voxel stands, and falls when that goes, however big it is', () => {
+  const w = field();
+  // A slab on a post of one voxel, over many bricks.
+  w.vox.box(6, 4, 1.5, 14, 12, 1.6, MAT.wood);
+  const g = w.vox.ground;
+  w.vox.fill(320, 256, g, 321, 257, g + 48, MAT.wood);
+  w.ready();
+  w.loosen(321, 256, g + 47);
+  for (let k = 0; k < 30; k++) w.step();
+  assert.equal(w.pieces.length + w.falling.length, 0);
+  assert.notEqual(w.vox.at(7, 5, 1.55), 0);
+  w.vox.set(320, 256, g + 20, 0);
+  w.loosen(320, 256, g + 20);
+  for (let k = 0; k < 900; k++) w.step();
+  assert.equal(w.vox.at(7, 5, 1.55), 0);
+  assert.equal(w.falling.length, 0);
 });
