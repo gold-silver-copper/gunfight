@@ -5,7 +5,7 @@ const SHELF = 'gunfight-1';
 
 async function gather() {
   const cache = await caches.open(SHELF);
-  const seen = new Set(), todo = ['./', 'style.css', 'icon.svg', 'manifest.webmanifest', 'src/main.js'].map((p) => new URL(p, self.registration.scope).href);
+  const seen = new Set(), todo = ['./', 'style.css', 'icon.svg', 'manifest.webmanifest', 'src/main.js', 'src/link/worker.js'].map((p) => new URL(p, self.registration.scope).href);
   while (todo.length > 0) {
     const url = todo.pop();
     if (seen.has(url)) continue;

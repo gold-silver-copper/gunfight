@@ -2,12 +2,9 @@
 
 import { clamp } from './core/math.js';
 import { DT } from './sim/world.js';
-import { bindQuick } from './sim/loadout.js';
 import { loaded } from './sim/weapon.js';
-import { lead } from './modes/auto.js';
-import { Days } from './modes/days.js';
-import { QuickFight, Sandbox } from './modes/quick.js';
-import { keepJourney, openJourney } from './campaign/keep.js';
+import { Far } from './link/far.js';
+import { Mirror } from './link/mirror.js';
 import { refused } from './sim/save.js';
 import { Renderer } from './render/renderer.js';
 import { Effects } from './render/effects.js';
@@ -25,12 +22,8 @@ const JOURNEY = 'journey';
 /** At most this many steps are caught up on in one frame. */
 const CATCH_UP = 3;
 
-/** What each kind of session is called while it is made, and how it is made. */
-const SESSIONS = {
-  quick: ['Laying the ground', (o) => new QuickFight(o)],
-  sandbox: ['Laying the ground', (o) => new Sandbox(o)],
-  days: ['Day one', ({ seed, ...o }) => new Days(seed, o)],
-};
+/** What each kind of session is called while it is made. */
+const MAKING = { quick: 'Laying the ground', sandbox: 'Laying the ground', days: 'Day one' };
 
 class App {
   constructor() {
@@ -40,9 +33,13 @@ class App {
     this.fx = new Effects();
     this.pages = new Pages($('pages'), this);
     this.hud = new Hud($('hud'), this.input);
-    this.kit = new Inventory($('kit'), (a) => { this.queued = a; });
+    this.kit = new Inventory($('kit'), (a) => { this.queued = a; }, async (what, item) => (await this.far.ask('kit', { what, item: item.id })).why);
     this.meter = new Pace(document.body);
+    this.far = new Far(new URLSearchParams(location.search).has('here'));
     this.session = null;
+    /** Steps asked for and not yet told of, and told of and not yet shown. */
+    this.asked = false;
+    this.told = [];
     this.queued = null;
     this.owed = 0;
     this.last = 0;
@@ -106,11 +103,10 @@ class App {
   }
 
   /** Shows a word while something heavy is made, then does it. */
-  async make(words, work) {
+  async make(words, ask, more) {
     this.pages.show('wait', words);
-    await new Promise((done) => { requestAnimationFrame(() => setTimeout(done, 0)); });
     try {
-      return work();
+      return await this.far.ask(ask, more);
     } catch (e) {
       console.error(e);
       await this.toTitle(`That ground could not be made: ${e.message}`);
@@ -120,6 +116,7 @@ class App {
 
   take(session) {
     this.session = session;
+    this.told = [];
     this.owed = 0;
     this.queued = null;
     this.fx.clear();
@@ -133,9 +130,9 @@ class App {
 
   /** Makes a session of a kind and goes to it; without a seed, on a fresh one. */
   async begin(kind, options = {}) {
-    const [words, make] = SESSIONS[kind];
-    const s = await this.make(words, () => make({ ...options, seed: options.seed ?? this.freshSeed() }));
-    if (!s) return;
+    const opening = await this.make(MAKING[kind], 'begin', { kind, options: { ...options, seed: options.seed ?? this.freshSeed() } });
+    if (!opening) return;
+    const s = new Mirror(opening);
     if (s.short > 0) this.hud.note(`ONLY ${options.enemies - s.short} WOULD FIT HERE`);
     this.take(s);
     if (s.begun) this.play();
@@ -152,19 +149,26 @@ class App {
     }
   }
 
-  beginDay() {
-    this.session.begin();
+  /** Has something done to the session, and takes in what came of it. */
+  async have(ask) {
+    const s = this.session, { news } = await this.far.ask(ask);
+    for (const n of news) s.take(n);
+  }
+
+  async beginDay() {
+    await this.have('beginDay');
     this.play();
   }
 
-  rest() {
-    this.session.rest();
+  async rest() {
+    await this.have('rest');
     this.pages.show('day', this.session.card());
   }
 
   async otherRoad() {
-    await this.make('The other road', () => this.session.otherRoad());
-    this.take(this.session);
+    const opening = await this.make('The other road', 'otherRoad');
+    if (!opening) return;
+    this.take(new Mirror(opening));
     this.pages.show('day', this.session.card());
   }
 
@@ -190,6 +194,7 @@ class App {
   }
 
   async toTitle(message = '') {
+    if (this.session) this.far.ask('leave');
     this.session = null;
     this.kit.hide();
     $('hud').hidden = true;
@@ -209,8 +214,9 @@ class App {
     const s = this.session;
     if (s?.kind !== 'days' || s.practice || s.over) return;
     try {
-      await put(JOURNEY, keepJourney(s), (old) => !refused(old));
-      this.savedAt = s.clock;
+      const { data } = await this.far.ask('keep');
+      await put(JOURNEY, data, (old) => !refused(old));
+      this.savedAt = data.clock;
       this.hasSave = true;
       this.hud.note('JOURNEY SAVED');
     } catch (e) {
@@ -224,8 +230,9 @@ class App {
       const data = await get(JOURNEY);
       const why = refused(data);
       if (why) throw new Error(why);
-      const j = await this.make('Back on the road', () => openJourney(data));
-      if (!j) return;
+      const opening = await this.make('Back on the road', 'open', { data });
+      if (!opening) return;
+      const j = new Mirror(opening);
       this.take(j);
       this.savedAt = j.clock;
       if (j.over) this.pages.show(j.over, this.session);
@@ -254,7 +261,7 @@ class App {
     if (this.pages.open || !s) return;
     if (i.take('help')) this.pages.show('controls', 'close');
     if (i.take('journal')) this.pages.show('journal', s);
-    if (i.take('call') && s.kind === 'days' && !this.kit.open) s.call();
+    if (i.take('call') && s.kind === 'days' && !this.kit.open) this.far.ask('call');
     if (this.kit.open) {
       if (i.take('reload')) this.kit.key1('turn');
       if (i.take('rack')) this.kit.key1('unload');
@@ -262,39 +269,61 @@ class App {
     }
   }
 
-  step() {
+  /** What the next step is to do, read from the keys; nothing if it is not theirs to say. */
+  intent() {
     const s = this.session, me = s.me, i = this.input;
-    if (this.watch) {
-      lead(s);
-      i.used();
-    } else if (me.state !== 'dead') {
-      const aim = this.kit.open ? { x: me.aimX, y: me.aimY, z: null } : this.camera.aim(s.world);
-      const intent = i.intent(me.intent, aim);
-      if (this.kit.open) {
-        intent.trigger = false;
-        intent.act = intent.act?.do === 'slot' ? intent.act : null;
-      }
-      if (this.queued) {
-        intent.act = this.queued;
-        this.queued = null;
-      }
-      me.intent = intent;
-      i.used();
+    if (this.watch || me.state === 'dead') return i.used() ?? null;
+    const aim = this.kit.open ? { x: me.aimX, y: me.aimY, z: null } : this.camera.aim(s.world);
+    const intent = i.intent(me.intent, aim);
+    if (this.kit.open) {
+      intent.trigger = false;
+      intent.act = intent.act?.do === 'slot' ? intent.act : null;
     }
-    const was = s.world;
+    if (this.queued) {
+      const { item, to } = this.queued;
+      // Things go by number.
+      intent.act = { ...this.queued, item: item.id, to: { ...to, ...(to.in && { in: to.in.id }), ...(to.item && { item: to.item.id }) } };
+      this.queued = null;
+    }
+    me.intent = intent;
+    i.used();
+    return intent;
+  }
+
+  /** Asks for the steps that are due, unless some are still being played. */
+  async due() {
+    const s = this.session, n = Math.floor(this.owed / DT);
+    if (n === 0 || this.asked) return;
+    this.owed -= n * DT;
+    const { view, fallback } = s.world, watched = !!this.watch;
+    this.asked = true;
+    try {
+      const { news } = await this.far.ask('go', { intents: Array.from({ length: n }, () => this.intent()), view, fallback, watched });
+      if (this.session === s) this.told.push(...news);
+    } catch (e) {
+      console.error(e);
+      if (this.session === s) this.toTitle(`The fight could not go on: ${e.message}`);
+    } finally {
+      this.asked = false;
+    }
+  }
+
+  /** Shows what a step did. */
+  show(news) {
+    const s = this.session, was = s.world;
     this.renderer.remember(was);
-    s.step();
-    if (s.world !== was) {
+    if (news.ground) s.open(news);
+    else s.take(news);
+    const w = s.world;
+    if (w !== was) {
       this.fx.clear();
       this.camera.moveTo(s.me);
       if (!s.begun && !s.over) this.pages.show('day', s.card());
       return;
     }
-    const w = s.world;
     this.fx.take(w, w.events);
     if (this.renderer.of === w) this.renderer.marks.follow(w.events);
     this.audio.hear(w);
-    if (w.steps % 30 === 0) bindQuick(w, me);
     if (s.over && this.endedOf !== s) this.ended();
   }
 
@@ -324,19 +353,16 @@ class App {
     // A fight that is over goes on until its page comes up, so the last to
     // fall is seen to fall.
     const running = !this.pages.open && s.begun && (!s.over || s.kind !== 'days');
-    if (running) {
-      this.owed = Math.min(this.owed + dt, CATCH_UP * DT);
-      while (this.owed >= DT && !this.pages.open) {
-        this.owed -= DT;
-        this.step();
-        if (this.session !== s || (s.over && s.kind === 'days')) break;
-      }
-    }
-    if (this.session !== s) return;
-    const w = s.world, me = s.me;
-    const stepped = performance.now();
-    // The picture runs a little behind and glides from step to step.
+    // Steps asked for in the last frame are shown in this one, as far on as
+    // that frame was past the last of them.
     const t = running ? clamp(this.owed / DT, 0, 1) : 1;
+    let cost = 0;
+    for (const news of this.told.splice(0)) {
+      cost += news.cost;
+      this.show(news);
+    }
+    const w = s.world, me = s.me;
+    const shown = performance.now();
     this.camera.follow(w, this.renderer.between(me, t), dt, { still: this.kit.open || this.watch, zooms: !this.pages.open && !this.kit.open });
     if (!this.pages.open || s.over) this.fx.move(w, dt);
     const shock = this.settings.steady ? 0 : clamp(Math.max(me.shock * 1.1 - 0.05, (35 - me.hp) / 70), 0, 0.85);
@@ -347,8 +373,12 @@ class App {
     this.hud.update(s, this.camera, this.pages.open || this.kit.open);
     this.kit.refresh(w);
     this.audio.ambient(w, now / 1000);
-    if (running) this.meter.add(dt * 1000, stepped - began, performance.now() - stepped);
+    if (running) this.meter.add(dt * 1000, cost, shown - began, performance.now() - shown);
     if (w.steps % 10 === 0) this.meter.show(this.renderer, this.camera.px);
+    if (running && !this.pages.open) {
+      this.owed = Math.min(this.owed + dt, CATCH_UP * DT);
+      this.due();
+    }
   }
 
   /** What is going on, in plain values: read by the browser tests. */

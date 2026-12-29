@@ -95,6 +95,20 @@ export class Voxels {
     if (count > 0) this.columns.add(bx + this.bx * by);
   }
 
+  /** Makes a brick what another grid has there: its index there, and its cells if it has any. */
+  brick(b, is, cells) {
+    if (is > 0) {
+      // The slot first: finding one may make the store anew.
+      const slot = this.slotFor(b);
+      this.store.set(cells, slot * 512);
+    } else {
+      if (this.index[b] > 0) this.free.push(this.index[b]);
+      this.index[b] = is;
+    }
+    this.dirty.add(b);
+    this.columns.add(b % (this.bx * this.by));
+  }
+
   /** Fills a box given in voxels, high ends left out. */
   fill(x0, y0, z0, x1, y1, z1, m) {
     x0 = Math.max(0, x0); y0 = Math.max(0, y0); z0 = Math.max(0, z0);

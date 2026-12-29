@@ -8,8 +8,8 @@ export class Pace {
     this.root = h('pre.pace', { hidden: true });
     root.append(this.root);
     this.frames = [];
-    /** Every frame so far: how many, and the time spent on steps and drawing (ms). */
-    this.total = { n: 0, step: 0, draw: 0, worst: 0 };
+    /** Every frame so far: how many, and the ms spent on steps, on their news and on drawing. */
+    this.total = { n: 0, step: 0, take: 0, draw: 0, worst: 0 };
     this.gpu = null;
   }
 
@@ -21,13 +21,14 @@ export class Pace {
     this.root.hidden = !this.root.hidden;
   }
 
-  add(gap, step, draw) {
+  add(gap, step, take, draw) {
     const t = this.total;
     t.n++;
     t.step += step;
+    t.take += take;
     t.draw += draw;
     t.worst = Math.max(t.worst, step);
-    this.frames.push([gap, step, draw]);
+    this.frames.push([gap, step, take, draw]);
     if (this.frames.length > 300) this.frames.shift();
   }
 
@@ -51,7 +52,7 @@ export class Pace {
     };
     const { stats, canvas } = renderer;
     fill(this.root, [
-      '             half   95%  worst', `frame ms   ${row(0)}`, `steps ms   ${row(1)}`, `draw ms    ${row(2)}`, '',
+      '             half   95%  worst', `frame ms   ${row(0)}`, `steps ms   ${row(1)}  on their own thread`, `news ms    ${row(2)}`, `draw ms    ${row(3)}`, '',
       `whole frame ${this.gpu ? `${this.gpu.toFixed(1)} ms` : 'not timed'}  (F10 twice times it)`,
       `${canvas.width}x${canvas.height}, ${px} to a pixel`, `${stats.boxes} boxes  ${stats.lights} lights  ${stats.painted} bricks painted`,
     ].join('\n'));

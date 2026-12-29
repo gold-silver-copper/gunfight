@@ -13,7 +13,8 @@ export const OPEN = 0, LOW = 1, SHUT = 2;
 const STEP_TOP = Math.round(0.3 * RES), VAULT_TOP = Math.round(1.05 * RES), HEAD = Math.round(1.8 * RES);
 
 export class Nav {
-  constructor(vox) {
+  /** Read from the matter, or from what another has `read` of the same. */
+  constructor(vox, read = null) {
     this.vox = vox;
     this.fw = vox.nx / (RES / FINE);
     this.fh = vox.ny / (RES / FINE);
@@ -33,8 +34,9 @@ export class Nav {
     this.toll = new Float32Array(n);
     this.heap = new Heap();
     this.turn = 0;
-    for (let i = 0; i < vox.bx * vox.by; i++) this.column(i);
     vox.columns.clear();
+    if (read) return void Object.assign(this, read);
+    for (let i = 0; i < vox.bx * vox.by; i++) this.column(i);
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) this.widen(x, y);
   }
 
