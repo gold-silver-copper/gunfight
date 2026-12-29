@@ -28,10 +28,9 @@ const STRAINED = 60000;
 
 /**
  * Leaves `energy` (J) in the matter at a point in metres. Voxels go nearest
- * first, each for its material's price; `wide` stretches how far a material
- * lets a blow spread. Returns what broke.
+ * first, each for its material's price. Returns what broke.
  */
-export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36, wide = 1) {
+export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36) {
   const v = world.vox;
   const cx = Math.floor(x * RES), cy = Math.floor(y * RES), cz = Math.floor(z * RES) + v.ground;
   let left = energy, count = 0, main = 0;
@@ -42,7 +41,7 @@ export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36, 
     const raw = v.raw(vx, vy, vz);
     if (raw === 0) continue;
     const m = raw & 127;
-    if (d * VOX > MATERIALS[m].reach * wide && d > 1) continue;
+    if (d * VOX > MATERIALS[m].reach && d > 1) continue;
     const key = vx + v.nx * (vy + v.ny * vz);
     const had = world.strain.get(key) || 0;
     const price = KNOCK[m] - had;
@@ -73,25 +72,49 @@ export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36, 
 }
 
 /**
- * Spreads a blast's energy through the matter within `radius` metres of its
- * middle, along `rays` rays, so that what stands in front shelters what is
- * behind. Enough of them and a thin wall opens in one piece, not in holes.
+ * A blast: every voxel within `radius` metres gets what reaches its face there,
+ * thinning by the square of the way, and goes if that is more than its
+ * material's price. What stands in front shelters what is behind it.
  */
-export function burst(world, x, y, z, energy, radius, rays) {
-  const v = world.vox;
-  const share = energy / rays;
+export function burst(world, x, y, z, energy, radius) {
+  const v = world.vox, g = v.ground;
+  const cx = x * RES, cy = y * RES, cz = z * RES + g, r = radius * RES;
+  const face = energy / (4 * Math.PI);
+  const heard = new Map();
   let broken = 0;
-  for (let i = 0; i < rays; i++) {
-    const h = 1 - (2 * (i + 0.5)) / rays;
-    const a = i * 2.399963;
-    const r = Math.sqrt(1 - h * h);
-    const dx = r * Math.cos(a), dy = r * Math.sin(a), dz = h;
-    const hit = v.hit(x, y, z, dx, dy, dz, radius);
-    if (!hit) continue;
-    const fade = 1 / (1 + (hit.t / (radius * 0.35)) ** 2);
-    const ex = (hit.x + 0.5) * VOX, ey = (hit.y + 0.5) * VOX, ez = (hit.z + 0.5 - v.ground) * VOX;
-    broken += strike(world, ex, ey, ez, share * fade, [dx * 6, dy * 6, dz * 6 + 2], 0.38, 3).count;
+  for (let bz = Math.max(g >> 3, Math.floor((cz - r) / 8)); bz <= Math.min(v.bz - 1, Math.floor((cz + r) / 8)); bz++) {
+    for (let by = Math.max(0, Math.floor((cy - r) / 8)); by <= Math.min(v.by - 1, Math.floor((cy + r) / 8)); by++) {
+      for (let bx = Math.max(0, Math.floor((cx - r) / 8)); bx <= Math.min(v.bx - 1, Math.floor((cx + r) / 8)); bx++) {
+        if (v.index[v.brickAt(bx, by, bz)] === 0) continue;
+        const mx = bx * 8 + 4 - cx, my = by * 8 + 4 - cy, mz = bz * 8 + 4 - cz, far = Math.max(1, Math.hypot(mx, my, mz));
+        if (far > r + 7) continue;
+        const free = v.walk(x, y, z, mx / far, my / far, mz / far, far * VOX, () => true);
+        if (free < (far - 9) * VOX) continue;
+        let count = 0, main = 0;
+        for (let i = 0; i < 512; i++) {
+          const a = bx * 8 + (i & 7), b = by * 8 + ((i >> 3) & 7), c = bz * 8 + (i >> 6);
+          const raw = v.raw(a, b, c);
+          if (raw === 0) continue;
+          const d2 = Math.max(4, (a + 0.5 - cx) ** 2 + (b + 0.5 - cy) ** 2 + (c + 0.5 - cz) ** 2);
+          const m = raw & 127, h = Math.imul((a >> 1) * 73856093 ^ (b >> 1) * 19349663 ^ (c >> 1) * 83492791, 1274126177);
+          const got = (face / d2) * (0.72 + 0.56 * (((h ^ (h >>> 15)) & 255) / 255));
+          if (got >= KNOCK[m]) {
+            v.set(a, b, c, 0);
+            world.loosened.push([a, b, c]);
+            count++;
+            main = m;
+          } else if (got > KNOCK[m] * 0.35 && !(raw & CRACK)) v.set(a, b, c, m | CRACK);
+        }
+        if (count === 0) continue;
+        broken += count;
+        // Told in lumps, so a wall coming down is a dozen sounds, not a thousand.
+        const key = `${main},${bx >> 1},${by >> 1}`, e = heard.get(key);
+        if (e) e.count += count;
+        else heard.set(key, { kind: 'broke', x: (bx * 8 + 4) * VOX, y: (by * 8 + 4) * VOX, z: (bz * 8 + 4 - g) * VOX, m: main, count, push: [(mx / far) * 6, (my / far) * 6, 2] });
+      }
+    }
   }
+  for (const e of [...heard.values()].sort((p, q) => q.count - p.count).slice(0, 14)) world.emit(e);
   return broken;
 }
 
