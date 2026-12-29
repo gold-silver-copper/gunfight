@@ -1,6 +1,7 @@
 // One rule for every pair of ears: six decibels a doubling of distance, less
 // what the matter between takes by its mass.
 
+import { apart } from '../core/math.js';
 import { MATERIALS } from './materials.js';
 import { VOX } from './voxels.js';
 import { nearestDoor } from './doors.js';
@@ -47,7 +48,7 @@ export function hear(world) {
   if (chips.length > 5) chips.sort((a, b) => b[1] - a[1]).length = 5;
   for (const [e, db] of list.concat(chips)) {
     if (me) {
-      const d = Math.max(1, Math.hypot(e.x - me.x, e.y - me.y));
+      const d = Math.max(1, apart(e, me));
       const plain = db - 20 * Math.log10(d) - 0.0028 * d;
       const own = e.by === me.id && e.kind !== 'blast';
       if (own || plain > 26) {
@@ -59,7 +60,7 @@ export function hear(world) {
     if (e.kind === 'case' || e.kind === 'cloth' || e.kind === 'plate') continue;
     for (const p of world.people) {
       if (!p.mind || p.state === 'dead' || p.id === e.by) continue;
-      const d = Math.max(1, Math.hypot(e.x - p.x, e.y - p.y));
+      const d = Math.max(1, apart(e, p));
       const plain = db - 20 * Math.log10(d) - 0.0028 * d;
       const floor = noise(world, p) + 2;
       if (plain < floor) continue;

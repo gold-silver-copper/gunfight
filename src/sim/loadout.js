@@ -2,10 +2,10 @@
 // is carried. Everything goes on them by the same moves the player makes.
 
 import { GUN_ITEMS } from '../data/guns.js';
-import { def, ofKind } from '../data/catalogue.js';
+import { def, ofKind, spec } from '../data/catalogue.js';
 import { HAIR, KITS, SKINS } from '../data/kits.js';
 import { clamp } from '../core/math.js';
-import { addRound, chamberless, combine, count, hold, refresh, room, stow, wear } from './items.js';
+import { addRound, chamberless, combine, hold, put, refresh, stow, wear } from './items.js';
 import { chamber } from './weapon.js';
 
 /** Items near a tier are likelier than those far under it; none is over it. */
@@ -35,13 +35,11 @@ export function makeGun(world, rng, d, tier) {
   if (d.family) {
     feed = byTier(rng, ofKind('magazine').filter((m) => m.family === d.family && m.cartridge === d.cartridge), tier);
     const mag = fullFeed(world, feed, ammo);
-    gun.mag = mag.id;
-    mag.place = { at: 'mag', in: gun.id };
+    put(mag, { at: 'mag', in: gun });
   } else addRound(gun, ammo.id, d.holds);
   if (!chamberless(d.action)) {
-    chamber(world, gun);
-    const seated = d.family ? world.items.get(gun.mag) : gun;
-    addRound(seated, ammo.id, 1);
+    chamber(gun);
+    addRound(gun.mag ?? gun, ammo.id, 1);
   }
   gun.clean = rng.range(clamp(0.55 + tier * 0.12, 0.5, 0.95), 1);
   const share = clamp(0.06 + tier * 0.11, 0, 0.5);
@@ -49,9 +47,7 @@ export function makeGun(world, rng, d, tier) {
     if (!rng.chance(share)) continue;
     const part = byTier(rng, ofKind('part').filter((p) => p.fits === fits && p.tier <= tier + 0.1), tier);
     if (!part || part.tier > tier + 0.1) continue;
-    const i = world.items.make(part.id);
-    gun.parts[socket] = i.id;
-    i.place = { at: 'part', in: gun.id, socket };
+    put(world.items.make(part.id), { at: 'part', in: gun, socket });
   }
   return { gun, ammo, feed };
 }
@@ -67,9 +63,9 @@ export function issue(world, p, name, { rng, boost = 0, band = null }) {
   const kit = KITS[name];
   const tier = Math.max(0, rng.range(...kit.tier) + boost);
   p.look = { skin: rng.pick(SKINS), hair: rng.pick(HAIR), style: rng.int(0, 4), ...p.look };
-  const put = (d, more) => {
-    const i = world.items.make(d.id, more);
-    return wear(world, p, i).ok ? i : (world.items.drop(i), null);
+  const dress = (d) => {
+    const i = world.items.make(d.id);
+    return wear(p, i).ok ? i : (world.items.drop(i), null);
   };
   const clothes = (slot, tags = kit.clothes) => tagged(ofKind('clothing').filter((c) => c.slot === slot), tags);
   const camo = rng.chance(0.6);
@@ -84,28 +80,28 @@ export function issue(world, p, name, { rng, boost = 0, band = null }) {
     } else if (slot === 'top' && camo && kit.clothes.includes('mil')) list = list.filter((c) => c.look === 'camo').concat(list);
     const c = rng.pick(list);
     if (slot === 'top') top = c;
-    put(c);
+    dress(c);
   }
-  if (rng.chance(0.45) && !kit.clothes.includes('office')) put(rng.pick(clothes('coat')));
-  if (rng.chance(0.5)) put(rng.pick(clothes('hands')));
+  if (rng.chance(0.45) && !kit.clothes.includes('office')) dress(rng.pick(clothes('coat')));
+  if (rng.chance(0.5)) dress(rng.pick(clothes('hands')));
   const w = kit.wears;
   const armour = (slot) => byTier(rng, ofKind('armour').filter((a) => a.slot === slot && tagged([a], kit.clothes).length > 0), tier);
-  if (rng.chance(w.head ?? 0)) put(armour('head'));
-  else if (rng.chance(w.hat ?? 0)) put(rng.pick(clothes('hat')));
-  if (rng.chance(w.face ?? 0)) put(armour('face'));
-  if (rng.chance(w.vest ?? 0) && !(w.carrier === 1)) put(armour('vest'));
+  if (rng.chance(w.head ?? 0)) dress(armour('head'));
+  else if (rng.chance(w.hat ?? 0)) dress(rng.pick(clothes('hat')));
+  if (rng.chance(w.face ?? 0)) dress(armour('face'));
+  if (rng.chance(w.vest ?? 0) && !(w.carrier === 1)) dress(armour('vest'));
   if (rng.chance(w.carrier ?? 0)) {
-    const c = put(armour('carrier'));
+    const c = dress(armour('carrier'));
     const plate = c && byTier(rng, ofKind('armour').filter((a) => a.slot === 'plate'), tier);
-    if (c && plate) {
-      combine(world, p, world.items.make(plate.id, { place: { at: 'floor', x: p.x, y: p.y } }), c);
-      if (rng.chance(0.75)) combine(world, p, world.items.make(plate.id, { place: { at: 'floor', x: p.x, y: p.y } }), c);
+    if (plate) {
+      combine(world, p, world.items.make(plate.id), c);
+      if (rng.chance(0.75)) combine(world, p, world.items.make(plate.id), c);
     }
   }
   const carry = (slot) => byTier(rng, tagged(ofKind('carry').filter((a) => a.slot === slot), [...kit.clothes, 'mil']), tier);
-  if (rng.chance(w.rig ?? 0)) put(carry('rig'));
-  if (rng.chance(w.pack ?? 0)) put(carry('pack'));
-  if (band && rng.chance(w.band ?? 0)) put(def(band));
+  if (rng.chance(w.rig ?? 0)) dress(carry('rig'));
+  if (rng.chance(w.pack ?? 0)) dress(carry('pack'));
+  if (band && rng.chance(w.band ?? 0)) dress(def(band));
 
   let first = null;
   for (const g of kit.guns) {
@@ -116,12 +112,8 @@ export function issue(world, p, name, { rng, boost = 0, band = null }) {
     if (!first) {
       hold(world, p, gun);
       first = gun;
-      p.lastGun = gun.id;
-    } else {
-      const n = d.long ? 0 : 2;
-      p.slots[n] = gun.id;
-      gun.place = { at: 'sling', by: p.id, n };
-    }
+      p.lastGun = gun;
+    } else put(gun, { at: 'sling', in: p, n: d.long ? 0 : 2 });
     const spare = rng.int(...(kit.feeds ?? [1, 3]));
     if (feed) for (let k = 0; k < spare; k++) give(world, p, fullFeed(world, feed, ammo));
     else {
@@ -143,19 +135,16 @@ export function issue(world, p, name, { rng, boost = 0, band = null }) {
 
 /** Puts a thing on a person, or gives it up if there is no room. */
 function give(world, p, item) {
-  if (stow(world, p, item)) return true;
-  if (item.rounds) item.rounds = [];
-  world.items.drop(item);
-  return false;
+  if (!stow(world, p, item)) world.items.drop(item);
 }
 
 /** Binds keys 4 to 0 to what is carried: dressings first, then what is thrown. */
 export function bindQuick(world, p) {
-  const have = [...new Set(world.items.ownedBy(p).map((i) => i.def))].map(def);
+  const have = [...new Set(world.items.ownedBy(p).map(spec))];
   const order = { dress: 0, kit: 1, tourniquet: 2 };
   const want = [
     ...have.filter((d) => d.kind === 'medical').sort((a, b) => order[a.treats] - order[b.treats]),
-    ...have.filter((d) => d.kind === 'grenade'), ...have.filter((d) => d.kind === 'food'),
+    ...have.filter((d) => d.kind === 'grenade'),
   ].map((d) => d.id);
   const kept = p.quick.map((id) => (want.includes(id) ? id : null));
   for (const id of want) if (!kept.includes(id)) {
@@ -164,5 +153,3 @@ export function bindQuick(world, p) {
   }
   p.quick = kept;
 }
-
-export { count, room };

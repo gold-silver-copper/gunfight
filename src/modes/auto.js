@@ -1,5 +1,6 @@
 // A mind at the player's keys: for soak tests, measurements and watching.
 
+import { apart } from '../core/math.js';
 import { giveMind } from '../sim/bots.js';
 import { fighting } from '../sim/world.js';
 
@@ -13,8 +14,8 @@ export function lead(s) {
   const me = s.me, w = s.world, m = me.mind;
   if (!m) adopt(s);
   if (!me.mind || me.mind.foe || w.steps % 30 !== 0) return;
-  const foes = w.people.filter(fighting).sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y));
-  const to = s.kind === 'days' && s.j.met ? s.g.exit : foes[0];
+  const foes = w.people.filter(fighting).sort((a, b) => apart(a, me) - apart(b, me));
+  const to = s.met ? s.g.exit : foes[0];
   if (!to) return;
   me.mind.posture = 'free';
   me.mind.waitAt = 0;

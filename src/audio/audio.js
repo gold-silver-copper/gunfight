@@ -2,7 +2,7 @@
 // from. Level is the hearing rule's own; matter between dulls it; it is late
 // by the speed of sound.
 
-import { clamp } from '../core/math.js';
+import { apart, clamp } from '../core/math.js';
 import { BREAK, MATERIALS } from '../sim/materials.js';
 import { RATE, recipes } from './synth.js';
 
@@ -171,8 +171,8 @@ export class Audio {
       case 'broke': if (e.count > 7) play(`fall.${family}`, { gain: 1.4 }); else if (m?.breaks === BREAK.glass) play('hit.glass', { gain: 1.3 }); break;
       case 'struckBody': play(e.stopped ? 'plate' : 'flesh', { gain: 1.5 }); break;
       case 'plate': play('plate', { gain: 1.2 }); break;
-      case 'step': play(`step.${e.glass ? 'glass' : STEP_ON[e.ground] ?? 'hard'}`, { gain: own ? 0.9 : 2.2, take: -1 }); break;
-      case 'handled': play(e.what === 'magIn' || e.what === 'magOut' ? `act.${e.what}` : `act.${e.what}`, { gain: own ? 3 : 2.6 }); break;
+      case 'step': play(`step.${e.glass ? 'glass' : STEP_ON[e.ground] ?? 'hard'}`, { gain: own ? 0.9 : 2.2 }); break;
+      case 'handled': play(`act.${e.what}`, { gain: own ? 3 : 2.6 }); break;
       case 'cloth': play('cloth', { gain: own ? 3 : 1.5 }); break;
       case 'whoosh': play('whoosh', { gain: 3 }); break;
       case 'kick': play(e.on ? 'thump' : 'slam', { gain: 1.2 }); break;
@@ -198,7 +198,7 @@ export class Audio {
     const me = world.player, s = world.sky, under = s.indoors || world.roofed(me.x, me.y);
     this.bed('rain', s.rain * (under ? 0.12 : 0.34), under ? 900 : 12000);
     this.bed('wind', (under ? 0.03 : 0.1) * (1 + s.snow), under ? 300 : 900);
-    this.bed('hum', under && world.lamps.some((l) => l.on && Math.hypot(l.x - me.x, l.y - me.y) < 5) ? 0.035 : 0, 900);
+    this.bed('hum', under && world.lamps.some((l) => l.on && apart(l, me) < 5) ? 0.035 : 0, 900);
     this.bed('ring', this.calm ? 0 : me.deaf * 0.16, 20000);
     this.bed('breath', this.calm || me.state === 'dead' ? 0 : clamp((0.55 - me.stamina) * 0.5 + me.limbs.lung * 0.3, 0, 0.3), 2400);
     this.dull.frequency.setTargetAtTime(this.calm ? 19000 : 19000 * Math.exp(-me.deaf * 3.4), this.ctx.currentTime, 0.05);

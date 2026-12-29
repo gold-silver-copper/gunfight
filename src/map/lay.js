@@ -2,6 +2,7 @@
 // turns it by quarters and may mirror it, and every box, leaf, lamp and prop
 // goes through the same turn.
 
+import { put } from '../sim/items.js';
 import { GROUND, MAT } from '../sim/materials.js';
 import { hang } from '../sim/doors.js';
 import { PROPS } from '../data/props.js';
@@ -17,9 +18,7 @@ export class Lay {
     this.mirrored = mirrored;
     this.size = this.q & 1 ? [h, w] : [w, h];
     this.world = null;
-    this.stores = [];
     this.zones = [];
-    this.props = [];
   }
 
   /** A place in the frame as the world has it. */
@@ -54,6 +53,22 @@ export class Lay {
 
   lamp(x, y, more) {
     this.world.addLamp(...this.at(x, y), more);
+  }
+
+  /** Open ground with a name, for cover and standing room. */
+  zone(name, r) {
+    this.zones.push({ name, r });
+  }
+
+  /** The same under a roof: it is furnished, and lit unless said otherwise. */
+  room(name, r, lit = true) {
+    this.zones.push({ name, r, inside: true, lit });
+  }
+
+  /** Walls round a rectangle, each side with its openings, in the order given. */
+  walls([x0, y0, x1, y1], { t, m }, sides, h = WALL_H) {
+    const line = { s: [x0, y0, x1, y0], n: [x0, y1, x1, y1], w: [x0, y0, x0, y1], e: [x1, y0, x1, y1] };
+    for (const [side, openings] of Object.entries(sides)) this.wall(...line[side], t, m, { h, openings });
   }
 
   /** A leaf hung in a gap from (x, y), `length` along `a` (frame angle). */
@@ -132,8 +147,11 @@ export class Lay {
       this.world.fuel.set(`${x.toFixed(2)},${y.toFixed(2)}`, { x, y, r: name === 'drum' ? 0.35 : 0.5, gone: false, lit: 0 });
     }
     const [x, y] = this.at(cx, cy);
-    this.props.push({ name, x, y });
-    if (p.stores) this.stores.push({ def: p.stores, x, y, half: Math.min(p.size[0], p.size[1]) / 2 });
+    if (p.stores) {
+      const store = this.world.items.make(p.stores);
+      put(store, { at: 'fixture', x, y });
+      this.world.stores.push(store);
+    }
   }
 
   tree(cx, cy, rng) {

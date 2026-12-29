@@ -21,7 +21,7 @@ function def(name, row) {
   MATERIALS.push({
     density: 1000, strength: 1e6, hardness: 0, brittle: false, knock: 60, reach: 0.09,
     fill: 1, clear: false, pattern: PATTERN.grain, breaks: BREAK.soft, shine: 0, glow: 0,
-    base: name, burns: false, ...row, id, name,
+    base: name, ...row, id, name,
   });
   MAT[name] = id;
   return id;
@@ -42,23 +42,23 @@ def('block', { density: 1900, strength: 120e6, hardness: 0.45, brittle: true, kn
 def('brick', { density: 1900, strength: 55e6, hardness: 0.45, brittle: true, knock: 145, reach: 0.1, breaks: masonry, colours: ['#9a604d', '#74483b', '#b67a63'], pattern: P.brick });
 def('dry stone', { density: 2300, strength: 90e6, hardness: 0.5, brittle: true, knock: 190, reach: 0.1, breaks: masonry, colours: ['#8d8a7b', '#66645a', '#a8a494'], pattern: P.stones });
 def('drywall', { density: 700, strength: 28e6, hardness: 0.05, brittle: true, knock: 2.7, holds: 8, reach: 0.15, fill: 0.16, breaks: plaster, colours: ['#d3cdc0', '#aaa79b', '#e2ddd2'], pattern: P.flat });
-def('plywood', { density: 600, strength: 22e6, hardness: 0.12, knock: 14, reach: 0.08, fill: 0.58, breaks: wood, burns: true, colours: ['#b99567', '#9a7850', '#cdaa7c'], pattern: P.planks });
-def('wood', { density: 500, strength: 19e6, hardness: 0.15, knock: 16, reach: 0.085, breaks: wood, burns: true, colours: ['#94765c', '#6b5241', '#b2967a'], pattern: P.planks });
-def('dark wood', { density: 550, strength: 21e6, hardness: 0.15, knock: 18, reach: 0.085, breaks: wood, burns: true, colours: ['#5f4535', '#453126', '#775947'], pattern: P.planks });
+def('plywood', { density: 600, strength: 22e6, hardness: 0.12, knock: 14, reach: 0.08, fill: 0.58, breaks: wood, colours: ['#b99567', '#9a7850', '#cdaa7c'], pattern: P.planks });
+def('wood', { density: 500, strength: 19e6, hardness: 0.15, knock: 16, reach: 0.085, breaks: wood, colours: ['#94765c', '#6b5241', '#b2967a'], pattern: P.planks });
+def('dark wood', { density: 550, strength: 21e6, hardness: 0.15, knock: 18, reach: 0.085, breaks: wood, colours: ['#5f4535', '#453126', '#775947'], pattern: P.planks });
 def('trunk', { density: 700, strength: 30e6, hardness: 0.15, knock: 60, reach: 0.07, breaks: wood, colours: ['#5d4a3a', '#43352a', '#745e4a'], pattern: P.planks });
 def('sheet steel', { density: 7800, strength: 1.4e9, hardness: 0.6, knock: 60, reach: 0.045, fill: 0.1, breaks: metal, shine: 0.25, colours: ['#76838b', '#566068', '#929fa7'], pattern: P.ribs });
 def('steel', { density: 7800, strength: 1.4e9, hardness: 0.6, knock: 900, reach: 0.045, fill: 0.5, breaks: metal, shine: 0.3, colours: ['#59646b', '#3e474d', '#78858d'], pattern: P.flat });
 def('engine', { density: 7150, strength: 1.4e9, hardness: 0.65, brittle: true, knock: 2000, reach: 0.03, breaks: metal, shine: 0.1, colours: ['#474f54', '#2e3438', '#5d676d'], pattern: P.flat });
 def('sand', { density: 1600, strength: 60e6, knock: 60, reach: 0.11, breaks: soft, colours: ['#a48a69', '#7f6a50', '#bfa582'], pattern: P.bags });
 def('glass', { density: 2500, strength: 0.25e9, hardness: 0.7, brittle: true, knock: 5, reach: 0.3, fill: 0.13, clear: true, breaks: glass, shine: 0.7, colours: ['#a7c0c4', '#88a4aa', '#d3e4e6'], pattern: P.flat });
-def('leaves', { density: 60, strength: 1e6, knock: 10, reach: 0.08, fill: 0.25, breaks: soft, burns: true, colours: ['#4a6440', '#344a31', '#64804f'], pattern: P.leaves });
-def('hay', { density: 160, strength: 3e6, knock: 24, reach: 0.1, breaks: soft, burns: true, colours: ['#c0a259', '#97803f', '#d8bd77'], pattern: P.planks });
+def('leaves', { density: 60, strength: 1e6, knock: 10, reach: 0.08, fill: 0.25, breaks: soft, colours: ['#4a6440', '#344a31', '#64804f'], pattern: P.leaves });
+def('hay', { density: 160, strength: 3e6, knock: 24, reach: 0.1, breaks: soft, colours: ['#c0a259', '#97803f', '#d8bd77'], pattern: P.planks });
 def('rubber', { density: 1150, strength: 0.11e9, hardness: 0.05, knock: 30, reach: 0.03, breaks: soft, colours: ['#26292c', '#1a1c1f', '#363b3f'], pattern: P.flat });
-def('cloth', { density: 260, strength: 6e6, knock: 14, reach: 0.08, breaks: soft, burns: true, colours: ['#74806f', '#58634f', '#8f9a86'], pattern: P.weave });
-def('paper', { density: 700, strength: 12e6, knock: 12, reach: 0.09, breaks: soft, burns: true, colours: ['#c9c0a7', '#9f967e', '#e0d8c2'], pattern: P.planks });
+def('cloth', { density: 260, strength: 6e6, knock: 14, reach: 0.08, breaks: soft, colours: ['#74806f', '#58634f', '#8f9a86'], pattern: P.weave });
+def('paper', { density: 700, strength: 12e6, knock: 12, reach: 0.09, breaks: soft, colours: ['#c9c0a7', '#9f967e', '#e0d8c2'], pattern: P.planks });
 def('plastic', { density: 1000, strength: 40e6, hardness: 0.1, knock: 18, reach: 0.06, fill: 0.4, breaks: wood, colours: ['#4c545c', '#363c43', '#666f78'], pattern: P.flat });
 def('porcelain', { density: 2300, strength: 60e6, hardness: 0.5, brittle: true, knock: 30, reach: 0.09, fill: 0.6, breaks: glass, shine: 0.4, colours: ['#dfe2dc', '#b7bdb8', '#f2f4ef'], pattern: P.flat });
-def('fuel', { density: 800, strength: 0.1e6, knock: 60, reach: 0.08, breaks: soft, burns: true, colours: ['#6b4a2c', '#54391f', '#84603c'], pattern: P.flat });
+def('fuel', { density: 800, strength: 0.1e6, knock: 60, reach: 0.08, breaks: soft, colours: ['#6b4a2c', '#54391f', '#84603c'], pattern: P.flat });
 def('gold case', { density: 1000, strength: 40e6, hardness: 0.1, knock: 40, reach: 0.05, breaks: wood, glow: 0.15, colours: ['#d1a23c', '#a47b24', '#e9c46a'], pattern: P.flat });
 
 // Walls of thin stuff stand three voxels thick so they read as walls: hollow,

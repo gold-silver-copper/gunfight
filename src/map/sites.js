@@ -12,6 +12,9 @@ const wallOf = (rng, list) => {
 };
 const leafOf = (rng, t) => rng.weighted(t.doors.filter((d) => d[1] > 0));
 
+/** A way through a wall `at` metres along it, and the leaf in it. */
+const doorway = (rng, t, at, wide = 1) => ({ at, wide, kind: 'door', leaf: leafOf(rng, t) });
+
 /** Cuts a rectangle into rooms; returns the rooms and the walls they share. */
 function cut(rng, x0, y0, x1, y1, [least, most]) {
   const rooms = [];
@@ -57,7 +60,7 @@ function join(rng, rooms, shared, extra) {
 
 function innerWalls(L, rng, shared, w, t, ruined = 0) {
   for (const s of shared) {
-    const openings = s.door === undefined ? [] : [{ at: s.door - s.from, wide: 1, kind: 'door', leaf: leafOf(rng, t) }];
+    const openings = s.door === undefined ? [] : [doorway(rng, t, s.door - s.from)];
     const h = rng.chance(ruined) ? 1 : WALL_H;
     const o = h < 2 ? openings.map((d) => ({ ...d, kind: 'gap' })) : openings;
     if (s.up) L.wall(s.x, s.from, s.x, s.to, w.t, w.m, { h, openings: o });
@@ -67,7 +70,7 @@ function innerWalls(L, rng, shared, w, t, ruined = 0) {
 
 /** Openings along an outer wall: doors asked for, windows where they fit. */
 function openWall(rng, len, t, doors, windowed) {
-  const out = doors.map((at) => ({ at, wide: 1.05, kind: 'door', leaf: leafOf(rng, t) }));
+  const out = doors.map((at) => doorway(rng, t, at, 1.05));
   if (!windowed || !t.windows) return out;
   const wide = t.window ?? 1.2;
   for (let at = 1.6; at < len - 1.6; at += wide + 1.6) {
@@ -82,15 +85,12 @@ function openWall(rng, len, t, doors, windowed) {
 
 function shell(L, rng, x0, y0, x1, y1, w, t, { doors = {}, windowed = true, floor, roof = 1, ruined = 0 } = {}) {
   L.surface(x0, y0, x1, y1, floor ?? rng.pick(t.floors), ruined ? 0 : roof);
-  const side = (a, b, c, d, len, list) => {
-    const openings = openWall(rng, len, t, list ?? [], windowed);
+  const side = (len, list = []) => {
+    const openings = openWall(rng, len, t, list, windowed);
     if (rng.chance(ruined)) openings.push({ at: rng.range(1.5, len - 1.5), wide: rng.range(1.2, 2.6), kind: 'gap' });
-    L.wall(a, b, c, d, w.t, w.m, { openings: spaced(openings) });
+    return spaced(openings);
   };
-  side(x0, y0, x1, y0, x1 - x0, doors.s);
-  side(x0, y1, x1, y1, x1 - x0, doors.n);
-  side(x0, y0, x0, y1, y1 - y0, doors.w);
-  side(x1, y0, x1, y1, y1 - y0, doors.e);
+  L.walls([x0, y0, x1, y1], w, { s: side(x1 - x0, doors.s), n: side(x1 - x0, doors.n), w: side(y1 - y0, doors.w), e: side(y1 - y0, doors.e) });
 }
 
 /** Openings that would run into one another, thinned; doors kept first. */
@@ -111,20 +111,30 @@ const doorAt = (rng, len, avoid = []) => {
 };
 const crossings = (shared, up, line, from) => shared.filter((s) => (up ? !s.up : s.up) && (Math.abs(s.from - line) < 0.01 || Math.abs(s.to - line) < 0.01)).map((s) => (up ? s.y : s.x) - from);
 
-function killHouse(L, s, t, rng) {
-  const m = 1.5, x0 = s.x + m, y0 = s.y + m, x1 = s.x + s.w - m, y1 = s.y + s.h - m;
+/**
+ * A building cut into rooms `size` across and joined up, with a door in each
+ * of `sides` by its chance. Returns the rooms.
+ */
+function cutUp(L, rng, [x0, y0, x1, y1], t, { size, extra, sides, windowed = true, ruined = 0 }) {
   const w = wallOf(rng, t.outer), inner = wallOf(rng, t.inner);
-  const { rooms, shared } = cut(rng, x0, y0, x1, y1, t.room);
-  join(rng, rooms, shared, t.extra);
-  shell(L, rng, x0, y0, x1, y1, w, t, {
-    windowed: false, ruined: t.ruined ?? 0,
-    doors: {
-      w: [doorAt(rng, y1 - y0, crossings(shared, true, x0, y0))], e: [doorAt(rng, y1 - y0, crossings(shared, true, x1, y0))],
-      n: rng.chance(0.6) ? [doorAt(rng, x1 - x0, crossings(shared, false, y1, x0))] : [], s: rng.chance(0.6) ? [doorAt(rng, x1 - x0, crossings(shared, false, y0, x0))] : [],
-    },
-  });
-  innerWalls(L, rng, shared, inner, t, t.ruined ?? 0);
-  for (const r of rooms) L.zones.push({ name: 'room', r, inside: true, lit: !t.ruined });
+  const { rooms, shared } = cut(rng, x0, y0, x1, y1, size);
+  join(rng, rooms, shared, extra);
+  const meets = { s: [false, y0, x0], n: [false, y1, x0], w: [true, x0, y0], e: [true, x1, y0] };
+  const doors = {};
+  for (const [side, odds] of Object.entries(sides)) {
+    if (odds < 1 && !rng.chance(odds)) continue;
+    const [up, line, from] = meets[side];
+    doors[side] = [doorAt(rng, up ? y1 - y0 : x1 - x0, crossings(shared, up, line, from))];
+  }
+  shell(L, rng, x0, y0, x1, y1, w, t, { doors, windowed, ruined });
+  innerWalls(L, rng, shared, inner, t, ruined);
+  return rooms;
+}
+
+function killHouse(L, s, t, rng) {
+  const m = 1.5, { ruined = 0 } = t;
+  const rooms = cutUp(L, rng, [s.x + m, s.y + m, s.x + s.w - m, s.y + s.h - m], t, { size: t.room, extra: t.extra, sides: { w: 1, e: 1, n: 0.6, s: 0.6 }, windowed: false, ruined });
+  for (const r of rooms) L.room('room', r, !ruined);
 }
 
 function office(L, s, t, rng) {
@@ -133,9 +143,9 @@ function office(L, s, t, rng) {
   const lobby = rng.range(...t.lobby), mid = (y0 + y1) / 2 + rng.range(-1.5, 1.5), half = t.corridor / 2;
   const back = x1 - rng.range(0, 0.01);
   shell(L, rng, x0, y0, x1, y1, w, t, { doors: { w: [mid - y0], e: [mid - y0], s: rng.chance(0.5) ? [lobby / 2] : [] } });
-  L.zones.push({ name: 'lobby', r: [x0, y0, x0 + lobby, y1], inside: true, lit: true });
-  L.zones.push({ name: 'corridor', r: [x0 + lobby, mid - half, x1, mid + half], inside: true, lit: true });
-  L.wall(x0 + lobby, y0, x0 + lobby, y1, inner.t, inner.m, { openings: [{ at: mid - y0, wide: t.corridor - 0.2, kind: 'gap', top: 2.3 }, ...(rng.chance(0.6) ? [{ at: (y1 - y0) * 0.86, wide: 1, kind: 'door', leaf: leafOf(rng, t) }] : [])] });
+  L.room('lobby', [x0, y0, x0 + lobby, y1]);
+  L.room('corridor', [x0 + lobby, mid - half, x1, mid + half]);
+  L.wall(x0 + lobby, y0, x0 + lobby, y1, inner.t, inner.m, { openings: [{ at: mid - y0, wide: t.corridor - 0.2, kind: 'gap', top: 2.3 }, ...(rng.chance(0.6) ? [doorway(rng, t, (y1 - y0) * 0.86)] : [])] });
   const open = rng.chance(0.5) ? 1 : 0;
   for (const side of [0, 1]) {
     const a = side ? mid + half : y0, b = side ? y1 : mid - half, edge = side ? a : b;
@@ -153,7 +163,7 @@ function office(L, s, t, rng) {
           else L.prop('single_bed', x + 0.7, y + 1.25, 0);
         }
       }
-      L.zones.push({ name: 'floor', r: [x0 + lobby, a, x1, b], inside: true, lit: true });
+      L.room('floor', [x0 + lobby, a, x1, b]);
       continue;
     }
     let x = x0 + lobby;
@@ -162,31 +172,24 @@ function office(L, s, t, rng) {
       if (x1 - e < t.room[0]) e = x1;
       const glassy = rng.chance(t.glassy), len = e - x;
       const at = rng.range(0.8, len - 0.8);
-      const openings = [{ at, wide: 1, kind: 'door', leaf: leafOf(rng, t) }];
+      const openings = [doorway(rng, t, at)];
       if (glassy && len > 3.2) {
         const g = at > len / 2 ? at / 2 - 0.25 : (at + len) / 2 + 0.25;
         openings.push({ at: g, wide: Math.min(1.8, Math.abs(g - at) * 2 - 1.6), kind: 'window', sill: 1.05 });
       }
       L.wall(x, edge, e, edge, inner.t, inner.m, { openings: openings.filter((o) => o.wide > 0.5) });
-      if (e < x1 - 0.1) L.wall(e, a, e, b, inner.t, inner.m, { openings: rng.chance(0.25) ? [{ at: (b - a) * 0.5, wide: 1, kind: 'door', leaf: leafOf(rng, t) }] : [] });
-      L.zones.push({ name: rng.chance(0.3) ? 'meeting' : 'office', r: [x, a, e, b], inside: true, lit: true });
+      if (e < x1 - 0.1) L.wall(e, a, e, b, inner.t, inner.m, { openings: rng.chance(0.25) ? [doorway(rng, t, (b - a) * 0.5)] : [] });
+      L.room(rng.chance(0.3) ? 'meeting' : 'office', [x, a, e, b]);
       x = e;
     }
   }
 }
 
-function house(L, rng, x0, y0, x1, y1, t) {
-  const w = wallOf(rng, t.outer), inner = wallOf(rng, t.inner);
-  const { rooms, shared } = cut(rng, x0, y0, x1, y1, [3, 6]);
-  join(rng, rooms, shared, 0.3);
-  shell(L, rng, x0, y0, x1, y1, w, t, {
-    doors: { s: [doorAt(rng, x1 - x0, crossings(shared, false, y0, x0))], n: [doorAt(rng, x1 - x0, crossings(shared, false, y1, x0))], w: rng.chance(0.5) ? [doorAt(rng, y1 - y0, crossings(shared, true, x0, y0))] : [], e: rng.chance(0.5) ? [doorAt(rng, y1 - y0, crossings(shared, true, x1, y0))] : [] },
-  });
-  innerWalls(L, rng, shared, inner, t);
+function house(L, rng, rect, t) {
   const area = (r) => (r[2] - r[0]) * (r[3] - r[1]);
-  const sorted = [...rooms].sort((a, b) => area(b) - area(a));
+  const rooms = cutUp(L, rng, rect, t, { size: [3, 6], extra: 0.3, sides: { s: 1, n: 1, w: 0.5, e: 0.5 } }).sort((a, b) => area(b) - area(a));
   const names = ['living', 'kitchen', 'bedroom', 'bedroom', 'garage', 'hall'];
-  sorted.forEach((r, i) => L.zones.push({ name: i === sorted.length - 1 && i > 1 ? 'bath' : names[i % names.length], r, inside: true, lit: rng.chance(0.8) }));
+  rooms.forEach((r, i) => L.room(i === rooms.length - 1 && i > 1 ? 'bath' : names[i % names.length], r, rng.chance(0.8)));
 }
 
 function homes(L, s, t, rng) {
@@ -198,10 +201,10 @@ function homes(L, s, t, rng) {
   for (let i = 0; i < n; i++) {
     const hw = Math.min(lot - 2.4, rng.range(t.house[0][0], t.house[1][0])), hh = Math.min(s.h - 5, rng.range(t.house[0][1], t.house[1][1]));
     const x = s.x + lot * i + (lot - hw) / 2 + rng.range(-0.4, 0.4), y = s.y + (s.h - hh) / 2 + rng.range(-1, 1);
-    house(L, rng, x, y, x + hw, y + hh, t);
+    house(L, rng, [x, y, x + hw, y + hh], t);
     if (i > 0) L.wall(s.x + lot * i, s.y + 1, s.x + lot * i, s.y + s.h - 1, 0.1, fm, { h: fh, openings: gapsAlong(rng, s.h - 2, 2, 1.5) });
-    L.zones.push({ name: 'garden', r: [s.x + lot * i + 1, s.y + 1, s.x + lot * (i + 1) - 1, y - 0.5] });
-    L.zones.push({ name: 'garden', r: [s.x + lot * i + 1, y + hh + 0.5, s.x + lot * (i + 1) - 1, s.y + s.h - 1] });
+    L.zone('garden', [s.x + lot * i + 1, s.y + 1, s.x + lot * (i + 1) - 1, y - 0.5]);
+    L.zone('garden', [s.x + lot * i + 1, y + hh + 0.5, s.x + lot * (i + 1) - 1, s.y + s.h - 1]);
   }
 }
 
@@ -213,18 +216,15 @@ function warehouse(L, s, t, rng) {
   const w = wallOf(rng, t.outer), inner = wallOf(rng, t.inner);
   L.surface(x0, y0, x1, y1, rng.pick(t.floors), 1);
   const bays = (len, n) => gapsAlong(rng, len, n, t.bay).map((o) => ({ ...o, top: 2.4 }));
-  const door = (len) => [{ at: rng.range(1.5, len - 1.5), wide: 1.05, kind: 'door', leaf: leafOf(rng, t) }];
-  L.wall(x0, y0, x0, y1, w.t, w.m, { openings: spaced([...bays(y1 - y0, between(rng, t.bays))]) });
-  L.wall(x1, y0, x1, y1, w.t, w.m, { openings: spaced([...bays(y1 - y0, 1), ...door(y1 - y0)]) });
-  L.wall(x0, y0, x1, y0, w.t, w.m, { openings: door(x1 - x0) });
-  L.wall(x0, y1, x1, y1, w.t, w.m, { openings: door(x1 - x0) });
+  const door = (len) => [doorway(rng, t, rng.range(1.5, len - 1.5), 1.05)];
+  L.walls([x0, y0, x1, y1], w, { w: bays(y1 - y0, between(rng, t.bays)), e: spaced([...bays(y1 - y0, 1), ...door(y1 - y0)]), s: door(x1 - x0), n: door(x1 - x0) });
   const [cw, cd] = t.cabin;
   const cx = x1 - cw, cy = rng.chance(0.5) ? y0 : y1 - cd;
-  L.wall(cx, cy, cx, cy + cd, inner.t, inner.m, { openings: [{ at: 1, wide: 1, kind: 'door', leaf: leafOf(rng, t) }, { at: cd / 2 + 0.9, wide: 1.6, kind: 'window', sill: 1.05 }] });
+  L.wall(cx, cy, cx, cy + cd, inner.t, inner.m, { openings: [doorway(rng, t, 1), { at: cd / 2 + 0.9, wide: 1.6, kind: 'window', sill: 1.05 }] });
   L.wall(cx, cy === y0 ? cy + cd : cy, x1, cy === y0 ? cy + cd : cy, inner.t, inner.m, { openings: [{ at: cw / 2, wide: 2, kind: 'window', sill: 1.05 }] });
-  L.zones.push({ name: 'office', r: [cx, cy, x1, cy + cd], inside: true, lit: true });
-  L.zones.push({ name: 'hall', r: [x0, y0, x1, y1], inside: true, lit: true });
-  L.zones.push({ name: 'yard', r: [s.x + 1, y0, x0 - 0.5, y1] });
+  L.room('office', [cx, cy, x1, cy + cd]);
+  L.room('hall', [x0, y0, x1, y1]);
+  L.zone('yard', [s.x + 1, y0, x0 - 0.5, y1]);
   // Rows of racks with aisles between them, clear of the bays and the office.
   let left = between(rng, t.racks);
   for (let y = y0 + 2.4; y < y1 - 1.8 && left > 0; y += t.aisle + 1) {
@@ -246,10 +246,8 @@ function compound(L, s, t, rng) {
   const w = wallOf(rng, t.outer);
   const gate = (len) => ({ at: rng.range(len * 0.3, len * 0.7), wide: t.gate, kind: 'gap' });
   const west = gate(y1 - y0);
-  L.wall(x0, y0, x0, y1, w.t, w.m, { h: 2.5, openings: [west] });
-  L.wall(x1, y0, x1, y1, w.t, w.m, { h: 2.5, openings: [{ ...gate(y1 - y0), wide: 1.8 }] });
-  L.wall(x0, y0, x1, y0, w.t, w.m, { h: 2.5, openings: rng.chance(0.5) ? [{ ...gate(x1 - x0), wide: 1.4 }] : [] });
-  L.wall(x0, y1, x1, y1, w.t, w.m, { h: 2.5, openings: rng.chance(0.5) ? [{ ...gate(x1 - x0), wide: 1.4 }] : [] });
+  const wicket = () => (rng.chance(0.5) ? [{ ...gate(x1 - x0), wide: 1.4 }] : []);
+  L.walls([x0, y0, x1, y1], w, { w: [west], e: [{ ...gate(y1 - y0), wide: 1.8 }], s: wicket(), n: wicket() }, 2.5);
   const gy = y0 + west.at;
   L.box(x0 + 2.4, gy - 1.6, 0, x0 + 3, gy + 0.4, 1, 'sand');
   for (const [cx, cy] of [[x0 + 1.4, y0 + 1.4], [x1 - 1.4, y0 + 1.4], [x0 + 1.4, y1 - 1.4], [x1 - 1.4, y1 - 1.4]]) {
@@ -272,9 +270,9 @@ function compound(L, s, t, rng) {
     const doors = {};
     for (const k of sides) doors[k] = [rng.range(1.1, (k === 'n' || k === 's' ? c - a : d - b) - 1.1)];
     shell(L, rng, a, b, c, d, wall, t, { doors });
-    L.zones.push({ name: 'hut', r: [a, b, c, d], inside: true, lit: rng.chance(0.8) });
+    L.room('hut', [a, b, c, d], rng.chance(0.8));
   }
-  L.zones.push({ name: 'yard', r: [x0 + 0.5, y0 + 0.5, x1 - 0.5, y1 - 0.5] });
+  L.zone('yard', [x0 + 0.5, y0 + 0.5, x1 - 0.5, y1 - 0.5]);
 }
 
 function market(L, s, t, rng) {
@@ -290,21 +288,18 @@ function market(L, s, t, rng) {
       const wall = wallOf(rng, t.outer);
       const d1 = rng.range(0.9, sw - 0.9);
       const glass = d1 > sw / 2 ? { at: (d1 - 0.5) / 2, wide: d1 - 1.1 } : { at: (d1 + 0.5 + sw) / 2, wide: sw - d1 - 1.1 };
-      const fronts = [{ at: d1, wide: 1.05, kind: 'door', leaf: leafOf(rng, t) }];
+      const fronts = [doorway(rng, t, d1, 1.05)];
       if (glass.wide > 0.6) fronts.push({ ...glass, kind: 'window', sill: 0.5, broken: rng.chance(0.3) });
-      const backs = [{ at: rng.range(0.9, sw - 0.9), wide: 1, kind: 'door', leaf: leafOf(rng, t) }];
+      const backs = [doorway(rng, t, rng.range(0.9, sw - 0.9))];
       L.surface(x, a, x + sw, b, rng.pick(t.floors), 1);
-      L.wall(x, a, x + sw, a, wall.t, wall.m, { openings: side ? fronts : backs });
-      L.wall(x, b, x + sw, b, wall.t, wall.m, { openings: side ? backs : fronts });
-      L.wall(x, a, x, b, wall.t, wall.m);
-      L.wall(x + sw, a, x + sw, b, wall.t, wall.m);
-      L.zones.push({ name: 'shop', r: [x, a, x + sw, b], inside: true, lit: rng.chance(0.75) });
+      L.walls([x, a, x + sw, b], wall, { s: side ? fronts : backs, n: side ? backs : fronts, w: [], e: [] });
+      L.room('shop', [x, a, x + sw, b], rng.chance(0.75));
       x += sw + (rng.chance(0.3) ? rng.range(1.4, 2.6) : 0.2);
     }
     const edge = side ? s.y + s.h - 0.5 : s.y + 0.5;
     L.wall(s.x + 1, edge, s.x + s.w - 1, edge, 0.1, 'timber', { h: 1.8, openings: gapsAlong(rng, s.w - 2, 3, 1.6) });
   }
-  L.zones.push({ name: 'street', r: [s.x + 1, mid - half + 0.4, s.x + s.w - 1, mid + half - 0.4] });
+  L.zone('street', [s.x + 1, mid - half + 0.4, s.x + s.w - 1, mid + half - 0.4]);
   scatter(L, rng, [s.x + 2, mid - half + 0.8, s.x + s.w - 2, mid + half - 0.8], 'stall', between(rng, t.stalls), 0.9, [0, 2]);
   scatter(L, rng, [s.x + 2, mid - half + 0.8, s.x + s.w - 2, mid + half - 0.8], 'car', rng.int(1, 2), 0.9, [0, 2]);
 }
@@ -314,7 +309,7 @@ function yard(L, s, t, rng) {
   const wall = wallOf(rng, t.outer);
   const x0 = s.x + s.w - cw - 1.5, y0 = s.y + (rng.chance(0.5) ? 1.5 : s.h - cd - 1.5);
   shell(L, rng, x0, y0, x0 + cw, y0 + cd, wall, t, { doors: { w: [cd / 2], e: rng.chance(0.5) ? [cd / 2] : [] } });
-  L.zones.push({ name: 'office', r: [x0, y0, x0 + cw, y0 + cd], inside: true, lit: true });
+  L.room('office', [x0, y0, x0 + cw, y0 + cd]);
   for (let y = s.y + 2.8; y < s.y + s.h - 2; y += t.road) {
     // Sleepers and a pair of rails under each row of stock.
     for (let x = s.x + 1; x < s.x + s.w - 1; x += 0.8) L.surface(x, y - 1.1, x + 0.25, y + 1.1, 'plank');
@@ -325,7 +320,7 @@ function yard(L, s, t, rng) {
       x += w + rng.range(...t.gaps);
     }
   }
-  L.zones.push({ name: 'yard', r: [s.x + 1, s.y + 1, s.x + s.w - 1, s.y + s.h - 1] });
+  L.zone('yard', [s.x + 1, s.y + 1, s.x + s.w - 1, s.y + s.h - 1]);
 }
 
 function causeway(L, s, t, rng) {
@@ -340,9 +335,9 @@ function causeway(L, s, t, rng) {
     L.box(x, y, 0, x + 0.6, y + 1.9, 1, 'sand');
   }
   for (let k = 0; k < rng.int(2, 4); k++) scatter(L, rng, [s.x + 3, a + 0.6, s.x + s.w - 3, b - 0.6], rng.weighted(t.hulks), 1, 1, [0, 2]);
-  L.zones.push({ name: 'deck', r: [s.x + 1, a + 0.4, s.x + s.w - 1, b - 0.4] });
-  L.zones.push({ name: 'flats', r: [s.x + 1, s.y + 1, s.x + s.w - 1, a - 0.6] });
-  L.zones.push({ name: 'flats', r: [s.x + 1, b + 0.6, s.x + s.w - 1, s.y + s.h - 1] });
+  L.zone('deck', [s.x + 1, a + 0.4, s.x + s.w - 1, b - 0.4]);
+  L.zone('flats', [s.x + 1, s.y + 1, s.x + s.w - 1, a - 0.6]);
+  L.zone('flats', [s.x + 1, b + 0.6, s.x + s.w - 1, s.y + s.h - 1]);
 }
 
 /** A drain cut in the ground, its spoil heaped along one side. */
@@ -361,7 +356,7 @@ function ditch(L, rng, x0, y0, x1, y1, wide, wet) {
 }
 
 function fields(L, s, t, rng) {
-  L.zones.push({ name: 'field', r: [s.x + 1, s.y + 1, s.x + s.w - 1, s.y + s.h - 1] });
+  L.zone('field', [s.x + 1, s.y + 1, s.x + s.w - 1, s.y + s.h - 1]);
   for (let k = 0, n = between(rng, t.barns); k < n; k++) {
     const w = rng.range(6.5, 9), h = rng.range(5, 7);
     const x = rng.range(s.x + 5, s.x + s.w - w - 4), y = rng.range(s.y + 3, s.y + s.h - h - 3);
@@ -369,11 +364,8 @@ function fields(L, s, t, rng) {
     if (L.zones.some((z) => z.name === 'barn' && x < z.r[2] + 2 && x + w > z.r[0] - 2 && y < z.r[3] + 2 && y + h > z.r[1] - 2)) continue;
     L.surface(x, y, x + w, y + h, rng.pick(t.floors), 1);
     const big = (len) => [{ at: len / 2, wide: 2.2, kind: 'door', leaf: leafOf(rng, t) === 'broken' ? 'broken' : 'double' }];
-    L.wall(x, y, x + w, y, wall.t, wall.m, { openings: openWall(rng, w, { ...t, windows: 0.4 }, [], true) });
-    L.wall(x, y + h, x + w, y + h, wall.t, wall.m, { openings: big(w) });
-    L.wall(x, y, x, y + h, wall.t, wall.m, { openings: big(h) });
-    L.wall(x + w, y, x + w, y + h, wall.t, wall.m, { openings: rng.chance(0.6) ? [{ at: h / 2, wide: 1, kind: 'door', leaf: 'hinged' }] : [] });
-    L.zones.push({ name: 'barn', r: [x, y, x + w, y + h], inside: true, lit: rng.chance(0.5) });
+    L.walls([x, y, x + w, y + h], wall, { s: openWall(rng, w, { ...t, windows: 0.4 }, [], true), n: big(w), w: big(h), e: rng.chance(0.6) ? [{ at: h / 2, wide: 1, kind: 'door', leaf: 'hinged' }] : [] });
+    L.room('barn', [x, y, x + w, y + h], rng.chance(0.5));
   }
   const clear = (x, y, r) => !L.zones.some((z) => z.name === 'barn' && x > z.r[0] - r && x < z.r[2] + r && y > z.r[1] - r && y < z.r[3] + r);
   for (let k = 0, n = between(rng, t.ditches); k < n; k++) {

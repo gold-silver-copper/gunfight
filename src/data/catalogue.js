@@ -43,4 +43,7 @@ export function def(id) {
   return d;
 }
 
+/** What an item is: its row in the catalogue. */
+export const spec = (item) => ITEMS.get(item.def);
+
 export const ofKind = (kind) => all.filter((d) => d.kind === kind);

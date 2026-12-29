@@ -1,12 +1,13 @@
 // Thrown things in the air, what goes off, and smoke.
 
-import { G, clamp } from '../core/math.js';
-import { ITEMS } from '../data/catalogue.js';
-import { dropAt } from './items.js';
+import { G, apart, clamp } from '../core/math.js';
+import { spec } from '../data/catalogue.js';
+import { dropAt, put } from './items.js';
 import { blow } from './bodies.js';
 import { burst, strike } from './matter.js';
-import { swing, tear, leafAngle } from './doors.js';
-import { hurt } from './health.js';
+import { MAT } from './materials.js';
+import { along, nearestDoor, sideOf, swing, tear } from './doors.js';
+import { armourMeets, hurt } from './health.js';
 import { eyeHeight } from './people.js';
 
 const FASTEST = 17;
@@ -19,16 +20,14 @@ export function lob(reach, low = false) {
 
 /** Lets a grenade, live, or any other thing fly from a person's hand. */
 export function release(world, p, item, { live, low = false }) {
-  const d = ITEMS.get(item.def);
+  const d = spec(item);
   const reach = Math.hypot(p.aimX - p.x, p.aimY - p.y);
   const { v, up } = live ? lob(reach, low) : { v: clamp(reach / 0.55, 4, 12), up: 0.3 };
   const a = Math.atan2(p.aimY - p.y, p.aimX - p.x) + world.rng.normal() * 0.02;
   const z = p.z + (p.state === 'down' ? 0.4 : 1.55 - p.crouch * 0.4);
-  item.place = null;
-  p.hands = null;
-  p.held = null;
+  put(item, null);
   world.thrown.push({
-    id: world.nextId++, item: item.id, def: item.def, x: p.x + Math.cos(a) * 0.35, y: p.y + Math.sin(a) * 0.35, z,
+    id: world.nextId++, item, x: p.x + Math.cos(a) * 0.35, y: p.y + Math.sin(a) * 0.35, z,
     vx: Math.cos(a) * v * Math.cos(up) + p.vx * 0.4, vy: Math.sin(a) * v * Math.cos(up) + p.vy * 0.4, vz: v * Math.sin(up),
     fuse: live ? d.fuse : Infinity, by: p.id, live, spin: 0, struck: live, kg: d.kg,
   });
@@ -43,7 +42,7 @@ export function thrown(world, dt) {
     let hit = null;
     if (v > 0.02) {
       hit = world.vox.hit(t.x, t.y, t.z, t.vx / v, t.vy / v, t.vz / v, v * dt + 0.03);
-      const leaf = !hit && world.doorHit(t.x, t.y, t.z, t.vx / v, t.vy / v, t.vz / v, v * dt + 0.03);
+      const leaf = !hit && nearestDoor(world, t.x, t.y, t.z, t.vx / v, t.vy / v, t.vz / v, v * dt + 0.03);
       if (leaf) hit = { t: leaf.t, nx: leaf.nx, ny: leaf.ny, nz: 0, m: leaf.m };
     }
     if (!t.struck) bump(world, t, v);
@@ -66,8 +65,7 @@ export function thrown(world, dt) {
     }
     const still = Math.hypot(t.vx, t.vy, t.vz) < 0.35 && hit;
     if (!t.live && still) {
-      const item = world.items.get(t.item);
-      if (item) dropAt(world, item, t.x, t.y);
+      dropAt(world, t.item, t.x, t.y);
       continue;
     }
     kept.push(t);
@@ -79,10 +77,10 @@ export function thrown(world, dt) {
 function bump(world, t, v) {
   if (v < 2.5) return;
   for (const p of world.people) {
-    if (p.id === t.by || p.state === 'dead' || Math.hypot(p.x - t.x, p.y - t.y) > 0.42 || t.z > p.z + 1.9) continue;
+    if (p.id === t.by || p.state === 'dead' || apart(p, t) > 0.42 || t.z > p.z + 1.9) continue;
     t.struck = true;
     const heft = Math.min(1.4, Math.sqrt(t.kg));
-    hurt(world, p, { damage: 20 * (1 + 0.45 * heft) * 0.6, flat: true, part: 'torso', x: t.x, y: t.y, z: t.z, dx: t.vx / v, dy: t.vy / v, by: t.by, cause: ITEMS.get(t.def).name, bleed: 0, stopped: true });
+    hurt(world, p, { damage: 20 * (1 + 0.45 * heft) * 0.6, flat: true, part: 'torso', x: t.x, y: t.y, z: t.z, dx: t.vx / v, dy: t.vy / v, by: t.by, cause: spec(t.item).name, bleed: 0, stopped: true });
     p.stagger = Math.max(p.stagger, 0.45);
     t.vx *= -0.2; t.vy *= -0.2;
     return;
@@ -90,9 +88,8 @@ function bump(world, t, v) {
 }
 
 function goOff(world, t) {
-  const d = ITEMS.get(t.def);
-  const item = world.items.get(t.item);
-  if (item) world.items.drop(item);
+  const d = spec(t.item);
+  world.items.drop(t.item);
   if (d.smoke) {
     world.smokes.push({ x: t.x, y: t.y, r: 3.6, born: world.time, life: d.smoke, seed: world.rng.next() });
     world.emit({ kind: 'smokePop', x: t.x, y: t.y, z: 0.2, by: t.by, db: 76 });
@@ -105,7 +102,7 @@ function goOff(world, t) {
 export function explode(world, { x, y, z, charge, fragments = 0, reach = 12, by = null, name = 'a blast', heat = 0 }) {
   const size = Math.cbrt(charge / 0.25);
   world.emit({ kind: 'blast', x, y, z, by, size, db: 164.4 + 10 * Math.log10(charge * 900), fuel: heat > 0 });
-  world.scorch(x, y, 1.65 * size);
+  world.stain(x, y, 1.65 * size, 'soot');
   world.gust = { x, y, size, until: world.time + 0.3 };
   for (const p of world.pieces) blow(world, p);
   // Guns and kit on the floor are thrown about as well.
@@ -113,9 +110,9 @@ export function explode(world, { x, y, z, charge, fragments = 0, reach = 12, by 
     if (i.place?.at !== 'floor') continue;
     const dx = i.place.x - x, dy = i.place.y - y, d = Math.max(0.3, Math.hypot(dx, dy)), v = 7 * size * (1 - d / (4 * size));
     if (v < 1) continue;
-    const kg = ITEMS.get(i.def).kg, k = v / (1 + kg / 6);
-    world.thrown.push({ id: world.nextId++, item: i.id, def: i.def, x: i.place.x, y: i.place.y, z: 0.08, vx: (dx / d) * k, vy: (dy / d) * k, vz: k * 0.6, fuse: Infinity, by, live: false, spin: 0, struck: true, kg });
-    i.place = null;
+    const kg = spec(i).kg, k = v / (1 + kg / 6);
+    world.thrown.push({ id: world.nextId++, item: i, x: i.place.x, y: i.place.y, z: 0.08, vx: (dx / d) * k, vy: (dy / d) * k, vz: k * 0.6, fuse: Infinity, by, live: false, spin: 0, struck: true, kg });
+    put(i, null);
   }
   for (const p of [...world.people]) {
     const dx = p.x - x, dy = p.y - y, d = Math.max(0.3, Math.hypot(dx, dy));
@@ -138,7 +135,7 @@ export function explode(world, { x, y, z, charge, fragments = 0, reach = 12, by 
     if (world.rng.chance(want - hits)) hits++;
     for (let k = 0; k < Math.min(hits, 14) && p.state !== 'dead'; k++) {
       const part = world.rng.weighted([['torso', 5], ['pelvis', 2], ['head', 0.6], ['thighL', 2], ['thighR', 2], ['shinL', 1.5], ['shinR', 1.5], ['upperArmL', 1], ['upperArmR', 1]]);
-      const met = world.armourMeets(p, part, ux, uy, 0, -Math.log(1 - world.rng.next() * 0.98) * 8.8 * Math.max(1, hits / 14));
+      const met = armourMeets(world, p, part, ux, uy, 0, -Math.log(1 - world.rng.next() * 0.98) * 8.8 * Math.max(1, hits / 14));
       hurt(world, p, { damage: met.damage, part, x: p.x, y: p.y, z: p.z + 1, dx: ux, dy: uy, by, cause: name, stopped: met.stopped, far: d });
     }
     if (heat > 0 && p.state !== 'dead') {
@@ -148,12 +145,11 @@ export function explode(world, { x, y, z, charge, fragments = 0, reach = 12, by 
   }
   for (const d of world.doors) {
     if (d.gone) continue;
-    const a = leafAngle(d);
-    const mx = d.x + Math.cos(a) * d.length * 0.5, my = d.y + Math.sin(a) * d.length * 0.5;
+    const { x: mx, y: my } = along(d, 0.5);
     const far = Math.hypot(mx - x, my - y);
     if (far > 5.5 * size || !world.vox.clear(x, y, 1, mx - (mx - x) * 0.1, my - (my - y) * 0.1, 1)) continue;
     if (far < 3.2 * size && d.kind !== 'heavy') tear(world, d);
-    else swing(world, d, ((mx - x) * -Math.sin(a) + (my - y) * Math.cos(a) >= 0 ? 1 : -1) * 7);
+    else swing(world, d, -7 * sideOf(d, { x, y }));
   }
   for (const l of world.lamps) if (l.on && Math.hypot(l.x - x, l.y - y) < 4.5 * size && world.vox.clear(x, y, 0.5, l.x, l.y, l.z - 0.1)) world.breakLamp(l, [0, 0, 2]);
   world.waves.push({ x, y, z, charge, size, scars: fragments > 0, age: 0 });
@@ -187,19 +183,21 @@ function shatter(world, { x, y, z, size, scars }) {
       const hit = world.vox.hit(x, y, z + h, c, s, 0, 5.2 * size);
       if (!hit) continue;
       const at = hit.t + 0.01;
-      if (world.isGlass(hit.m)) strike(world, x + c * at, y + s * at, z + h, 260, [c * 5, s * 5, 1]);
+      if (hit.m === MAT.glass) strike(world, x + c * at, y + s * at, z + h, 260, [c * 5, s * 5, 1]);
       else if (i % 3 === 0 && scars) strike(world, x + c * at, y + s * at, z + h, 150, [-c, -s, 0]);
     }
   }
 }
 
+/** How wide smoke has spread by now (m). */
+export const spread = (s, age) => s.r * (0.28 + 0.72 * Math.sqrt(Math.min(1, age / 2.4)));
+
 /** How thick smoke is at a point, 0 to 1. */
-export function smokeAt(world, x, y) {
+function smokeAt(world, x, y) {
   let k = 0;
   for (const s of world.smokes) {
     const age = world.time - s.born;
-    const r = s.r * (0.28 + 0.72 * Math.sqrt(Math.min(1, age / 2.4)));
-    if (Math.hypot(x - s.x, y - s.y) > r * 0.85) continue;
+    if (Math.hypot(x - s.x, y - s.y) > spread(s, age) * 0.85) continue;
     k = Math.max(k, Math.min(age / 1.4, 1) * Math.min(1, (s.life - age) / 5));
   }
   return k;

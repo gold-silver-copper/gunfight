@@ -23,7 +23,7 @@ export function launch(world, by, gun, ammoId, at, d, mps) {
     drag: a.load === 'buck' ? 0.47 : a.load === 'slug' ? 0.55 : c.threat >= 2 ? 0.25 : 0.4,
     turns: a.load === 'buck' ? 0.5 : c.threat >= 2 ? 1.3 : 0.75,
     e0: 0.5 * a.bullet * mps * mps, damage: c.damage * l.damage, threat: Math.max(0, c.threat + l.threat), keeps: Math.min(0.9, c.keeps * l.keeps),
-    born: world.time, ox: at[0], oy: at[1], hit: null, passed: new Set(), trail: [at[0], at[1], at[2]], tracer: c.threat >= 2 && world.shots % 4 === 0,
+    born: world.time, ox: at[0], oy: at[1], hit: null, passed: new Set(), tracer: c.threat >= 2 && world.shots % 4 === 0,
     bounces: 0, crossed: 0,
   });
 }
@@ -51,7 +51,6 @@ export function rounds(world, dt) {
 
 function fly(world, r, dt) {
   let left = dt;
-  r.trail = [r.x, r.y, r.z];
   for (let n = 0; n < 24 && left > 1e-6; n++) {
     const v = Math.hypot(r.vx, r.vy, r.vz);
     if (0.5 * r.mass * v * v < SPENT_J || world.time - r.born > LIFE_S) return false;

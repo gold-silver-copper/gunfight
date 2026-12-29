@@ -1,28 +1,26 @@
 // The world: every fact of a fight in one object, moved on in fixed steps of a
 // sixtieth of a second. The same seed and the same intents give the same fight.
 
-import { clamp } from '../core/math.js';
+import { apart, clamp } from '../core/math.js';
 import { Rng } from '../core/rng.js';
-import { ITEMS } from '../data/catalogue.js';
 import { GROUND, MAT, OPAQUE } from './materials.js';
 import { Voxels } from './voxels.js';
 import { Nav } from './nav.js';
-import { eye, eyeHeight, makePerson, pose, settleBody, walk } from './people.js';
-import { Items, dropAt, lift, near } from './items.js';
+import { makePerson, pose, settleBody, walk } from './people.js';
+import { Items, near } from './items.js';
 import { collapse } from './matter.js';
 import { letGo, pieces } from './bodies.js';
-import { doors, handle, leafAngle, leafEnd, nearestDoor, slideDoors } from './doors.js';
+import { along, doors, handle, nearestDoor } from './doors.js';
 import { rounds } from './rounds.js';
-import { explode, smoky, smokeAt, thrown, waves } from './blasts.js';
-import { armourMeets, hurt, vitals } from './health.js';
+import { explode, thrown, waves } from './blasts.js';
+import { vitals } from './health.js';
 import { ragdoll } from './ragdoll.js';
 import { hands } from './weapon.js';
 import { hear } from './hearing.js';
-import { sense, sightOf } from './sight.js';
+import { sense } from './sight.js';
 import { think } from './bots.js';
 
-export const HZ = 60;
-export const DT = 1 / HZ;
+export const DT = 1 / 60;
 const CELL = 8;
 
 export class World {
@@ -38,11 +36,12 @@ export class World {
     this.ground = new Uint8Array(this.gw * this.gh).fill(GROUND.turf);
     /** Which floor is under a roof (rain, echo and daylight ask). */
     this.roof = new Uint8Array(this.gw * this.gh);
-    this.groundVersion = 1;
     this.nav = null;
     this.people = [];
     this.player = null;
     this.items = new Items();
+    /** Lockers and crates that hold things. */
+    this.stores = [];
     this.doors = [];
     this.lamps = [];
     this.rounds = [];
@@ -59,7 +58,6 @@ export class World {
     this.events = [];
     this.sounds = [];
     this.stains = [];
-    this.casings = [];
     this.trails = [];
     this.glass = new Set();
     this.rooms = [];
@@ -74,10 +72,8 @@ export class World {
     /** What the player's picture shows, for the fairness rule (half extents). */
     this.view = { x: 0, y: 0, hw: 16, hh: 10 };
     this.fallback = { hw: 16, hh: 10 };
-    this.flankers = 0;
     /** Set by a mode to answer F where there is no item or door. */
     this.onInteract = null;
-    this.onEat = null;
     /** Called with each stage's name as it ends, when something measures. */
     this.probe = null;
   }
@@ -85,7 +81,6 @@ export class World {
   /** Reads the walking grid once the matter is laid. */
   ready() {
     this.nav = new Nav(this.vox);
-    for (let i = 0; i < this.roof.length; i++) if (this.roof[i]) this.hasRoof = true;
   }
 
   emit(event) {
@@ -93,9 +88,13 @@ export class World {
     this.events.push(event);
   }
 
+  /** A sound someone makes, `z` metres up. */
+  sound(p, kind, z, more) {
+    this.emit({ kind, x: p.x, y: p.y, z, by: p.id, ...more });
+  }
+
   person(id) {
-    for (const p of this.people) if (p.id === id) return p;
-    return null;
+    return this.people.find((p) => p.id === id) ?? null;
   }
 
   add(options) {
@@ -105,17 +104,9 @@ export class World {
     return p;
   }
 
-  hurt(p, hit) {
-    hurt(this, p, hit);
-  }
-
-  armourMeets(p, part, dx, dy, threat, damage) {
-    return armourMeets(this, p, part, dx, dy, threat, damage);
-  }
-
   /** A line to the person at the keyboard. */
   say(p, text) {
-    if (p === this.player) this.notes.push({ text, at: this.time });
+    if (p === this.player) this.notes.push({ text });
   }
 
   groundAt(x, y) {
@@ -135,23 +126,10 @@ export class World {
         if (roof !== null) this.roof[a + this.gw * b] = roof;
       }
     }
-    this.groundVersion++;
-  }
-
-  isGlass(m) {
-    return m === MAT.glass;
   }
 
   glassAt(x, y) {
     return this.glass.has(Math.floor(x * 2) + 10000 * Math.floor(y * 2));
-  }
-
-  doorSlide(x, y, r, p) {
-    return slideDoors(this, x, y, r, p);
-  }
-
-  doorHit(ox, oy, oz, dx, dy, dz, most) {
-    return nearestDoor(this, ox, oy, oz, dx, dy, dz, most);
   }
 
   /** Whether a leaf crosses the way between two points at chest height. */
@@ -173,19 +151,6 @@ export class World {
   clearLine(ax, ay, az, bx, by, bz) {
     const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz);
     return l < 1e-4 || this.seeFar(ax, ay, az, dx / l, dy / l, dz / l, l) >= l - 0.02;
-  }
-
-  smoky(ax, ay, bx, by) {
-    return smoky(this, ax, ay, bx, by);
-  }
-
-  smokeAt(x, y) {
-    return smokeAt(this, x, y);
-  }
-
-  /** What an eye at a person's place makes of the light. */
-  sightOf(p) {
-    return sightOf(this, p);
   }
 
   addLamp(x, y, { kind = 'warm', z = 2.25, on = true, power = 1 } = {}) {
@@ -215,10 +180,6 @@ export class World {
     this.stains.push(mark);
     this.emit({ ...mark, kind: 'stain', mark: kind });
     if (this.stains.length > 3000) this.stains.splice(0, 500);
-  }
-
-  scorch(x, y, r) {
-    this.stain(x, y, r, 'soot');
   }
 
   rubble(x, y, m) {
@@ -257,7 +218,7 @@ export class World {
   ruptures() {
     for (const e of this.events) {
       if (e.kind !== 'broke' || !e.fuel) continue;
-      const tank = [...this.fuel.values()].find((f) => !f.gone && Math.hypot(f.x - e.x, f.y - e.y) < f.r + 0.4);
+      const tank = [...this.fuel.values()].find((f) => !f.gone && apart(f, e) < f.r + 0.4);
       if (!tank) continue;
       tank.gone = true;
       tank.lit = this.time + 0.12 + this.rng.next() * 0.25;
@@ -271,20 +232,11 @@ export class World {
     }
   }
 
-  useUp(item) {
-    lift(this, item);
-    this.items.drop(item);
-  }
-
-  eat(p, item) {
-    if (this.onEat) this.onEat(p, item);
-  }
-
   /** F: what lies under the hand, a door, or whatever the mode answers. */
-  interact(p, a) {
-    const it = a.item ? this.items.get(a.item) : this.underHand(p);
+  interact(p) {
+    const it = this.underHand(p);
     if (it) {
-      p.task = { kind: 'carry', item: it.id, to: { at: 'any' }, t: 0, time: 0.45, slow: 0.7 };
+      p.task = { kind: 'carry', item: it, to: { at: 'any' }, t: 0, time: 0.45, slow: 0.7 };
       return;
     }
     const d = this.doorNear(p);
@@ -298,7 +250,7 @@ export class World {
     for (const i of this.items.list.values()) {
       const q = i.place;
       if (!q || q.at !== 'floor') continue;
-      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      const d = apart(q, p);
       if (d > 1.35) continue;
       const s = d + 0.8 * Math.min(1.5, Math.hypot(q.x - p.aimX, q.y - p.aimY));
       if (s < score && near(this, p, q.x, q.y, 1.35)) { score = s; best = i; }
@@ -310,10 +262,8 @@ export class World {
     let best = null, score = 1.35;
     for (const d of this.doors) {
       if (d.gone) continue;
-      const a = leafAngle(d);
-      const mx = d.x + Math.cos(a) * d.length * 0.6, my = d.y + Math.sin(a) * d.length * 0.6;
-      const s = Math.hypot(mx - p.x, my - p.y);
-      const ahead = (mx - p.x) * Math.cos(p.face) + (my - p.y) * Math.sin(p.face);
+      const m = along(d, 0.6), s = apart(m, p);
+      const ahead = (m.x - p.x) * Math.cos(p.face) + (m.y - p.y) * Math.sin(p.face);
       if (s < score && ahead > -0.2) { score = s; best = d; }
     }
     return best;
@@ -409,5 +359,3 @@ export class World {
 
 /** Whether a hostile still counts against clearing a place. */
 export const fighting = (p) => p.team === 'hostile' && p.state !== 'dead' && !p.surrendered && !p.escaped;
-
-export { dropAt, eye, eyeHeight, leafEnd, ITEMS };

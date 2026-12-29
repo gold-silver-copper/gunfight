@@ -1,6 +1,14 @@
 // Thin helpers over WebGL2.
 
-export function program(gl, vertex, fragment, name) {
+/** The setter for each type of uniform that is not a texture. */
+const SETTERS = { FLOAT: 'uniform1fv', FLOAT_VEC2: 'uniform2fv', FLOAT_VEC3: 'uniform3fv', FLOAT_VEC4: 'uniform4fv', INT: 'uniform1iv', INT_VEC2: 'uniform2iv', INT_VEC3: 'uniform3iv' };
+
+/**
+ * Builds a program. `units` says which texture unit each sampler reads. The
+ * result's `use(values)` switches to it and sets uniforms by name, a number or
+ * a list each; names the program has not are passed over.
+ */
+export function program(gl, vertex, fragment, name, units) {
   const p = gl.createProgram();
   for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
     const s = gl.createShader(type);
@@ -11,13 +19,20 @@ export function program(gl, vertex, fragment, name) {
   }
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${name}: ${gl.getProgramInfoLog(p)}`);
-  const at = {};
-  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0;
+  gl.useProgram(p);
+  const setters = new Map(), n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0;
   for (let i = 0; i < n; i++) {
-    const u = gl.getActiveUniform(p, i).name.replace('[0]', '');
-    at[u] = gl.getUniformLocation(p, u);
+    const u = gl.getActiveUniform(p, i), at = gl.getUniformLocation(p, u.name);
+    const type = Object.keys(SETTERS).find((k) => gl[k] === u.type);
+    if (type) setters.set(u.name, (v) => gl[SETTERS[type]](at, typeof v === 'number' ? [v] : v));
+    else gl.uniform1i(at, units[u.name]);
   }
-  return { p, at };
+  return {
+    use(values) {
+      gl.useProgram(p);
+      for (const [k, v] of Object.entries(values)) setters.get(k)?.(v);
+    },
+  };
 }
 
 export function texture(gl, target, filter = gl.NEAREST) {

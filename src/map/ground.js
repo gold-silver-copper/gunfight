@@ -2,7 +2,7 @@
 // wall, the way out, and the people who hold it.
 
 import { Rng, hash } from '../core/rng.js';
-import { clamp } from '../core/math.js';
+import { apart, clamp } from '../core/math.js';
 import { ARCHETYPES } from '../data/minds.js';
 import { THEMES } from '../data/themes.js';
 import { World } from '../sim/world.js';
@@ -86,7 +86,7 @@ function lay(rng, { seed, names, shape, quarter, mirrored }) {
     for (const name of ['barrier', 'tree', 'crate', 'barrel']) if (rng.chance(0.6)) scatter(L, rng, between, name, 1, 0.8);
   }
   const exit = shape === 'elbow' ? { x: plan.sites[plan.sites.length - 1].x + plan.sites[plan.sites.length - 1].w / 2, y: plan.h - 2.6, side: 'left' } : { x: plan.w - 2.6, y: shape === 'abreast' ? plan.h / 2 : start.y, side: 'ahead' };
-  return { world, L, start, exit, sites: plan.sites, plan };
+  return { world, L, start, exit, sites: plan.sites };
 }
 
 /** Banks and scrub that close the ground in. */
@@ -126,12 +126,6 @@ function finish(g) {
     if (r.open.length < 12) return `${r.name} has too little standing room`;
   }
   world.rooms = g.rooms;
-  world.stores = [];
-  for (const s of L.stores) {
-    const item = world.items.make(s.def);
-    item.place = { at: 'fixture', x: s.x, y: s.y };
-    world.stores.push(item);
-  }
   return '';
 }
 
@@ -160,13 +154,13 @@ export function garrison(g, { rng, counts, boost = 0, start = g.start, minimum =
   g.rooms.forEach((r, n) => {
     const t = THEMES[r.name];
     const hidden = (q) => !world.clearLine(start.x, start.y, 1.6, q.x, q.y, 1.6) || !world.clearLine(start.x, start.y, 1.6, q.x, q.y, 1);
-    const spots = rng.shuffle(r.open.filter((q) => Math.hypot(q.x - start.x, q.y - start.y) > minimum && hidden(q)));
+    const spots = rng.shuffle(r.open.filter((q) => apart(q, start) > minimum && hidden(q)));
     let put = 0;
     const inside = spots.filter((q) => q.inside), outside = spots.filter((q) => !q.inside);
     while (put < counts[n] && (inside.length > 0 || outside.length > 0)) {
       const from = (rng.chance(0.62) && inside.length > 0) || outside.length === 0 ? inside : outside;
       const q = from.pop();
-      if (taken.some((o) => Math.hypot(o.x - q.x, o.y - q.y) < 1.2)) continue;
+      if (taken.some((o) => apart(o, q) < 1.2)) continue;
       taken.push(q);
       const kind = rng.weighted(t.who);
       addHostile(world, rng, { x: q.x, y: q.y, kind, boost: boost + t.tier, band, room: n, posture: rng.weighted(t.postures), beat: rng.chance(t.patrols) ? beat(rng, r) : null });
@@ -244,7 +238,7 @@ export function quickFight({ seed, theme = null, room = 0, kit = 'operator', wea
   let at = g.start;
   if (room > 1 && room <= names.length) {
     const r = g.rooms[room - 1];
-    at = [...r.open].sort((a, b) => Math.hypot(a.x - g.start.x, a.y - g.start.y) - Math.hypot(b.x - g.start.x, b.y - g.start.y))[0];
+    at = [...r.open].sort((a, b) => apart(a, g.start) - apart(b, g.start))[0];
     for (let i = 0; i < room - 1; i++) { counts[i] = 0; g.rooms[i].clear = true; }
   }
   const me = world.add({ team: 'player', x: at.x, y: at.y, face: 0, player: true });

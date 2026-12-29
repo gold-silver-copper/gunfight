@@ -8,7 +8,8 @@ export class Pace {
     this.root = h('pre.pace', { hidden: true });
     root.append(this.root);
     this.frames = [];
-    this.stages = {};
+    /** Every frame so far: how many, and the time spent on steps and drawing (ms). */
+    this.total = { n: 0, step: 0, draw: 0, worst: 0 };
     this.gpu = null;
   }
 
@@ -21,6 +22,11 @@ export class Pace {
   }
 
   add(gap, step, draw) {
+    const t = this.total;
+    t.n++;
+    t.step += step;
+    t.draw += draw;
+    t.worst = Math.max(t.worst, step);
     this.frames.push([gap, step, draw]);
     if (this.frames.length > 300) this.frames.shift();
   }
@@ -35,7 +41,6 @@ export class Pace {
     for (let i = 0; i < n; i++) draw();
     settle();
     this.gpu = (performance.now() - t) / n;
-    return this.gpu;
   }
 
   show(renderer, px) {

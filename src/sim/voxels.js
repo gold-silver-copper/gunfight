@@ -7,11 +7,11 @@ import { OPAQUE } from './materials.js';
 
 export const RES = 32;
 export const VOX = 1 / RES;
-export const BRICK = 8;
+const BRICK = 8;
 /** Earth below the ground's surface (m); craters and ditches are cut in it. */
-export const DEPTH = 0.75;
+const DEPTH = 0.75;
 /** Matter stands no higher than this over the ground (m). */
-export const TOP = 3;
+const TOP = 3;
 export const CRACK = 128;
 const NUDGE = 1e-4;
 
@@ -52,13 +52,9 @@ export class Voxels {
     return this.store[slot * 512 + (x & 7) + 8 * ((y & 7) + 8 * (z & 7))];
   }
 
-  get(x, y, z) {
-    return this.raw(x, y, z) & 127;
-  }
-
   /** The material at a place in metres, z over the ground's surface. */
   at(x, y, z) {
-    return this.get(Math.floor(x * RES), Math.floor(y * RES), Math.floor(z * RES) + this.ground);
+    return this.raw(Math.floor(x * RES), Math.floor(y * RES), Math.floor(z * RES) + this.ground) & 127;
   }
 
   slotFor(brick) {

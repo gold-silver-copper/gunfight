@@ -48,14 +48,17 @@ async function shelf(mode, work) {
   }
 }
 
-/** Writes a save, keeping the one before it as `${key}.old`. */
-export async function put(key, value) {
+/**
+ * Writes a save, keeping the one before it as `${key}.old`. One before it that
+ * cannot be opened, as `opens` has it, is set aside under a key of its own.
+ */
+export async function put(key, value, opens = () => true) {
   const old = await get(key);
   await shelf('readwrite', (s) => {
-    if (old) s.put(old, `${key}.old`);
+    if (old) s.put(old, opens(old) ? `${key}.old` : `${key}.unopened.${Date.now()}`);
     return s.put(value, key);
   });
 }
 
 export const get = (key) => shelf('readonly', (s) => s.get(key));
-export const drop = (key) => shelf('readwrite', (s) => { s.delete(`${key}.old`); return s.delete(key); });
+

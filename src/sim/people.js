@@ -4,6 +4,7 @@
 
 import { clamp, lerp, smooth, toward, turn } from '../core/math.js';
 import { LOW, RADIUS, SHUT } from './nav.js';
+import { slideDoors } from './doors.js';
 import { STEP_DB } from './materials.js';
 
 export const PARTS = [
@@ -29,12 +30,12 @@ export const DOWN_HP = 20;
 export function makePerson(world, { team, x, y, face = 0, name = '', look = {} }) {
   const p = {
     id: world.nextId++, team, name, look, x, y, z: 0, vx: 0, vy: 0, face, aimX: x + Math.cos(face), aimY: y + Math.sin(face), aimZ: null,
-    speed: 0, stride: 0, phase: 0, step: 0, crouch: 0, stance: 'stand', lean: 0, stamina: 1, state: 'up', hp: 100, blood: 1, shock: 0,
+    speed: 0, stride: 0, phase: 0, step: 0, crouch: 0, stance: 'stand', lean: 0, stamina: 1, state: 'up', hp: 100, shock: 0,
     wounds: [], limbs: { armL: 0, armR: 0, legL: 0, legR: 0, lung: 0 }, suppressed: 0, deaf: 0, flinch: 0, rock: { x: 0, y: 0, vx: 0, vy: 0 }, stoop: 0, settled: 0,
     shoveX: 0, shoveY: 0, stagger: 0, kick: 0, kickHit: false, melee: 0, vault: null, aimP: 0, recoil: { p: 0, y: 0, vp: 0, vy: 0, back: 0 },
-    sway: [0, 0], swayT: 0, ready: 1, reachIn: 0, intent: idle(), hands: null, slots: [null, null, null], quick: [null, null, null, null, null, null, null],
+    swayT: 0, ready: 1, reachIn: 0, intent: idle(), hands: null, slots: [null, null, null], quick: [null, null, null, null, null, null, null],
     worn: {}, held: null, torch: false, load: 0, parts: PARTS.map(() => ({ a: [0, 0, 0], b: [0, 0, 0], r: 0 })), hold: null, task: null,
-    ragdoll: null, killedBy: null, surrendered: false, downFor: 0, seenAt: -99, vis: 0, born: world.steps,
+    ragdoll: null, killedBy: null, surrendered: false, seenAt: -99, vis: 0,
   };
   p.z = world.nav.levelAt(x, y);
   pose(world, p);
@@ -123,7 +124,7 @@ function move(world, p, dx, dy) {
   for (let k = 0; k < n; k++) {
     let x = p.x + dx / n, y = p.y + dy / n;
     [x, y] = world.nav.slide(x, y, RADIUS * 0.92);
-    [x, y] = world.doorSlide(x, y, RADIUS, p);
+    [x, y] = slideDoors(world, x, y, RADIUS, p);
     for (const o of world.people) {
       if (o === p || o.state !== 'up') continue;
       const ex = x - o.x, ey = y - o.y, d = Math.hypot(ex, ey);
@@ -151,7 +152,7 @@ function footfalls(world, p, went, down) {
   const speed = Math.max(0.4, p.speed);
   let db = 45 + 20 * Math.log10(speed / 1.4) + STEP_DB[ground] - p.crouch * 5;
   if (world.glassAt(p.x, p.y)) db += 9;
-  world.emit({ kind: 'step', x: p.x, y: p.y, z: p.z, by: p.id, db, ground, glass: world.glassAt(p.x, p.y), side: p.step & 1, crawl: down });
+  world.emit({ kind: 'step', x: p.x, y: p.y, z: p.z, by: p.id, db, ground, glass: world.glassAt(p.x, p.y), side: p.step & 1 });
 }
 
 function startVault(world, p) {

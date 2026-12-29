@@ -1,6 +1,6 @@
 // Small numeric helpers shared by the simulation and the picture.
 
-export const TAU = Math.PI * 2;
+const TAU = Math.PI * 2;
 export const G = 9.80665;
 
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -23,7 +23,8 @@ export function toward(v, to, by) {
   return v < to ? Math.min(to, v + by) : Math.max(to, v - by);
 }
 
-export const dist2 = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
+/** How far apart two things stand on the ground (m). */
+export const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /**
  * The first distance along a ray at which it enters the capsule a-b of radius

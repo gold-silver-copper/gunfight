@@ -11,7 +11,6 @@ export class Marks {
     this.h = Math.round(h * PER_M);
     this.data = new Uint8Array(this.w * this.h * 4);
     this.dirty = null;
-    this.painted = 0;
   }
 
   /** Paints one mark as ragged specks about its middle. */

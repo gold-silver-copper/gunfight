@@ -2,8 +2,9 @@
 // with a place, a turn and a spin. Pieces fall, knock about, and once they lie
 // still they become part of the still matter again.
 
-import { G } from '../core/math.js';
+import { G, apart } from '../core/math.js';
 import { MATERIALS } from './materials.js';
+import { hurt } from './health.js';
 import { RES, VOX } from './voxels.js';
 
 /** At most this many pieces move at once; the oldest are laid down. */
@@ -86,7 +87,6 @@ function addPiece(world, part) {
     vx: rng.range(-0.3, 0.3), vy: rng.range(-0.3, 0.3), vz: 0,
     q: [0, 0, 0, 1], w: [rng.range(-0.6, 0.6), rng.range(-0.6, 0.6), rng.range(-0.2, 0.2)],
     mass, cells, size,
-    inertia: Math.max(1e-4, (mass * (size[0] ** 2 + size[1] ** 2 + size[2] ** 2)) / 18),
     contacts: outer(cells), still: 0, age: 0, boxes: null, version: 0, struck: 0,
   };
   blow(world, piece);
@@ -232,9 +232,9 @@ function crush(world, p, speed) {
   for (const who of world.people) {
     if (who.state === 'dead' || p.z > who.z + 1.8 || p.z < who.z) continue;
     const reach = Math.max(p.size[0], p.size[1]) / 2 + 0.2;
-    if (Math.hypot(who.x - p.x, who.y - p.y) > reach) continue;
+    if (apart(who, p) > reach) continue;
     p.struck = 99;
-    world.hurt(who, { damage: Math.min(70, (p.mass * speed) / 6), part: 'head', x: p.x, y: p.y, z: p.z, cause: 'falling debris', bleed: 0.3 });
+    hurt(world, who, { damage: Math.min(70, (p.mass * speed) / 6), part: 'head', x: p.x, y: p.y, z: p.z, cause: 'falling debris', bleed: 0.3 });
   }
 }
 
