@@ -73,8 +73,9 @@ vec3 finish(vec3 c, vec2 p, float s, float known) {
   float g = dot(c, vec3(0.3, 0.55, 0.15));
   vec3 dim = mix(vec3(g), c, 0.35) * known * vec3(0.86, 0.94, 1.08);
   vec3 o = mix(dim, c, s);
-  float f = 1.0 - exp(-length(p - uEye.xy) * uFog.w);
-  return mix(o, uFog.rgb * mix(0.35, 1.0, s), f);
+  // Some of the haze hangs between the eye and even the nearest thing.
+  float f = 1.0 - exp(-(length(p - uEye.xy) + 2.2) * uFog.w);
+  return mix(o, uFog.rgb * mix(0.42, 1.0, s), f);
 }`;
 
 /** The way a ray goes through the matter, and what that needs. */
@@ -121,6 +122,7 @@ uniform sampler2D uNear;
 uniform int uQuality;
 uniform float uTime;
 uniform float uWet;
+uniform float uSnow;
 uniform vec2 uExtent;
 in vec2 vUv;
 out vec4 oColour;
@@ -176,6 +178,12 @@ vec3 groundLook(int g, ivec3 v) {
   float ripple = sin(float(v.x) * 0.22 + uTime * 1.3) * sin(float(v.y) * 0.31 - uTime * 0.9);
   return mix(a, c, clamp(ripple * 0.5 + 0.2, 0.0, 1.0));
 }
+float smoothNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  ivec2 q = ivec2(i);
+  return mix(mix(hash(ivec3(q, 21)), hash(ivec3(q + ivec2(1, 0), 21)), f.x), mix(hash(ivec3(q + ivec2(0, 1), 21)), hash(ivec3(q + ivec2(1, 1), 21)), f.x), f.y);
+}
 void main() {
   vec2 g = uCam + (vUv * 2.0 - 1.0) * uHalf;
   vec3 o = vec3(uCam * RES, uHigh * RES + float(uBase));
@@ -225,6 +233,29 @@ void main() {
     if ((raw & 128) != 0) c *= hash(v + 3) > 0.45 ? 0.62 : 0.86;
     if (axis == 2 && v.z == uBase + 95) c *= 0.8;
   }
+  // The weather lies on what is out of doors and faces up.
+  float splash = 0.0;
+  if (!roofed && axis == 2) {
+    if (uWet > 0.0 && isGround) {
+      c *= 1.0 - 0.3 * uWet;
+      float deep = smoothstep(0.56, 0.68, smoothNoise(w.xy * 0.55) * 0.7 + smoothNoise(w.xy * 1.9) * 0.3) * uWet;
+      c = mix(c, uSky * 0.62, deep * 0.62);
+      // Each quarter metre has its own drops, each a ring that opens and goes.
+      ivec2 q = ivec2(floor(w.xy * 4.0));
+      float beat = uTime * 2.6 + hash(ivec3(q, 5)) * 7.0;
+      ivec3 turn = ivec3(q, int(beat));
+      if (hash(turn) < uWet * 0.42) {
+        vec2 at = (vec2(q) + 0.2 + 0.6 * vec2(hash(turn + 3), hash(turn + 7))) / 4.0;
+        float age = fract(beat), ring = abs(length(w.xy - at) - age * 0.10);
+        splash = (1.0 - smoothstep(0.012, 0.03, ring)) * (1.0 - age) * (0.35 + deep * 0.5);
+      }
+    }
+    if (uSnow > 0.0) {
+      float lies = smoothNoise(w.xy * 0.8) * 0.5 + smoothNoise(w.xy * 3.1) * 0.3 + hash(v) * 0.2;
+      float cover = smoothstep(0.62 - uSnow * 0.62, 0.86 - uSnow * 0.62, lies) * (isGround ? 0.92 : 0.96);
+      c = mix(c, vec3(0.80, 0.85, 0.92) * (0.94 + 0.08 * hash(v + 2)), cover);
+    }
+  }
   float s = seen(w.xy - n.xy * 0.02 + n.xy * 0.05, axis == 2 && !isGround ? 0.34 : 0.14);
   // Light: the sky, the sun by its own walk, and the lamps.
   vec3 lit = (roofed ? uIndoor : uSky) * (axis == 2 ? 1.0 : 0.72 + 0.12 * n.y - 0.06 * n.x);
@@ -267,6 +298,7 @@ void main() {
   lit += lampLight(w.xy + n.xy * 0.12) * (axis == 2 ? 1.0 : 0.85);
   c *= lit;
   if (shine > 0.05) c += lit * shine * 0.10 * (0.4 + hash(v / 2));
+  c += splash * lit * 0.5;
   c += tone(0, m) * glow * (isGround ? 0.0 : 1.4);
   if (pane > 0.5) c = c * vec3(0.86, 0.94, 0.95) + vec3(0.05, 0.07, 0.075) * lit;
   oColour = vec4(finish(c, w.xy, s, axis == 2 && !isGround ? 0.54 : 0.42), 1.0);
@@ -511,18 +543,19 @@ void main() {
   c = c / (1.0 + 0.22 * c) * 1.12;
   // Rain and snow, out of doors only by how the caller sets them.
   if (uAir.x > 0.01) {
-    vec2 q = vUv * uPixels / 5.0;
-    q.x += q.y * 0.16;
-    float col = floor(q.x);
-    float drop = fract(q.y * 0.045 + uTime * (2.2 + h2(vec2(col, 1.0))) + h2(vec2(col, 7.0)));
-    if (h2(vec2(col, 3.0)) < uAir.x * 0.42 && drop > 0.86) c += vec3(0.10, 0.12, 0.14) * (drop - 0.86) * 7.0;
+    // Seen from above, drops fall away toward the middle of the picture.
+    vec2 q = (vUv - 0.5) * uPixels;
+    float ray = floor(atan(q.y, q.x) * 95.0), far = length(q);
+    float drop = fract(far / 520.0 + uTime * (1.5 + h2(vec2(ray, 1.0))) + h2(vec2(ray, 7.0)));
+    if (h2(vec2(ray, 3.0)) < uAir.x * 0.5) c += vec3(0.13, 0.15, 0.17) * smoothstep(0.955, 1.0, drop) * smoothstep(40.0, 420.0, far);
   }
   if (uAir.y > 0.01) {
-    for (int k = 0; k < 3; k++) {
-      vec2 q = vUv * uPixels / (9.0 + 5.0 * float(k));
-      q += vec2(sin(uTime * 0.7 + float(k)) * 0.8, uTime * (1.2 + float(k) * 0.5));
-      vec2 i = floor(q);
-      if (h2(i + float(k) * 9.0) < uAir.y * 0.05 && length(fract(q) - 0.5) < 0.28) c += 0.35;
+    for (int k = 0; k < 4; k++) {
+      float size = 7.0 + 4.0 * float(k);
+      vec2 q = vUv * uPixels / size;
+      q += vec2(sin(uTime * 0.6 + float(k) * 2.0) * 1.1 + uTime * 0.5, uTime * (0.5 + float(k) * 0.35));
+      vec2 i = floor(q), at = 0.3 + 0.4 * vec2(h2(i + 3.1), h2(i + 8.7));
+      if (h2(i + float(k) * 9.0) < uAir.y * 0.035) c += 0.42 * (1.0 - smoothstep(0.08, 0.17, length(fract(q) - at)));
     }
   }
   vec2 e = (vUv - 0.5) * vec2(1.0, 0.92);

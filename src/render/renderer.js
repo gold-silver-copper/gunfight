@@ -414,7 +414,7 @@ export class Renderer {
     gl.uniform3fv(at.uSun, sun.sun);
     gl.uniform3fv(at.uSky, sun.sky);
     gl.uniform3fv(at.uIndoor, sun.indoor);
-    gl.uniform4f(at.uFog, sun.sky[0] * 0.8, sun.sky[1] * 0.82, sun.sky[2] * 0.85, s.fog * 0.16 + s.snow * 0.03 + s.rain * 0.008);
+    gl.uniform4f(at.uFog, sun.sky[0] * 0.92, sun.sky[1] * 0.94, sun.sky[2] * 0.96, s.fog * 0.16 + s.snow * 0.03 + s.rain * 0.008);
   }
 
   daylight(s) {
@@ -423,7 +423,7 @@ export class Renderer {
     const angle = s.angle ?? 2.25;
     const high = lerp(0.42, 1.15, d);
     const dir = [Math.cos(angle) * Math.cos(high), Math.sin(angle) * Math.cos(high), Math.sin(high)];
-    const amb = lerp(0.04, 0.62, d ** 0.55) * lerp(1, 0.94, clear);
+    const amb = lerp(0.04, 0.62, d ** 0.55) * lerp(1.42, 0.96, clear);
     const sky = [amb * lerp(0.86, 1, d), amb * lerp(0.94, 1, d), amb * lerp(1.25, 1.02, d)];
     const k = 1.05 * d ** 0.8 * clear;
     const sun = [k * lerp(1.15, 1, 1 - low), k * lerp(0.7, 0.93, 1 - low), k * lerp(0.42, 0.8, 1 - low)];
@@ -503,6 +503,7 @@ export class Renderer {
     gl.uniform1i(wp.at.uQuality, this.quality);
     gl.uniform1f(wp.at.uTime, time % 1000);
     gl.uniform1f(wp.at.uWet, world.sky.rain);
+    gl.uniform1f(wp.at.uSnow, world.sky.snow);
     gl.uniform2f(wp.at.uExtent, world.w, world.h);
     gl.bindVertexArray(this.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
