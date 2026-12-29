@@ -64,7 +64,9 @@ float seen(vec2 p, float slack) {
 vec3 lampLight(vec2 p) {
   vec2 uv = (p - uCam) / uHalf * 0.5 + 0.5;
   vec3 l = texture(uLight, uv).rgb;
-  return l * l * 2.6;
+  l = l * l * 2.6;
+  // Lamps that overlap roll off instead of burning out.
+  return l / (1.0 + 0.45 * max(l.r, max(l.g, l.b)));
 }
 /* What the eye makes of a lit colour at a place. */
 vec3 finish(vec3 c, vec2 p, float s, float known) {
@@ -165,7 +167,7 @@ vec3 groundLook(int g, ivec3 v) {
   if (g == 1 || g == 3) return mix(n > 0.7 ? c : n < 0.35 ? b : a, a, g == 3 ? 0.6 : 0.25) * (0.93 + 0.14 * soft);
   if (g == 2) return mix(a, n > 0.8 ? c : b, 0.35) * (0.94 + 0.1 * wide);
   if (g == 4) return (v.x % 96 == 0 || v.y % 96 == 0) ? b : mix(a, n > 0.6 ? c : b, 0.16);
-  if (g == 5) { bool e = v.x % 13 == 0 || v.y % 13 == 0; return e ? b : mix(a, c, hash(ivec3(v.xy / 13, 1)) * 0.5); }
+  if (g == 5) { bool e = v.x % 16 == 0 || v.y % 16 == 0; vec3 k = mix(a, c, hash(ivec3(v.xy / 16, 1)) * 0.4); return e ? mix(k, b, 0.5) : k; }
   if (g == 6) { int s = v.y / 4; float k = hash(ivec3((v.x + s * 17) / 28, s, 2)); return v.y % 4 == 0 || (v.x + s * 17) % 28 == 0 ? b : mix(a, c, k * 0.7); }
   if (g == 7) return mix(a, n > 0.5 ? c : b, 0.22);
   if (g == 8) return ((v.x / 16 + v.y / 16) & 1) == 0 ? mix(a, c, 0.25) : mix(a, b, 0.25);

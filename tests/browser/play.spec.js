@@ -8,7 +8,7 @@ const status = (page) => page.evaluate(() => globalThis.gunfight.status());
 const shot = (page, name) => page.screenshot({ path: `artifacts/${name}.png` });
 const steps = async (page, n) => {
   const from = (await status(page)).steps;
-  await expect.poll(async () => (await status(page)).steps, { timeout: 120_000 }).toBeGreaterThan(from + n);
+  await expect.poll(async () => (await status(page)).steps, { timeout: 60_000 }).toBeGreaterThan(from + n);
 };
 
 /** Fails a test on any error the page throws or logs. */
@@ -26,10 +26,10 @@ test('the title opens a journey, and its first day is walked and shot in', async
   const errors = watch(page);
   await light(page);
   await page.goto('/');
-  await expect(page.locator('#new-journey')).toBeVisible();
+  await expect(page.locator('#new-journey')).toContainText('New journey');
   await shot(page, 'title');
   await page.keyboard.press('Enter');
-  await expect(page.locator('#go')).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('#go')).toBeVisible({ timeout: 60_000 });
   await shot(page, 'day-card');
   await page.keyboard.press('Enter');
   await steps(page, 10);
@@ -64,7 +64,7 @@ test('a journey is saved, and comes back after the page is opened again', async 
   const errors = watch(page);
   await light(page);
   await page.goto('/?seed=12');
-  await page.locator('#go').click({ timeout: 120_000 });
+  await page.locator('#go').click({ timeout: 60_000 });
   await steps(page, 30);
   await page.keyboard.press('F5');
   await expect(page.locator('.notes')).toContainText('JOURNEY SAVED');
@@ -140,7 +140,7 @@ for (const theme of ['open', 'cqb', 'office', 'home', 'warehouse', 'compound', '
     const errors = watch(page);
     await page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ quality: 'high', seenHelp: true })));
     await page.goto(`/?theme=${theme}&seed=4&room=1`);
-    await expect.poll(async () => (await status(page)).kind, { timeout: 120_000 }).toBe('quick');
+    await expect.poll(async () => (await status(page)).kind, { timeout: 60_000 }).toBe('quick');
     // Stand in the middle of the first site, everything shown.
     await page.evaluate(() => {
       const { app } = globalThis.gunfight, s = app.session, r = s.g.rooms[0];

@@ -1,11 +1,16 @@
 // A few helpers for building the page without markup strings.
 
 /** An element: h('div.card', { onclick }, ...children). Text is never parsed. */
-export function h(what, attributes = {}, ...children) {
+export function h(what, attributes, ...children) {
+  // The attributes may be left out: anything that is not a plain object is a child.
+  if (attributes === null || typeof attributes !== 'object' || attributes instanceof Node || Array.isArray(attributes)) {
+    children.unshift(attributes);
+    attributes = {};
+  }
   const [tag, ...classes] = what.split('.');
   const el = document.createElement(tag || 'div');
   if (classes.length > 0) el.className = classes.join(' ');
-  for (const [k, v] of Object.entries(attributes ?? {})) {
+  for (const [k, v] of Object.entries(attributes)) {
     if (v === undefined || v === null || v === false) continue;
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'style') Object.assign(el.style, v);

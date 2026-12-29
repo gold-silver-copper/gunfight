@@ -214,7 +214,7 @@ export class Renderer {
     d[i + 4] = half[0]; d[i + 5] = half[1]; d[i + 6] = half[2]; d[i + 7] = more?.alone ?? 0;
     d[i + 8] = f.x[0]; d[i + 9] = f.x[1]; d[i + 10] = f.x[2]; d[i + 11] = more?.pattern ?? 0;
     d[i + 12] = f.z[0]; d[i + 13] = f.z[1]; d[i + 14] = f.z[2]; d[i + 15] = more?.fade ?? 1;
-    d[i + 16] = colour[0] ** 1.35; d[i + 17] = colour[1] ** 1.35; d[i + 18] = colour[2] ** 1.35; d[i + 19] = 1;
+    d[i + 16] = 1.22 * colour[0] ** 1.35; d[i + 17] = 1.22 * colour[1] ** 1.35; d[i + 18] = 1.22 * colour[2] ** 1.35; d[i + 19] = 1;
     this.boxes = n + 1;
   };
 
@@ -231,6 +231,8 @@ export class Renderer {
       if (fade < 0.02) continue;
       // The dead lie in the world, so sight decides pixel by pixel.
       const more = { alone: dead ? -1 : p === me ? 1 : 0, fade, glow: p.quarry && !dead ? 0.1 : 0 };
+      // A soft dark under the feet sets a body off from what it stands on.
+      if (!dead) for (const [r, z] of [[0.3, 0.012], [0.22, 0.016]]) this.put([p.x, p.y, p.z + z], [r, r * 0.8, 0.002], flat(p.face), [0.05, 0.055, 0.05], { ...more, glow: 0 });
       person(world, p, this.put, more);
       if (p.held && p.hold && !dead) {
         const item = world.items.get(p.held.item);
@@ -349,7 +351,7 @@ export class Renderer {
         row.version = world.sightVersion;
         outline(world, l.x, l.y, 1.95, reach, row.data);
       }
-      add(l.x, l.y, reach, LAMPS[l.kind] ?? LAMPS.warm, lerp(0.95, 0.5, day) * l.power, 0, 9, (out) => out.set(row.data));
+      add(l.x, l.y, reach, LAMPS[l.kind] ?? LAMPS.warm, lerp(0.95, 0.24, day) * l.power, 0, 9, (out) => out.set(row.data));
     }
     return n;
   }
