@@ -17,6 +17,7 @@ for (let z = -12; z <= 12; z++) {
 }
 NEAR.sort((a, b) => a[3] - b[3] || a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
 
+/** The six ways on, down last: a stack takes the last first. */
 const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 /** The voxels a loose piece is looked for among before bricks are used. */
 const SMALL = 2500;
@@ -117,57 +118,65 @@ export function collapse(world) {
   }
 }
 
-/** The voxels joined to a start that nothing holds up, or null if held. */
+/**
+ * The voxels joined to a start that nothing holds up, or null if held. The
+ * way down is always tried first, so what stands is found standing at once and
+ * only what has really come away is walked through whole.
+ */
 function follow(v, x, y, z, seen) {
-  const mine = new Set();
-  const list = [[x, y, z]];
-  mine.add(x + v.nx * (y + v.ny * z));
-  for (let i = 0; i < list.length; i++) {
-    const [a, b, c] = list[i];
-    if (c < v.ground) return mark(mine, seen);
-    if (list.length > SMALL) return followBricks(v, x, y, z, seen, mine);
-    for (const [ox, oy, oz] of SIDES) {
-      const p = a + ox, q = b + oy, r = c + oz;
+  const { nx, ny } = v, layer = nx * ny;
+  const start = x + nx * (y + ny * z);
+  const mine = new Set([start]);
+  const stack = [start];
+  const list = [];
+  while (stack.length > 0) {
+    const at = stack.pop();
+    const c = Math.floor(at / layer), rest = at - c * layer, b = Math.floor(rest / nx), a = rest - b * nx;
+    if (c < v.ground || seen.has(-at)) return mark(mine, seen);
+    if (mine.size > SMALL) return followBricks(v, x, y, z, seen, mine);
+    list.push([a, b, c]);
+    for (let s = 0; s < 6; s++) {
+      const p = a + SIDES[s][0], q = b + SIDES[s][1], r = c + SIDES[s][2];
       if (v.raw(p, q, r) === 0) continue;
-      const key = p + v.nx * (q + v.ny * r);
+      const key = p + nx * (q + ny * r);
       if (mine.has(key)) continue;
       mine.add(key);
-      list.push([p, q, r]);
+      stack.push(key);
     }
   }
   for (const key of mine) seen.add(key);
   return list;
 }
 
+/** Notes what is held, so the next question that reaches it is answered. */
 function mark(mine, seen) {
-  for (const key of mine) seen.add(key);
+  for (const key of mine) { seen.add(key); seen.add(-key); }
   return null;
 }
 
 /** The same question for a big piece, brick by brick. */
 function followBricks(v, x, y, z, seen, mine) {
-  const first = [x >> 3, y >> 3, z >> 3];
-  const key = (b) => b[0] + v.bx * (b[1] + v.by * b[2]);
-  const got = new Set([key(first)]);
-  const list = [first];
-  const footing = v.ground >> 3;
-  for (let i = 0; i < list.length; i++) {
-    const b = list[i];
-    if (b[2] < footing) return mark(mine, seen);
-    if (list.length > LARGE) return mark(mine, seen);
+  const { bx, by, bz } = v, layer = bx * by, footing = v.ground >> 3;
+  const first = (x >> 3) + bx * ((y >> 3) + by * (z >> 3));
+  const got = new Set([first]), stack = [first], list = [];
+  while (stack.length > 0) {
+    const at = stack.pop();
+    const c = Math.floor(at / layer), rest = at - c * layer, b = [rest % bx, Math.floor(rest / bx), c];
+    if (c < footing || list.length > LARGE) return mark(mine, seen);
+    list.push(b);
     for (let s = 0; s < 6; s++) {
-      const n = [b[0] + SIDES[s][0], b[1] + SIDES[s][1], b[2] + SIDES[s][2]];
-      if (n[0] < 0 || n[1] < 0 || n[2] < 0 || n[0] >= v.bx || n[1] >= v.by || n[2] >= v.bz) continue;
-      const k = key(n);
+      const n = [b[0] + SIDES[s][0], b[1] + SIDES[s][1], c + SIDES[s][2]];
+      if (n[0] < 0 || n[1] < 0 || n[2] < 0 || n[0] >= bx || n[1] >= by || n[2] >= bz) continue;
+      const k = n[0] + bx * (n[1] + by * n[2]);
       if (got.has(k) || v.index[k] === 0 || !joined(v, b, n, s)) continue;
       got.add(k);
-      list.push(n);
+      stack.push(k);
     }
   }
   const out = [];
-  for (const [bx, by, bz] of list) {
+  for (const [p0, q0, r0] of list) {
     for (let i = 0; i < 512; i++) {
-      const p = bx * 8 + (i & 7), q = by * 8 + ((i >> 3) & 7), r = bz * 8 + (i >> 6);
+      const p = p0 * 8 + (i & 7), q = q0 * 8 + ((i >> 3) & 7), r = r0 * 8 + (i >> 6);
       if (v.raw(p, q, r) !== 0) {
         out.push([p, q, r]);
         seen.add(p + v.nx * (q + v.ny * r));

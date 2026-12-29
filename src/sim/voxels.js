@@ -182,7 +182,31 @@ export class Voxels {
 
   /** How far a look goes before opaque matter stops it (m). */
   see(ox, oy, oz, dx, dy, dz, most) {
-    return this.walk(ox, oy, oz, dx, dy, dz, most, (m) => OPAQUE[m] === 1);
+    // The same way as `walk`, written out: this runs some hundred thousand
+    // times a second.
+    const { nx, ny, nz, bx, by, index, store } = this;
+    const px = ox * RES, py = oy * RES, pz = oz * RES + this.ground, end = most * RES;
+    const ix = dx === 0 ? Infinity : 1 / dx, iy = dy === 0 ? Infinity : 1 / dy, iz = dz === 0 ? Infinity : 1 / dz;
+    let t = 0;
+    if (pz >= nz) {
+      if (dz >= 0) return most;
+      t = (nz - pz) * iz + NUDGE;
+    }
+    while (t < end) {
+      const x = Math.floor(px + dx * t), y = Math.floor(py + dy * t), z = Math.floor(pz + dz * t);
+      if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) return most;
+      const slot = index[(x >> 3) + bx * ((y >> 3) + by * (z >> 3))];
+      let size = 1, cx = x, cy = y, cz = z;
+      if (slot === 0) {
+        size = 8;
+        cx &= ~7; cy &= ~7; cz &= ~7;
+      } else if (OPAQUE[slot < 0 ? -slot : store[slot * 512 + (x & 7) + 8 * ((y & 7) + 8 * (z & 7))] & 127] === 1) return t * VOX;
+      let out = dx === 0 ? Infinity : ((dx > 0 ? cx + size : cx) - px) * ix;
+      if (dy !== 0) { const e = ((dy > 0 ? cy + size : cy) - py) * iy; if (e < out) out = e; }
+      if (dz !== 0) { const e = ((dz > 0 ? cz + size : cz) - pz) * iz; if (e < out) out = e; }
+      t = (out > t ? out : t) + NUDGE;
+    }
+    return most;
   }
 
   /** Whether nothing opaque stands between two points. */

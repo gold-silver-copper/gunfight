@@ -2,6 +2,8 @@
 // far as the light allows, stopped by matter, leaves and smoke.
 
 import { clamp, turn } from '../core/math.js';
+import { rayDoor } from './doors.js';
+import { OPAQUE } from './materials.js';
 import { eye, eyeHeight } from './people.js';
 
 const HALF_CONE = 1.05, FAR = 170;
@@ -72,9 +74,15 @@ export function sense(world, dt) {
  */
 export function outline(world, x, y, z, reach, out) {
   const n = out.length;
+  const leaves = world.doors.filter((d) => !d.gone && OPAQUE[d.m] && Math.hypot(d.x - x, d.y - y) < reach + d.length);
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    out[i] = world.seeFar(x, y, z, Math.cos(a), Math.sin(a), 0, reach);
+    const a = (i / n) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
+    let t = world.vox.see(x, y, z, dx, dy, 0, reach);
+    for (const d of leaves) {
+      const h = rayDoor(d, x, y, z, dx, dy, 0, t);
+      if (h) t = h.t;
+    }
+    out[i] = t;
   }
   return out;
 }

@@ -378,7 +378,8 @@ function peek(world, p, m, spot, ux, uy) {
 
 /** Somewhere near that hides from the threat; remembered for a while. */
 function coverSpot(world, p, m, retreat) {
-  if (world.time - m.coverAt < (m.cover ? 3 : 1.2)) return m.cover;
+  if (world.time - m.coverAt < (m.cover ? 3 : 1.2) || world.searches <= 0) return m.cover;
+  world.searches--;
   m.coverAt = world.time;
   m.cover = null;
   if (!retreat && !world.rng.chance(m.a.cover)) return null;
@@ -688,13 +689,21 @@ function go(world, p, m, x, y, pace, shun = null) {
     let price = null;
     if (shun) {
       // The flank keeps out of the threat's line of sight.
+      const known = new Map();
       price = (a, b) => {
-        const cx = (a + 0.5) / CELL, cy = (b + 0.5) / CELL, far = Math.hypot(cx - shun.x, cy - shun.y);
-        if (far > 24 || far < 2 || ((a + b) & 1)) return 0;
+        // Sight is asked once for each metre square.
+        const key = (a >> 2) + 4096 * (b >> 2);
+        let toll = known.get(key);
+        if (toll === undefined) known.set(key, (toll = watched(a, b)));
+        return toll;
+      };
+      const watched = (a, b) => {
+        const cx = ((a & ~3) + 2) / CELL, cy = ((b & ~3) + 2) / CELL, far = Math.hypot(cx - shun.x, cy - shun.y);
+        if (far > 24 || far < 2) return 0;
         return world.vox.clear(cx, cy, 1.4, shun.x, shun.y, 1.4) ? 5 : 0;
       };
     }
-    m.path = world.nav.route(p.x, p.y, x, y, { price, most: shun ? 5000 : 26000, vault: use(p, 'legL') < 0.4 ? 60 : 5 });
+    m.path = world.nav.route(p.x, p.y, x, y, { price, most: shun ? 4000 : 14000, vault: use(p, 'legL') < 0.4 ? 60 : 5 });
     m.leg = 0;
     if (!m.path) {
       m.pathAt = world.time + 1;

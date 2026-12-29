@@ -7,9 +7,9 @@ import { MATERIALS } from './materials.js';
 import { RES, VOX } from './voxels.js';
 
 /** At most this many pieces move at once; the oldest are laid down. */
-const LIVE = 48;
+const LIVE = 64;
 /** A piece is cut into parts no wider than this many voxels. */
-const WIDEST = 40;
+const WIDEST = 26;
 const SUB = 3;
 
 /** Lifts voxels out of the still matter as one or more falling pieces. */

@@ -36,9 +36,16 @@ const LEVEL = {
 export function hear(world) {
   world.sounds = [];
   const me = world.player;
+  // A wall coming down is many small noises: only the loudest few are carried.
+  const chips = [];
+  const list = [];
   for (const e of world.events) {
     const db = e.db ?? LEVEL[e.kind]?.(e) ?? 0;
     if (db < 30 || e.x === undefined) continue;
+    (e.kind === 'broke' || e.kind === 'struck' || e.kind === 'thud' || e.kind === 'ricochet' ? chips : list).push([e, db]);
+  }
+  if (chips.length > 5) chips.sort((a, b) => b[1] - a[1]).length = 5;
+  for (const [e, db] of list.concat(chips)) {
     if (me) {
       const d = Math.max(1, Math.hypot(e.x - me.x, e.y - me.y));
       const plain = db - 20 * Math.log10(d) - 0.0028 * d;

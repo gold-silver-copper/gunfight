@@ -28,6 +28,9 @@ export class Nav {
     this.from = new Int32Array(n);
     this.mark = new Uint32Array(n);
     this.done = new Uint32Array(n);
+    this.priced = new Uint32Array(n);
+    this.toll = new Float32Array(n);
+    this.heap = new Heap();
     this.turn = 0;
     for (let i = 0; i < vox.bx * vox.by; i++) this.column(i);
     vox.columns.clear();
@@ -176,9 +179,11 @@ export class Nav {
     const g = gx + w * gy;
     const guess = (i) => {
       const dx = Math.abs((i % w) - gx), dy = Math.abs(((i / w) | 0) - gy);
-      return Math.max(dx, dy) + 0.4142 * Math.min(dx, dy);
+      // A little eager: far fewer cells looked at, for a way hardly longer.
+      return 1.15 * (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy));
     };
-    const heap = new Heap();
+    const heap = this.heap;
+    heap.size = 0;
     cost[s] = 0; from[s] = -1; mark[s] = turn;
     heap.push(s, guess(s));
     let looked = 0;
@@ -198,7 +203,10 @@ export class Nav {
         if (k > 3 && (way[x + w * b] !== OPEN || way[a + w * y] !== OPEN)) continue;
         let step = k > 3 ? 1.4142 : 1;
         if (c === LOW) step += vault;
-        if (price) step += price(a, b);
+        if (price) {
+          if (this.priced[j] !== turn) { this.priced[j] = turn; this.toll[j] = price(a, b); }
+          step += this.toll[j];
+        }
         const total = cost[i] + step;
         if (mark[j] === turn && total >= cost[j]) continue;
         mark[j] = turn; cost[j] = total; from[j] = i;
@@ -268,22 +276,24 @@ export class Nav {
 const DX = [1, -1, 0, 0, 1, 1, -1, -1];
 const DY = [0, 0, 1, -1, 1, -1, 1, -1];
 
-/** A binary heap of (item, key), least key first. */
+/** A binary heap of (item, key), least key first, kept between searches. */
 class Heap {
   constructor() {
-    this.items = [];
-    this.keys = [];
-  }
-
-  get size() {
-    return this.items.length;
+    this.items = new Int32Array(4096);
+    this.keys = new Float64Array(4096);
+    this.size = 0;
   }
 
   push(item, key) {
+    if (this.size === this.items.length) {
+      const items = new Int32Array(this.size * 2), keys = new Float64Array(this.size * 2);
+      items.set(this.items);
+      keys.set(this.keys);
+      this.items = items;
+      this.keys = keys;
+    }
     const { items, keys } = this;
-    let i = items.length;
-    items.push(item);
-    keys.push(key);
+    let i = this.size++;
     while (i > 0) {
       const p = (i - 1) >> 1;
       if (keys[p] <= key) break;
@@ -295,21 +305,18 @@ class Heap {
 
   pop() {
     const { items, keys } = this;
-    const top = items[0];
-    const item = items.pop(), key = keys.pop();
-    const n = items.length;
-    if (n > 0) {
-      let i = 0;
-      for (;;) {
-        let c = 2 * i + 1;
-        if (c >= n) break;
-        if (c + 1 < n && keys[c + 1] < keys[c]) c++;
-        if (keys[c] >= key) break;
-        items[i] = items[c]; keys[i] = keys[c];
-        i = c;
-      }
-      items[i] = item; keys[i] = key;
+    const top = items[0], n = --this.size;
+    const item = items[n], key = keys[n];
+    let i = 0;
+    for (;;) {
+      let c = 2 * i + 1;
+      if (c >= n) break;
+      if (c + 1 < n && keys[c + 1] < keys[c]) c++;
+      if (keys[c] >= key) break;
+      items[i] = items[c]; keys[i] = keys[c];
+      i = c;
     }
+    items[i] = item; keys[i] = key;
     return top;
   }
 }
