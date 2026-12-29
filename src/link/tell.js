@@ -72,10 +72,12 @@ export class Teller {
       let had = this.items.get(i.id);
       const rounds = i.rounds ? count(i) : 0;
       if (had && had.rounds === rounds && FACTS.every((k) => had[k] === i[k])) continue;
+      const moved = had?.place !== i.place;
       if (!had) this.items.set(i.id, (had = {}));
       had.rounds = rounds;
       for (const k of FACTS) had[k] = i[k];
-      out.push({ ...had, id: i.id, def: i.def, rounds: i.rounds, place: numbered(i.place) });
+      const { place, ...facts } = had;
+      out.push({ ...facts, id: i.id, def: i.def, rounds: i.rounds, moved, place: moved ? numbered(place) : null });
     }
     if (this.items.size > list.size) for (const id of this.items.keys()) if (!list.has(id)) { gone.push(id); this.items.delete(id); }
     return { out, gone };

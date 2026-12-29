@@ -97,8 +97,11 @@ export class Voxels {
 
   /** Makes a brick what another grid has there: its index there, and its cells if it has any. */
   brick(b, is, cells) {
-    if (is > 0) this.store.set(cells, this.slotFor(b) * 512);
-    else {
+    if (is > 0) {
+      // The slot first: finding one may make the store anew.
+      const slot = this.slotFor(b);
+      this.store.set(cells, slot * 512);
+    } else {
       if (this.index[b] > 0) this.free.push(this.index[b]);
       this.index[b] = is;
     }

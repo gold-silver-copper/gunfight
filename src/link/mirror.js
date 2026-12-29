@@ -97,9 +97,9 @@ export class Mirror {
     w.player = by.get(people.player) ?? null;
     // Every thing first, then where each is: one may be in another.
     for (const i of items.out) if (!list.has(i.id)) list.set(i.id, { id: i.id, def: i.def, place: null, mag: null, parts: {} });
-    for (const { place, ...facts } of items.out) {
+    for (const { moved, place, ...facts } of items.out) {
       const i = Object.assign(list.get(facts.id), facts), { by: who, in: on, ...rest } = place ?? {};
-      put(i, place && (who !== undefined ? { ...rest, in: by.get(who) } : on !== undefined ? { ...rest, in: list.get(on) } : rest));
+      if (moved) put(i, place && (who !== undefined ? { ...rest, in: by.get(who) } : on !== undefined ? { ...rest, in: list.get(on) } : rest));
     }
     for (const id of items.gone) w.items.drop(list.get(id));
     people.out.forEach(({ fallen, ...more }, n) => {

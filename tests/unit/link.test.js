@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Host } from '../../src/link/host.js';
 import { Mirror } from '../../src/link/mirror.js';
+import { QuickFight } from '../../src/modes/quick.js';
 import { explode } from '../../src/sim/blasts.js';
 import { idle } from '../../src/sim/people.js';
 
@@ -65,6 +66,24 @@ test('the page keeps step with a fight: people, things, doors and matter', () =>
     }
     assert.deepEqual(m.lines(), host.session.lines());
   }
+});
+
+test('what the keys say is done step for step as it would be without the link', () => {
+  const { host, ask } = link(), options = { seed: 2, theme: 'home' }, m = new Mirror(ask('begin', { kind: 'quick', options }));
+  const plain = new QuickFight(options);
+  for (let k = 0; k < 240; k++) {
+    const intent = { walkX: k < 90 ? 0 : 1, walkY: k < 90 ? 1 : 0, pace: k % 60 < 30 ? 'walk' : 'run', trigger: k % 40 === 20, act: k === 150 ? { do: 'reload' } : null };
+    plain.me.intent = { ...idle(), aimX: m.me.x + 5, aimY: m.me.y, ...intent };
+    plain.world.view = { x: m.me.x, y: m.me.y, hw: 16, hh: 10 };
+    plain.world.fallback = { hw: 16, hh: 10 };
+    go(ask, m, { intent });
+    plain.step();
+    assert.equal(m.me.x, plain.me.x, `step ${k}`);
+  }
+  assert.equal(host.session.world.digest(), plain.world.digest());
+  assert.ok(m.world.shots > 0);
+  assert.ok(m.me.held, 'the gun is held after it is fired');
+  alike(m, host.session.world, 'after playing');
 });
 
 test('things are moved, split and refused by number', () => {
