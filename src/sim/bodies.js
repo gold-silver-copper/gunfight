@@ -90,8 +90,23 @@ function addPiece(world, part) {
     inertia: Math.max(1e-4, (mass * (size[0] ** 2 + size[1] ** 2 + size[2] ** 2)) / 18),
     contacts: outer(cells), still: 0, age: 0, boxes: boxes(cells), version: 0, struck: 0,
   };
+  blow(world, piece);
   world.pieces.push(piece);
   return piece;
+}
+
+/** What a blast of a moment ago does to something loose: away and up. */
+export function blow(world, p) {
+  const b = world.gust;
+  if (!b || world.time > b.until) return;
+  const dx = p.x - b.x, dy = p.y - b.y, d = Math.max(0.4, Math.hypot(dx, dy));
+  const v = (9 * b.size * Math.max(0, 1 - d / (5 * b.size))) / (1 + p.mass / 30);
+  if (v < 0.2) return;
+  p.vx += (dx / d) * v;
+  p.vy += (dy / d) * v;
+  p.vz += v * 0.45;
+  p.still = 0;
+  for (let k = 0; k < 3; k++) p.w[k] += world.rng.range(-1, 1) * v;
 }
 
 /** A spread of outermost cells, the points a piece touches the world with. */

@@ -239,3 +239,14 @@ test('blood and soot reach the picture as marks', () => {
   for (const e of w.events) if (e.kind === 'stain') seen.add(e.mark);
   assert.deepEqual([...seen].sort(), ['blood', 'soot']);
 });
+
+test('a blast throws what lies about, and nothing is lost by it', () => {
+  const { w } = room1();
+  const near = w.items.make('gun.maple_m4');
+  near.place = { at: 'floor', x: 15, y: 10, a: 0 };
+  explode(w, { x: 14, y: 10, z: 0.2, charge: 0.25 });
+  run(w, 4);
+  assert.equal(near.place.at, 'floor');
+  assert.ok(near.place.x > 15.5, `it lies at ${near.place.x}`);
+  assert.equal(w.thrown.length, 0);
+});

@@ -3,6 +3,7 @@
 import { G, clamp } from '../core/math.js';
 import { ITEMS } from '../data/catalogue.js';
 import { dropAt } from './items.js';
+import { blow } from './bodies.js';
 import { burst, strike } from './matter.js';
 import { swing, tear, leafAngle } from './doors.js';
 import { hurt } from './health.js';
@@ -105,6 +106,17 @@ export function explode(world, { x, y, z, charge, fragments = 0, reach = 12, by 
   const size = Math.cbrt(charge / 0.25);
   world.emit({ kind: 'blast', x, y, z, by, size, db: 164.4 + 10 * Math.log10(charge * 900), fuel: heat > 0 });
   world.scorch(x, y, 1.65 * size);
+  world.gust = { x, y, size, until: world.time + 0.3 };
+  for (const p of world.pieces) blow(world, p);
+  // Guns and kit on the floor are thrown about as well.
+  for (const i of [...world.items.list.values()]) {
+    if (i.place?.at !== 'floor') continue;
+    const dx = i.place.x - x, dy = i.place.y - y, d = Math.max(0.3, Math.hypot(dx, dy)), v = 7 * size * (1 - d / (4 * size));
+    if (v < 1) continue;
+    const kg = ITEMS.get(i.def).kg, k = v / (1 + kg / 6);
+    world.thrown.push({ id: world.nextId++, item: i.id, def: i.def, x: i.place.x, y: i.place.y, z: 0.08, vx: (dx / d) * k, vy: (dy / d) * k, vz: k * 0.6, fuse: Infinity, by, live: false, spin: 0, struck: true, kg });
+    i.place = null;
+  }
   for (const p of [...world.people]) {
     const dx = p.x - x, dy = p.y - y, d = Math.max(0.3, Math.hypot(dx, dy));
     if (d > Math.max(reach, 6 * size)) continue;

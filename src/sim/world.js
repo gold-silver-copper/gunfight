@@ -52,6 +52,8 @@ export class World {
     this.strain = new Map();
     this.loosened = [];
     this.falling = [];
+    /** The last blast, while it can still throw what comes loose. */
+    this.gust = null;
     this.events = [];
     this.sounds = [];
     this.stains = [];
