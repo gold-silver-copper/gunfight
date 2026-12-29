@@ -92,6 +92,13 @@ export class Voxels {
     this.columns.add((x >> 3) + this.bx * (y >> 3));
   }
 
+  /** Notes that a brick written to directly has changed. */
+  touch(bx, by, bz, count) {
+    this.edits += count;
+    this.dirty.add(this.brickAt(bx, by, bz));
+    if (count > 0) this.columns.add(bx + this.bx * by);
+  }
+
   /** Fills a box given in voxels, high ends left out. */
   fill(x0, y0, z0, x1, y1, z1, m) {
     x0 = Math.max(0, x0); y0 = Math.max(0, y0); z0 = Math.max(0, z0);

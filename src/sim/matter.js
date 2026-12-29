@@ -96,22 +96,27 @@ export function burst(world, x, y, z, energy, radius) {
         if (far > 7 && slot < 0 && most < KNOCK[-slot] * 0.35) continue;
         const free = v.walk(x, y, z, mx / far, my / far, mz / far, far * VOX, () => true);
         if (free < (far - 9) * VOX) continue;
-        let count = 0, main = 0;
+        let count = 0, main = 0, own = slot > 0 ? slot : 0;
         for (let i = 0; i < 512; i++) {
           const a = bx * 8 + (i & 7), b = by * 8 + ((i >> 3) & 7), c = bz * 8 + (i >> 6);
-          const now = v.index[v.brickAt(bx, by, bz)];
-          const raw = now < 0 ? -now : v.store[now * 512 + i];
+          const raw = own === 0 ? -slot : v.store[own * 512 + i];
           if (raw === 0 || (far > 7 && most < KNOCK[raw & 127] * 0.35)) continue;
           const d2 = Math.max(4, (a + 0.5 - cx) ** 2 + (b + 0.5 - cy) ** 2 + (c + 0.5 - cz) ** 2);
           const m = raw & 127, h = Math.imul((a >> 1) * 73856093 ^ (b >> 1) * 19349663 ^ (c >> 1) * 83492791, 1274126177);
           const got = (face / d2) * (0.72 + 0.56 * (((h ^ (h >>> 15)) & 255) / 255));
           if (got >= KNOCK[m]) {
-            v.set(a, b, c, 0);
+            if (own === 0) own = v.slotFor(v.brickAt(bx, by, bz));
+            v.store[own * 512 + i] = 0;
             world.loosened.push([a, b, c]);
             count++;
             main = m;
-          } else if (got > KNOCK[m] * 0.35 && !(raw & CRACK)) v.set(a, b, c, m | CRACK);
+          } else if (got > KNOCK[m] * 0.35 && !(raw & CRACK)) {
+            if (own === 0) own = v.slotFor(v.brickAt(bx, by, bz));
+            v.store[own * 512 + i] = m | CRACK;
+          }
         }
+        // The brick is told of once, not for every voxel in it.
+        if (own > 0) v.touch(bx, by, bz, count);
         if (count === 0) continue;
         broken += count;
         // Told in lumps, so a wall coming down is a dozen sounds, not a thousand.
