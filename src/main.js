@@ -11,7 +11,7 @@ import { Days } from './modes/days.js';
 import { QuickFight, Sandbox } from './modes/quick.js';
 import { keepJourney, openJourney } from './campaign/keep.js';
 import { refused } from './sim/save.js';
-import { Renderer } from './render/renderer.js';
+import { HIGH, Renderer } from './render/renderer.js';
 import { Effects } from './render/effects.js';
 import { Audio } from './audio/audio.js';
 import { Input } from './ui/input.js';
@@ -301,7 +301,10 @@ class App {
       my = sy - pad.ay * 260;
     }
     this.pointer = { x: mx, y: my };
-    const gx = this.cam.x + (mx - innerWidth / 2) / ppc, gy = this.cam.y - (my - innerHeight / 2) / ppc;
+    // The pointer is read at the height the gun is held, where shots fly: things
+    // lean, and this is what keeps a shot under the pointer all the way.
+    const k = (1 - (me.z + gunHeight(me)) / HIGH) / ppc;
+    const gx = this.cam.x + (mx - innerWidth / 2) * k, gy = this.cam.y - (my - innerHeight / 2) * k;
     this.aim = { x: gx, y: gy, z: this.heightOn(gx, gy) };
     return this.aim;
   }
@@ -337,8 +340,8 @@ class App {
     return (32 * this.px) / this.dpr;
   }
 
-  toScreen(x, y) {
-    const { ppc } = this;
+  toScreen(x, y, z = 1.4) {
+    const ppc = this.ppc / (1 - z / HIGH);
     return [innerWidth / 2 + (x - this.cam.x) * ppc, innerHeight / 2 - (y - this.cam.y) * ppc];
   }
 
@@ -355,7 +358,7 @@ class App {
     const k = 1 - Math.exp(-10 * dt);
     this.cam.x += (tx - this.cam.x) * k;
     this.cam.y += (ty - this.cam.y) * k;
-    s.world.view = { x: this.cam.x, y: this.cam.y, hw: innerWidth / (2 * ppc), hh: innerHeight / (2 * ppc) };
+    s.world.view = { x: this.cam.x, y: this.cam.y, hw: (innerWidth / (2 * ppc)) * (1 - 1.4 / HIGH), hh: (innerHeight / (2 * ppc)) * (1 - 1.4 / HIGH) };
     s.world.fallback = { hw: Math.max(10, innerWidth / 80), hh: Math.max(8, innerHeight / 80) };
   }
 

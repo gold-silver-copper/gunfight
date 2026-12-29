@@ -79,6 +79,22 @@ test('a journey is saved, and comes back after the page is opened again', async 
   expect(errors).toEqual([]);
 });
 
+test('a place on the screen and a place on the ground agree, lean and all', async ({ page }) => {
+  await light(page);
+  await page.goto('/?theme=cqb&seed=3');
+  await steps(page, 5);
+  for (const [x, y] of [[200, 150], [1100, 700], [640, 400]]) {
+    await page.mouse.move(x, y);
+    await page.waitForTimeout(300);
+    const off = await page.evaluate(([mx, my]) => {
+      const { app } = globalThis.gunfight, a = app.look(), z = app.session.me.parts[8].a[2];
+      const [sx, sy] = app.toScreen(a.x, a.y, 1.38);
+      return { off: Math.hypot(sx - mx, sy - my), z };
+    }, [x, y]);
+    expect(off.off).toBeLessThan(4);
+  }
+});
+
 test('things are dragged from one place to another', async ({ page }) => {
   const errors = watch(page);
   await light(page);

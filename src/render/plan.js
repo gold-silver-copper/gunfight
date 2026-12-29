@@ -65,6 +65,8 @@ export class Plan {
     this.h = v.ny;
     /** Red, green, blue, and the height in voxels from the bottom. */
     this.data = new Uint8Array(this.w * this.h * 4);
+    /** The tallest thing drawn (voxels over the ground). */
+    this.top = 1;
     for (let i = 0; i < v.bx * v.by; i++) this.column(i);
   }
 
@@ -104,6 +106,7 @@ export class Plan {
       data[at + 1] = c[1] * dim;
       data[at + 2] = c[2] * dim;
       data[at + 3] = Math.max(0, z + 1);
+      this.top = Math.max(this.top, z + 1 - v.ground);
     }
   }
 

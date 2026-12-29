@@ -53,7 +53,7 @@ export class Effects {
   /** A round's path, shown for a moment so a shot can be followed. */
   flew(e) {
     const dx = e.tx - e.x, dy = e.ty - e.y, l = Math.hypot(dx, dy);
-    this.streaks.push({ x: (e.x + e.tx) / 2, y: (e.y + e.ty) / 2, z: 1.5, a: Math.atan2(dy, dx), l: l / 2, w: 0.016, colour: e.tracer ? [1, 0.62, 0.28] : [1, 0.94, 0.72], life: 0.055, age: 0 });
+    this.streaks.push({ x: (e.x + e.tx) / 2, y: (e.y + e.ty) / 2, z: (e.z + e.tz) / 2, a: Math.atan2(dy, dx), l: l / 2, w: 0.016, colour: e.tracer ? [1, 0.62, 0.28] : [1, 0.94, 0.72], life: 0.055, age: 0 });
   }
 
   broke(e) {

@@ -15,6 +15,8 @@ import { Marks } from './marks.js';
 import { CUT, Plan } from './plan.js';
 import { frame as boneFrame, gun, person, thing, tint } from './figures.js';
 
+/** How high the eye hangs over the ground (m): lower leans things more. */
+export const HIGH = 13;
 const VIEWS = 1024, RAYS = 256, ROWS = 40, BOXES = 9000, PUFFS = 1200;
 const LAMPS = { warm: [1, 0.78, 0.5], cool: [0.75, 0.92, 1], red: [1, 0.25, 0.18] };
 const flat = (a) => ({ x: [Math.cos(a), Math.sin(a), 0], y: [-Math.sin(a), Math.cos(a), 0], z: [0, 0, 1] });
@@ -213,7 +215,7 @@ export class Renderer {
     }
     for (const b of fx.bits) if (near(b.x, b.y, 0)) this.put([b.x, b.y, b.z], [b.size, b.size, b.size], flat(0), b.colour, { alone: -1, glow: b.glow });
     for (const c of fx.cases) if (near(c.x, c.y, 0)) this.put([c.x, c.y, c.z], [c.shell || c.long ? 0.034 : 0.017, 0.017, 0.01], flat(c.a), c.shell ? [0.75, 0.2, 0.15] : [0.93, 0.74, 0.32], { alone: -1, glow: 0.2 });
-    for (const l of world.lamps) if (near(l.x, l.y, 0)) this.put([l.x, l.y, l.z], [0.1, 0.04, 0.02], flat(0), l.on ? LAMPS[l.kind] ?? LAMPS.warm : [0.22, 0.22, 0.24], { alone: -1, glow: l.on ? 1 : 0 });
+    for (const l of world.lamps) if (near(l.x, l.y, 0)) this.put([l.x, l.y, 1.7], [0.1, 0.04, 0.02], flat(0), l.on ? LAMPS[l.kind] ?? LAMPS.warm : [0.22, 0.22, 0.24], { alone: -1, glow: l.on ? 1 : 0 });
     return this.boxes;
   }
 
@@ -232,7 +234,7 @@ export class Renderer {
     const a = leafAngle(d), c = Math.cos(a), s = Math.sin(a);
     for (const [from, to] of d.drawn.list) {
       const u = (from + to) / 2 / RES;
-      this.put([d.x + c * u, d.y + s * u, 1.38], [(to - from) / 2 / RES, 0.034, 0.02], flat(a), tint(MATERIALS[d.m].colours[2]), { alone: -1, mask: 1 });
+      this.put([d.x + c * u, d.y + s * u, 0.7], [(to - from) / 2 / RES, 0.034, 0.7], flat(a), tint(MATERIALS[d.m].colours[2]), { alone: -1, mask: 1 });
     }
   }
 
@@ -311,6 +313,8 @@ export class Renderer {
     gl.uniform2f(at.uCam, cam.x, cam.y);
     gl.uniform2f(at.uHalf, cam.hw, cam.hh);
     gl.uniform2i(at.uOrigin, cam.ox, cam.oy);
+    gl.uniform2f(at.uMid, cam.mx, cam.my);
+    gl.uniform1f(at.uHigh, HIGH);
     gl.uniform1i(at.uLight, 3);
     gl.uniform1i(at.uView, 4);
     gl.uniform1i(at.uRoof, 1);
@@ -352,7 +356,7 @@ export class Renderer {
     const w = Math.ceil(canvas.width / cam.px) + 2, h = Math.ceil(canvas.height / cam.px) + 2;
     this.picture.size(w, h);
     this.glow.size(w >> 1, h >> 1);
-    const c = { ox, oy, x: (ox + w / 2) / RES, y: (oy + h / 2) / RES, hw: w / RES / 2, hh: h / RES / 2 };
+    const c = { ox, oy, mx: cam.x, my: cam.y, x: (ox + w / 2) / RES, y: (oy + h / 2) / RES, hw: w / RES / 2, hh: h / RES / 2 };
     const me = world.player;
     if (me) {
       const now = this.between(me, t), lean = me.lean * 0.42;
@@ -409,6 +413,7 @@ export class Renderer {
     gl.uniform1i(g.at.uMarks, 2);
     gl.uniform2f(g.at.uExtent, world.w, world.h);
     gl.uniform1f(g.at.uBase, world.vox.ground);
+    gl.uniform1f(g.at.uTop, this.plan.top);
     gl.uniform3fv(g.at.uShade, sun.shade);
     gl.uniform1f(g.at.uWet, world.sky.rain);
     gl.uniform1f(g.at.uSnow, world.sky.snow);

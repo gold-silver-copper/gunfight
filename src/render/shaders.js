@@ -1,5 +1,5 @@
 // The shaders. The world is a flat map with heights; things are boxes from
-// straight above; everything lands on one grid of pixels, a voxel to each.
+// an eye over the middle; everything lands on one grid of pixels, a voxel to each.
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -21,6 +21,8 @@ const COMMON = `
 uniform vec2 uCam;
 uniform vec2 uHalf;
 uniform ivec2 uOrigin;
+uniform vec2 uMid;
+uniform float uHigh;
 uniform sampler2D uLight;
 uniform sampler2D uView;
 uniform usampler2D uRoof;
@@ -81,6 +83,7 @@ uniform sampler2D uMap;
 uniform sampler2D uMarks;
 uniform vec2 uExtent;
 uniform float uBase;
+uniform float uTop;
 uniform vec3 uShade;
 uniform float uWet;
 uniform float uSnow;
@@ -93,17 +96,38 @@ void main() {
   vec2 at = (vec2(p) + 0.5) / 32.0;
   oColour = vec4(0.035, 0.042, 0.047, 0.0);
   gl_FragDepth = 1.0;
+  // Down the line of sight from the tallest thing's height to the ground. The
+  // eye hangs over the middle, so what is tall leans away from there.
+  vec2 g = vec2(p) + 0.5, mid = uMid * 32.0, out1 = g - mid;
+  float tall = uHigh * 32.0, n1 = ceil(max(abs(out1.x), abs(out1.y)) * uTop / tall) + 1.0;
+  float h = 0.0, above = 1e6, side = 0.0;
+  ivec2 was = p;
+  for (float i = 0.0; i <= n1; i++) {
+    float z = uTop * (1.0 - i / n1);
+    ivec2 q = ivec2(floor(mid + out1 * (1.0 - z / tall)));
+    float top = high(q);
+    if (z > 0.5 && top >= z) {
+      // Met below its top: its side, darker, and by which way that faces.
+      if (top >= above) side = was.x != q.x ? 0.7 : 0.54;
+      h = side > 0.0 ? z : top;
+      p = q;
+      break;
+    }
+    above = z;
+    was = q;
+  }
   if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, textureSize(uMap, 0)))) return;
+  at = (vec2(p) + 0.5) / 32.0;
+  if (h == 0.0) h = high(p);
   vec3 c = texelFetch(uMap, p, 0).rgb;
-  float h = high(p);
   bool under = roofed(at);
-  if (h < 9.0) {
+  if (h < 9.0 && side == 0.0) {
     vec4 k = texture(uMarks, at / uExtent);
     if (k.b > 0.2 + hash(p >> 1) * 0.7) c = mix(vec3(0.66, 0.63, 0.57), vec3(0.48, 0.35, 0.28), k.a) * (hash(p) > 0.5 ? 1.0 : 0.8);
     if (k.g > 0.25 + weave(p) * 0.4) c *= 0.4;
     if (k.r > 0.22) c = k.r > 0.62 ? vec3(0.36, 0.045, 0.05) : vec3(0.52, 0.08, 0.07);
   }
-  if (!under) {
+  if (!under && side == 0.0) {
     if (uWet > 0.0) {
       c *= 1.0 - 0.18 * uWet;
       ivec2 q = p / 12, turn = q * 31 + int(uTime * 3.0 + hash(q) * 9.0);
@@ -117,7 +141,8 @@ void main() {
   // A tall thing has a dark rim; what lies at its foot is shaded a little.
   float n = high(p + ivec2(0, 1)), s = high(p - ivec2(0, 1)), e = high(p + ivec2(1, 0)), w = high(p - ivec2(1, 0));
   float least = min(min(n, s), min(e, w)), most = max(max(n, s), max(e, w));
-  if (h - least > 7.0) c *= 0.6;
+  if (side > 0.0) c *= side * (mod(floor(h), 6.0) < 1.0 ? 0.86 : 1.0);
+  else if (h - least > 7.0) c *= 0.72;
   else if (most - h > 7.0) c *= 0.8;
   vec3 light = under ? uIndoor : uSky;
   if (!under && uShade.z > 0.0) {
@@ -130,7 +155,7 @@ void main() {
     light += uSun * lit;
   }
   light += steps(lamps(at), p);
-  oColour = vec4(shown(c, light, at, p, seen(at, h > 30.0 ? 0.36 : 0.1)), 0.0);
+  oColour = vec4(shown(c, light, at, p, seen(at, h > 30.0 ? 0.36 : side > 0.0 ? 0.24 : 0.1)), 0.0);
   gl_FragDepth = depthOf(h / 32.0);
 }`;
 
@@ -142,6 +167,8 @@ layout(location=3) in vec4 aZ;
 layout(location=4) in vec4 aColour;
 uniform vec2 uCam;
 uniform vec2 uHalf;
+uniform vec2 uMid;
+uniform float uHigh;
 out vec3 vWorld;
 out vec2 vLocal;
 flat out float vUp;
@@ -161,7 +188,8 @@ void main() {
   vLocal = c.xy;
   vColour = aColour;
   vMore = vec4(aAt.w, aHalf.w, aX.w, aZ.w);
-  gl_Position = vec4((w.xy - uCam) / uHalf, clamp((4.0 - w.z) / 6.0, 0.0, 1.0) * 2.0 - 1.0, 1.0);
+  float k = 1.0 - w.z / uHigh;
+  gl_Position = vec4(((uMid - uCam) * k + w.xy - uMid) / uHalf, (clamp((4.0 - w.z) / 6.0, 0.0, 1.0) * 2.0 - 1.0) * k, k);
 }`;
 
 export const BOX_F = `${HEAD}
@@ -195,6 +223,8 @@ layout(location=1) in vec4 aColour;
 layout(location=2) in vec4 aMore;
 uniform vec2 uCam;
 uniform vec2 uHalf;
+uniform vec2 uMid;
+uniform float uHigh;
 out vec2 vQ;
 out vec3 vWorld;
 flat out vec4 vColour;
@@ -210,7 +240,8 @@ void main() {
   }
   vWorld = vec3(aAt.xy + side, aAt.z);
   vColour = aColour; vMore = aMore;
-  gl_Position = vec4((vWorld.xy - uCam) / uHalf, clamp((4.0 - aAt.z) / 6.0, 0.0, 1.0) * 2.0 - 1.0, 1.0);
+  float k = 1.0 - aAt.z / uHigh;
+  gl_Position = vec4(((uMid - uCam) * k + vWorld.xy - uMid) / uHalf, (clamp((4.0 - aAt.z) / 6.0, 0.0, 1.0) * 2.0 - 1.0) * k, k);
 }`;
 
 export const PUFF_F = `${HEAD}
