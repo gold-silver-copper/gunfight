@@ -20,7 +20,7 @@ export function fallen(world, p, hit) {
   const at = [
     q[0].b, mid(q[3].a, q[6].a), q[2].a, q[3].b, q[4].b, q[6].b, q[7].b, q[9].b, q[10].b, q[12].b, q[13].b, q[3].a, q[6].a, q[9].a, q[12].a,
   ].map((v) => [...v]);
-  const push = Math.min(6, 1.2 + (hit.damage ?? 0) / 14) * (hit.shove ?? 1);
+  const push = Math.min(6, 1.2 + (hit.damage ?? 0) / 14);
   const hx = (hit.dx ?? 0) * push, hy = (hit.dy ?? 0) * push;
   const high = hit.part === 'head' ? 0 : hit.part === 'torso' ? 1 : 2;
   const rng = world.rng;
@@ -28,7 +28,7 @@ export function fallen(world, p, hit) {
     at,
     was: at.map((v, i) => {
       const k = i === high ? 1 : 0.45;
-      return [v[0] - ((p.vx + hx * k + rng.range(-0.4, 0.4)) / 60), v[1] - ((p.vy + hy * k + rng.range(-0.4, 0.4)) / 60), v[2] - (hit.lift ?? 0) / 60];
+      return [v[0] - ((p.vx + hx * k + rng.range(-0.4, 0.4)) / 60), v[1] - ((p.vy + hy * k + rng.range(-0.4, 0.4)) / 60), v[2]];
     }),
     long: STICKS.map(([a, b]) => Math.hypot(at[a][0] - at[b][0], at[a][1] - at[b][1], at[a][2] - at[b][2])),
     still: 0, asleep: false,

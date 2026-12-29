@@ -86,7 +86,7 @@ export class Hud {
     this.pointer(w, me, camera, menu);
     text(this.prompt, this.prompting(session, w, me));
     const now = performance.now();
-    for (const n of w.notes) this.note(n.text);
+    for (const n of w.notes) this.note(n);
     w.notes = [];
     this.said = this.said.filter((n) => n.until > now);
     text(this.notes, this.said.map((n) => n.message).join('\n'));

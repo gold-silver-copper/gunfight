@@ -36,7 +36,6 @@ export class World {
     this.ground = new Uint8Array(this.gw * this.gh).fill(GROUND.turf);
     /** Which floor is under a roof (rain, echo and daylight ask). */
     this.roof = new Uint8Array(this.gw * this.gh);
-    this.groundVersion = 1;
     this.nav = null;
     this.people = [];
     this.player = null;
@@ -59,7 +58,6 @@ export class World {
     this.events = [];
     this.sounds = [];
     this.stains = [];
-    this.casings = [];
     this.trails = [];
     this.glass = new Set();
     this.rooms = [];
@@ -108,7 +106,7 @@ export class World {
 
   /** A line to the person at the keyboard. */
   say(p, text) {
-    if (p === this.player) this.notes.push({ text, at: this.time });
+    if (p === this.player) this.notes.push(text);
   }
 
   groundAt(x, y) {
@@ -128,7 +126,6 @@ export class World {
         if (roof !== null) this.roof[a + this.gw * b] = roof;
       }
     }
-    this.groundVersion++;
   }
 
   glassAt(x, y) {

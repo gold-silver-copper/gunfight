@@ -48,14 +48,6 @@ async function shelf(mode, work) {
   }
 }
 
-/** Writes a save, keeping the one before it as `${key}.old`. */
-export async function put(key, value) {
-  const old = await get(key);
-  await shelf('readwrite', (s) => {
-    if (old) s.put(old, `${key}.old`);
-    return s.put(value, key);
-  });
-}
-
+export const put = (key, value) => shelf('readwrite', (s) => s.put(value, key));
 export const get = (key) => shelf('readonly', (s) => s.get(key));
 

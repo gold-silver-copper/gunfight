@@ -17,7 +17,7 @@ export class Items {
   make(id, more = {}) {
     const d = def(id);
     const item = { def: id, place: null, n: 1, ...more };
-    if (d.kind === 'gun') Object.assign(item, { rounds: [], chamber: null, spent: false, cocked: true, mode: 0, clean: 1, parts: {}, mag: null, ...more });
+    if (d.kind === 'gun') Object.assign(item, { rounds: [], chamber: null, cocked: true, mode: 0, clean: 1, parts: {}, mag: null, ...more });
     if (d.kind === 'magazine') item.rounds = more.rounds ?? [];
     if (d.armour) item.wear = more.wear ?? 0;
     if (d.uses) item.uses = more.uses ?? d.uses;

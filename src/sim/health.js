@@ -41,7 +41,7 @@ export function armourMeets(world, p, part, dx, dy, threat, damage) {
     const a = ARMOUR[spec(i).armour];
     if (i.wear >= a.hits) continue;
     i.wear++;
-    world.sound(p, 'plate', p.z + 1.2, { hard: a.stops >= 2 });
+    world.sound(p, 'plate', p.z + 1.2);
     if (threat <= a.stops) {
       left *= a.blunt;
       stopped = true;
@@ -113,7 +113,6 @@ export function vitals(world, p, dt) {
     if (rate > 0) loss = Math.max(DOWN_BLEED, rate);
   }
   p.hp -= loss * dt;
-  p.blood = clamp(p.blood - loss * dt * 0.006 + (rate === 0 ? dt * 0.002 : 0), 0, 1);
   p.shock = clamp(p.shock + (rate > 0 ? rate * dt * 0.012 : -dt * 0.03), 0, 1);
   if (rate > 0) {
     p.dripped = (p.dripped ?? 0) + dt * (0.6 + rate * 1.6);

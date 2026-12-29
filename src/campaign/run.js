@@ -201,7 +201,7 @@ export class Journey {
     const old = from.player, items = from.items.ownedBy(old);
     from.people = from.people.filter((p) => p !== old);
     const me = to.add({ team: 'player', x: at.x, y: at.y, player: true, look: old.look });
-    for (const k of ['hp', 'blood', 'shock', 'wounds', 'limbs', 'stamina', 'state', 'quick', 'stance', 'torch', 'crouch']) me[k] = old[k];
+    for (const k of ['hp', 'shock', 'wounds', 'limbs', 'stamina', 'state', 'quick', 'stance', 'torch', 'crouch']) me[k] = old[k];
     me.lastGun = items.includes(old.lastGun) ? old.lastGun : null;
     for (const i of items) {
       from.items.list.delete(i.id);
@@ -445,7 +445,6 @@ export class Journey {
     for (const w of now.wounds) w.open = false;
     now.wounds = [];
     now.shock = Math.max(0, now.shock - 0.2);
-    now.blood = Math.min(1, now.blood + 0.25);
     now.stamina = 1;
     for (const k of Object.keys(now.limbs)) now.limbs[k] = Math.max(0, now.limbs[k] - 0.12);
     this.coming = saved || this.day === DAYS ? 0 : pursuit(this.column, left);

@@ -87,7 +87,6 @@ function addPiece(world, part) {
     vx: rng.range(-0.3, 0.3), vy: rng.range(-0.3, 0.3), vz: 0,
     q: [0, 0, 0, 1], w: [rng.range(-0.6, 0.6), rng.range(-0.6, 0.6), rng.range(-0.2, 0.2)],
     mass, cells, size,
-    inertia: Math.max(1e-4, (mass * (size[0] ** 2 + size[1] ** 2 + size[2] ** 2)) / 18),
     contacts: outer(cells), still: 0, age: 0, boxes: null, version: 0, struck: 0,
   };
   blow(world, piece);
