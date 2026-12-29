@@ -1,22 +1,20 @@
 // A picture of an item: the same boxes the world draws, seen from the side.
 
-import { ITEMS } from '../data/catalogue.js';
+import { spec } from '../data/catalogue.js';
 import { gun, thing } from '../render/figures.js';
 
 const made = new Map();
 const SIDE = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
 
-export function icon(world, item) {
-  const d = ITEMS.get(item.def);
-  const parts = item.parts ? Object.values(item.parts).map((id) => world.items.get(id)?.def).join() : '';
-  const mag = item.mag ? world.items.get(item.mag)?.def : '';
-  const key = `${item.def}|${parts}|${mag}`;
+export function icon(item) {
+  const d = spec(item);
+  const key = [item, item.mag, ...Object.values(item.parts ?? {})].map((i) => i?.def).join();
   const had = made.get(key);
   if (had) return had;
   const boxes = [];
   const put = (at, half, _f, c) => boxes.push([at, half, c]);
   const top = d.kind !== 'gun' && d.kind !== 'melee';
-  (d.kind === 'gun' ? gun : thing)(world, item, [0, 0, 0], SIDE, put, {});
+  (d.kind === 'gun' ? gun : thing)(item, [0, 0, 0], SIDE, put, {});
   const v = top ? 1 : 2;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const [a, h] of boxes) {

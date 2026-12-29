@@ -1,7 +1,7 @@
 // People, guns and small things as boxes of colour, placed over the capsules
 // the simulation poses.
 
-import { ITEMS } from '../data/catalogue.js';
+import { spec } from '../data/catalogue.js';
 import { rgb } from './gl.js';
 
 /** Cached colours, since every frame asks for the same few. */
@@ -33,13 +33,10 @@ const from = (o, f, x, y, z) => [o[0] + f.x[0] * x + f.y[0] * y + f.z[0] * z, o[
 const PATTERNS = { plain: 0, camo: 1, check: 2, hivis: 3, cap: 0, brim: 0, beanie: 0, hard: 0 };
 
 /** What a person looks like from what they wear, worked out when it changes. */
-export function dressed(world, p) {
-  const key = `${Object.values(p.worn).join()}|${p.state}`;
+export function dressed(p) {
+  const key = `${Object.values(p.worn).map((i) => i?.id).join()}|${p.state}`;
   if (p.dress?.key === key) return p.dress;
-  const worn = (slot) => {
-    const i = p.worn[slot] && world.items.get(p.worn[slot]);
-    return i ? ITEMS.get(i.def) : null;
-  };
+  const worn = (slot) => (p.worn[slot] ? spec(p.worn[slot]) : null);
   const skin = tint(p.look.skin ?? '#c59a6d');
   const colour = (d, other) => (d ? tint(d.colour) : other);
   const coat = worn('coat'), top = worn('top'), under = worn('under'), legs = worn('legs');
@@ -58,8 +55,8 @@ export function dressed(world, p) {
  * Draws one person: a few bold shapes that read from above. `q` is where each
  * part is just now, `face` which way they face, `put` adds a box.
  */
-export function person(world, p, { q, face }, put, more) {
-  const d = dressed(world, p);
+export function person(p, { q, face }, put, more) {
+  const d = dressed(p);
   const c = Math.cos(face), s = Math.sin(face), ahead = [c, s, 0];
   const flat = { x: ahead, y: [-s, c, 0], z: [0, 0, 1] };
   const m = (pattern = 0) => ({ ...more, pattern });
@@ -105,12 +102,12 @@ const STEEL = [0.17, 0.18, 0.19], DARK = [0.1, 0.105, 0.11], WOOD = [0.42, 0.28,
  * Draws a gun with its grip at `at`, bore along `f.x`. Lengths come from the
  * gun's own figures, so a carbine is drawn shorter than a rifle.
  */
-export function gun(world, item, at, f, put, more) {
-  const d = ITEMS.get(item.def), L = d.length;
+export function gun(item, at, f, put, more) {
+  const d = spec(item), L = d.length;
   const old = d.tags.includes('old') || (d.tags.includes('civ') && d.long);
   const furniture = old ? WOOD : d.tier > 3 ? TAN : DARK;
   const box = (x, y, z, hx, hy, hz, colour) => put(from(at, f, x, y, z), [hx, hy, hz], f, colour, more);
-  const part = (socket) => item.parts?.[socket] && world.items.get(item.parts[socket]);
+  const { muzzle, top, under, side } = item.parts;
   let tip;
   if (d.cls === 'pistol' || d.cls === 'revolver') {
     tip = L * 0.8;
@@ -131,23 +128,22 @@ export function gun(world, item, at, f, put, more) {
     box(body + (tip - body) * 0.72, 0, 0.034, (tip - body) * 0.32, 0.01, 0.01, STEEL);
     box(-0.02, 0, -0.035, 0.018, 0.015, 0.04, DARK);
     if (d.cls === 'shotgun') box(body + (tip - body) * 0.5, 0, 0.008, (tip - body) * 0.48, 0.011, 0.011, STEEL);
-    const mag = item.mag && world.items.get(item.mag);
+    const { mag } = item;
     if (mag) {
-      const md = ITEMS.get(mag.def), wide = md.cells[0] > 1, x = bull ? -0.13 : 0.085;
+      const md = spec(mag), wide = md.cells[0] > 1, x = bull ? -0.13 : 0.085;
       if (wide) box(x, 0, -0.06, 0.055, 0.05, 0.055, DARK);
       else box(x + 0.008, 0, -0.05 - md.rounds * 0.0006, 0.022, 0.012, 0.045 + md.rounds * 0.0008, old ? shade(WOOD, 0.7) : DARK);
     }
-    if (d.shape === 'scoped' && !part('top')) scope(box, 0.15);
+    if (d.shape === 'scoped' && !top) scope(box, 0.15);
     if (d.shape === 'belt') box(tip * 0.8, 0, -0.02, 0.09, 0.05, 0.008, STEEL);
   }
-  const muzzle = part('muzzle'), top = part('top'), under = part('under'), side = part('side');
   if (d.quiet) box(tip * 0.8, 0, 0.034, tip * 0.24, 0.02, 0.02, DARK);
   if (muzzle) {
-    const quiet = ITEMS.get(muzzle.def).does.quiet;
+    const quiet = spec(muzzle).does.quiet;
     box(tip + (quiet ? 0.08 : 0.02), 0, d.long ? 0.034 : 0.045, quiet ? 0.085 : 0.025, quiet ? 0.019 : 0.014, quiet ? 0.019 : 0.014, DARK);
   }
   if (top) {
-    if (ITEMS.get(top.def).does.zoom) scope(box, 0.1);
+    if (spec(top).does.zoom) scope(box, 0.1);
     else {
       box(0.02, 0, d.long ? 0.082 : 0.075, 0.028, 0.017, 0.02, DARK);
       box(0.048, 0, d.long ? 0.086 : 0.079, 0.002, 0.01, 0.01, [0.75, 0.12, 0.1]);
@@ -163,11 +159,11 @@ function scope(box, x) {
   box(x + 0.042, 0, 0.09, 0.002, 0.017, 0.017, [0.3, 0.5, 0.62]);
 }
 
-const KIND_COLOURS = { medical: '#dcdad2', ammo: '#b98a3e', magazine: '#24282b', part: '#2c3033', food: '#6d93a8', phone: '#1b2024', salvage: '#8b8f92', goal: '#d9a93c' };
+const KIND_COLOURS = { medical: '#dcdad2', ammo: '#b98a3e', magazine: '#24282b', part: '#2c3033', goal: '#d9a93c' };
 
 /** Anything but a gun, lying or held: a small box or two that says what it is. */
-export function thing(_world, item, at, f, put, more) {
-  const d = ITEMS.get(item.def);
+export function thing(item, at, f, put, more) {
+  const d = spec(item);
   const box = (x, y, z, hx, hy, hz, colour, extra) => put(from(at, f, x, y, z), [hx, hy, hz], f, colour, extra ? { ...more, ...extra } : more);
   const c = tint(d.colour ?? KIND_COLOURS[d.kind] ?? '#7a7f83');
   switch (d.kind) {

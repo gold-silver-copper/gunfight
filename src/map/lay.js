@@ -2,6 +2,7 @@
 // turns it by quarters and may mirror it, and every box, leaf, lamp and prop
 // goes through the same turn.
 
+import { put } from '../sim/items.js';
 import { GROUND, MAT } from '../sim/materials.js';
 import { hang } from '../sim/doors.js';
 import { PROPS } from '../data/props.js';
@@ -17,9 +18,7 @@ export class Lay {
     this.mirrored = mirrored;
     this.size = this.q & 1 ? [h, w] : [w, h];
     this.world = null;
-    this.stores = [];
     this.zones = [];
-    this.props = [];
   }
 
   /** A place in the frame as the world has it. */
@@ -132,8 +131,11 @@ export class Lay {
       this.world.fuel.set(`${x.toFixed(2)},${y.toFixed(2)}`, { x, y, r: name === 'drum' ? 0.35 : 0.5, gone: false, lit: 0 });
     }
     const [x, y] = this.at(cx, cy);
-    this.props.push({ name, x, y });
-    if (p.stores) this.stores.push({ def: p.stores, x, y, half: Math.min(p.size[0], p.size[1]) / 2 });
+    if (p.stores) {
+      const store = this.world.items.make(p.stores);
+      put(store, { at: 'fixture', x, y });
+      this.world.stores.push(store);
+    }
   }
 
   tree(cx, cy, rng) {

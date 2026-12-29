@@ -1,10 +1,10 @@
 // What the fight says about itself: the order, the body, the gun, the slots.
 
-import { ITEMS } from '../data/catalogue.js';
+import { spec } from '../data/catalogue.js';
 import { PARTS } from '../sim/people.js';
 import { bleeding, openWounds } from '../sim/health.js';
-import { count } from '../sim/items.js';
-import { feedOf, heldGun, heldItem, loaded, spareFeed, looseFor, spreadOf, wobble, canReload } from '../sim/weapon.js';
+import { chamberless, count } from '../sim/items.js';
+import { feedOf, heldGun, loaded, spareFeed, looseFor, spreadOf, wobble, canReload } from '../sim/weapon.js';
 import { h, fill, text } from './dom.js';
 import { icon } from './icons.js';
 import { keyName } from './input.js';
@@ -96,20 +96,20 @@ export class Hud {
   }
 
   arms(w, me) {
-    const gun = heldGun(w, me), item = heldItem(w, me);
+    const gun = heldGun(me), item = me.hands;
     if (!gun) {
-      text(this.gun, item ? ITEMS.get(item.def).name.toUpperCase() : 'EMPTY HANDS');
+      text(this.gun, item ? spec(item).name.toUpperCase() : 'EMPTY HANDS');
       text(this.ammo, '');
       this.rounds.hidden = true;
-      text(this.more, item && ITEMS.get(item.def).kind === 'grenade' ? 'CLICK TO THROW' : '');
+      text(this.more, item && spec(item).kind === 'grenade' ? 'CLICK TO THROW' : '');
       return;
     }
-    const d = ITEMS.get(gun.def), feed = feedOf(w, gun), n = feed ? count(feed) : 0, f = me.held.f;
+    const d = spec(gun), feed = feedOf(gun), n = feed ? count(feed) : 0, f = me.held.f;
     text(this.gun, `${d.name.toUpperCase()}   ${d.modes[gun.mode].toUpperCase()}`);
     text(this.ammo, gun.chamber ? `${n}+1` : String(n));
-    this.ammo.classList.toggle('low', loaded(w, gun) === 0);
+    this.ammo.classList.toggle('low', loaded(gun) === 0);
     this.rounds.hidden = false;
-    const size = d.family ? ITEMS.get(feed?.def)?.rounds ?? 0 : d.holds;
+    const size = d.family ? (feed ? spec(feed).rounds : 0) : d.holds;
     const shown = Math.min(30, size), full = size > 0 ? Math.round((n / size) * shown) : 0;
     if (this.rounds.dataset.key !== `${shown}/${full}`) {
       this.rounds.dataset.key = `${shown}/${full}`;
@@ -117,49 +117,49 @@ export class Hud {
     }
     const bits = [];
     if (d.family) {
-      const spares = w.items.ownedBy(me).filter((i) => ITEMS.get(i.def).family === d.family && i.place.at !== 'mag' && count(i) > 0 && ITEMS.get(i.def).cartridge === d.cartridge);
+      const spares = w.items.ownedBy(me).filter((i) => spec(i).family === d.family && i.place.at !== 'mag' && count(i) > 0 && spec(i).cartridge === d.cartridge);
       bits.push(spares.length > 0 ? `${spares.length} ${d.action === 'belt' ? 'BELT' : 'MAG'}${spares.length === 1 ? '' : 'S'}` : spareFeed(w, me, gun) ? '' : 'NO SPARES');
-    } else bits.push(`${w.items.ownedBy(me).filter((i) => ITEMS.get(i.def).cartridge === d.cartridge && ITEMS.get(i.def).kind === 'ammo').reduce((s, i) => s + i.n, 0)} LOOSE`);
+    } else bits.push(`${w.items.ownedBy(me).filter((i) => spec(i).cartridge === d.cartridge && spec(i).kind === 'ammo').reduce((s, i) => s + i.n, 0)} LOOSE`);
     if (f.quiet) bits.push('QUIET');
     if (f.laser) bits.push('LASER');
     if (me.torch) bits.push('TORCH');
     if (me.ears > 0.5) bits.push('EAR PRO');
     if (gun.clean < 0.7) bits.push('FOULED');
-    if (loaded(w, gun) === 0) bits.push(canReload(w, me, gun) || looseFor(w, me, d.cartridge) ? `RELOAD ${keyName(this.input.keys.reload)}` : 'EMPTY');
-    else if (!gun.chamber && ['closed', 'pump', 'bolt', 'tube'].includes(d.action) && gun.cocked) bits.push(`NOT CHAMBERED ${keyName(this.input.keys.rack)}`);
+    if (loaded(gun) === 0) bits.push(canReload(w, me, gun) || looseFor(w, me, d.cartridge) ? `RELOAD ${keyName(this.input.keys.reload)}` : 'EMPTY');
+    else if (!gun.chamber && !chamberless(d.action) && gun.cocked) bits.push(`NOT CHAMBERED ${keyName(this.input.keys.rack)}`);
     text(this.more, bits.filter(Boolean).join('   '));
   }
 
   quick(w, me) {
     const own = w.items.ownedBy(me);
-    const key = `${me.quick.join()}|${own.map((i) => `${i.def}${i.uses ?? ''}`).join()}|${me.slots.join()}|${me.task?.key ?? ''}`;
+    const key = `${me.quick.join()}|${own.map((i) => `${i.def}${i.uses ?? ''}`).join()}|${me.slots.map((i) => i?.id).join()}|${me.task?.key ?? ''}`;
     if (key === this.quickKey) return;
     this.quickKey = key;
-    const cell = (k, item, n, on) => h(`div.quick${on ? '.on' : ''}`, h('kbd', keyName(k)), item ? h('img', { src: icon(w, item), alt: ITEMS.get(item.def).name }) : null, n > 1 ? h('span.n', n) : null);
-    fill(this.slots, [0, 1, 2].map((n) => (me.slots[n] ? cell(this.input.keys[`slot${n + 1}`], w.items.get(me.slots[n]), 0) : null)), me.quick.map((id, n) => {
+    const cell = (k, item, n, on) => h(`div.quick${on ? '.on' : ''}`, h('kbd', keyName(k)), item ? h('img', { src: icon(item), alt: spec(item).name }) : null, n > 1 ? h('span.n', n) : null);
+    fill(this.slots, [0, 1, 2].map((n) => (me.slots[n] ? cell(this.input.keys[`slot${n + 1}`], me.slots[n], 0) : null)), me.quick.map((id, n) => {
       const all = id ? own.filter((i) => i.def === id) : [];
-      return all.length > 0 ? cell(this.input.keys[`quick${(n + 4) % 10}`], all[0], all.reduce((s, i) => s + (ITEMS.get(i.def).uses < 10 ? i.uses ?? 1 : 1), 0), me.task?.key === n + 3) : null;
+      return all.length > 0 ? cell(this.input.keys[`quick${(n + 4) % 10}`], all[0], all.reduce((s, i) => s + (spec(i).uses < 10 ? i.uses ?? 1 : 1), 0), me.task?.key === n + 3) : null;
     }));
   }
 
   prompting(session, w, me) {
     if (me.state === 'dead') return '';
     const item = w.underHand(me), k = keyName(this.input.keys.use);
-    if (item) return `[${k}] TAKE ${ITEMS.get(item.def).name.toUpperCase()}`;
+    if (item) return `[${k}] TAKE ${spec(item).name.toUpperCase()}`;
     const own = session.prompt();
     const near = w.people.find((p) => p !== me && (p.state === 'dead' || p.surrendered) && Math.hypot(p.x - me.x, p.y - me.y) < 1.4);
     if (own) return own;
     if (w.doorNear(me)) return `[${k}] DOOR`;
-    if (near || (w.stores ?? []).some((s) => Math.hypot(s.place.x - me.x, s.place.y - me.y) < 1.5)) return `[${keyName(this.input.keys.kit)}] SEARCH`;
+    if (near || w.stores.some((s) => Math.hypot(s.place.x - me.x, s.place.y - me.y) < 1.5)) return `[${keyName(this.input.keys.kit)}] SEARCH`;
     return '';
   }
 
   /** The crosshair opens to where a shot may go. */
   pointer(w, me, view, { x, y, menu }) {
     this.cursor.hidden = menu || me.state === 'dead';
-    const gun = heldGun(w, me);
+    const gun = heldGun(me);
     const d = Math.hypot(view.aim.x - me.x, view.aim.y - me.y);
-    const spread = gun ? wobble(w, me) + spreadOf(gun, me.held.f) + Math.hypot(me.recoil.p, me.recoil.y) * 0.7 : 0.02;
+    const spread = gun ? wobble(me) + spreadOf(gun, me.held.f) + Math.hypot(me.recoil.p, me.recoil.y) * 0.7 : 0.02;
     const gap = Math.min(70, Math.max(3, spread * d * view.ppc));
     this.cursor.style.transform = `translate(${x}px, ${y}px)`;
     this.cursor.style.setProperty('--gap', `${gap.toFixed(1)}px`);

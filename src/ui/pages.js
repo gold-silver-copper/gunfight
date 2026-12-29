@@ -60,7 +60,7 @@ export class Pages {
     const a = this.app;
     return h('main.title', h('header', h('h1', 'Gunfight'), h('p', 'Ten days. One life. Walls that do not hold.')), message ? h('p.message', { role: 'alert' }, message) : null,
       h('nav', { 'aria-label': 'Menu' },
-        this.item('New journey', () => a.newJourney(), { first: true, id: 'new-journey', note: 'Ten maps, a different road each time' }),
+        this.item('New journey', () => a.begin('days'), { first: true, id: 'new-journey', note: 'Ten maps, a different road each time' }),
         saved ? this.item('Continue journey', () => a.loadJourney(), { id: 'continue', note: `Day ${saved.day}, saved ${new Date(saved.at).toLocaleString()}` }) : null,
         this.item('Quick fight', () => this.show('quick'), { id: 'quick', note: 'One map, two or three places to clear' }),
         this.item('Sandbox', () => this.show('box'), { id: 'sandbox', note: 'Choose the place, the light and the trouble' }),
@@ -92,13 +92,13 @@ export class Pages {
       h('label.field', 'Place', h('select', { id: 'theme', 'data-first': true }, h('option', { value: '' }, 'drawn by the seed'), themes.map((t) => h('option', { value: t }, t)))),
       h('label.field', 'Weather', h('select', { id: 'weather' }, h('option', { value: '' }, 'drawn by the seed'), Object.keys(SKIES).map((k) => h('option', { value: k }, k)))),
       h('label.field', 'Seed', this.seedField()),
-      h('div.row', this.item('Fight', () => this.go((seed) => this.app.quick({ seed, theme: this.root.querySelector('#theme').value || null, weather: this.root.querySelector('#weather').value || null })), { id: 'fight' }), this.item('Back', () => this.app.toTitle())));
+      h('div.row', this.item('Fight', () => this.go((seed) => this.app.begin('quick', { seed, theme: this.root.querySelector('#theme').value || null, weather: this.root.querySelector('#weather').value || null })), { id: 'fight' }), this.item('Back', () => this.app.toTitle())));
   }
 
   practice() {
     return h('main.sheet', h('h1', 'Practise one day'), h('p.message', { role: 'alert' }), h('p.quiet', 'The day-one kit, nobody following, nothing kept.'),
       h('label.field', 'Day', h('select', { id: 'day', 'data-first': true }, Array.from({ length: DAYS }, (_, i) => h('option', { value: i + 1 }, i + 1)))), h('label.field', 'Seed', this.seedField()),
-      h('div.row', this.item('Begin', () => this.go((seed) => this.app.newJourney(seed, { practice: +this.root.querySelector('#day').value })), { id: 'begin-practice' }), this.item('Back', () => this.app.toTitle())));
+      h('div.row', this.item('Begin', () => this.go((seed) => this.app.begin('days', { seed, practice: +this.root.querySelector('#day').value })), { id: 'begin-practice' }), this.item('Back', () => this.app.toTitle())));
   }
 
   box(message = '') {
@@ -114,7 +114,7 @@ export class Pages {
     return h('main.sheet.wide', h('h1', 'Sandbox'), h('p.message', { role: 'alert' }, message), h('div.columns',
       h('div', pick('preset', 'Preset'), pick('building', 'Building'), pick('weather', 'Weather'), pick('light', 'Light'), h('label.field', 'Seed', this.seedField(s.seed))),
       h('div', pick('loadout', 'Kit'), pick('ammo', 'Rounds'), pick('injury', 'Wound'), pick('enemies', 'Opposition'), pick('role', 'Their part'))),
-    h('div.row', this.item('Start', () => this.go((seed) => { s.seed = seed; this.app.sandbox({ ...s }); }), { id: 'start-sandbox', first: true }), this.item('Back', () => this.app.toTitle())));
+    h('div.row', this.item('Start', () => this.go((seed) => { s.seed = seed; this.app.begin('sandbox', s); }), { id: 'start-sandbox', first: true }), this.item('Back', () => this.app.toTitle())));
   }
 
   day(card) {
@@ -125,7 +125,7 @@ export class Pages {
     }));
     return h('main.card', h('div.card-text',
       h('p.over', card.practice ? `Practice, day ${card.day}` : `Day ${card.day} of ${card.of}`, card.column ? ', after the column' : ''), h('h1', card.place),
-      h('p.order', card.order), h('p.brief', card.brief), card.lines.map((l) => h('p.line2', l)),
+      h('p.order', card.order), h('p.brief', card.brief), card.news.map((l) => h('p.line2', l)),
       h('dl', h('dt', 'The light'), h('dd', card.sky), h('dt', 'The ground'), h('dd', card.leaves), h('dt', 'You'), h('dd', card.condition), h('dt', 'In hand'), h('dd', card.hand), h('dt', 'Carried'), h('dd', `${card.rounds} rounds in all; ${card.dressings.length > 0 ? card.dressings.join(', ').toLowerCase() : 'no dressings'}`),
         !card.practice && card.coming > 0 ? [h('dt', 'Behind you'), h('dd', say(card.coming))] : null),
       card.post ? h('p.quiet', 'There is a field post near where you come in. A call from it is heard by everyone.') : null,
@@ -138,9 +138,9 @@ export class Pages {
   pause(session) {
     const a = this.app;
     return h('main.sheet', h('h1', 'Paused'), h('nav', this.item('Resume', () => a.resume(), { first: true, id: 'resume' }),
-      session.kind === 'days' && !session.j.practice ? this.item('Save the journey', () => a.saveJourney(), { id: 'save', key: keyName(a.input.keys.save) }) : null,
+      session.kind === 'days' && !session.practice ? this.item('Save the journey', () => a.saveJourney(), { id: 'save', key: keyName(a.input.keys.save) }) : null,
       this.item(session.kind === 'days' ? 'Start this journey again' : 'Start again', () => a.replay()), this.item('Settings', () => this.show('settings', 'pause', session)), this.item('Controls', () => this.show('controls', 'pause', session)),
-      this.item(session.kind === 'days' && !session.j.practice ? 'Leave for the title' : 'Title', () => a.toTitle(), { note: session.kind === 'days' && !session.j.practice ? 'What is not saved is lost' : null })));
+      this.item(session.kind === 'days' && !session.practice ? 'Leave for the title' : 'Title', () => a.toTitle(), { note: session.kind === 'days' && !session.practice ? 'What is not saved is lost' : null })));
   }
 
   dead(session) {
@@ -149,9 +149,9 @@ export class Pages {
     const how = by && by !== me ? `${by.name ? cap(by.name) : `A ${by.kind.replace('_', ' ')}`} with ${gun ? `a ${gun}` : k.cause}${k.far > 1 ? `, from ${Math.round(k.far)} metres` : ''}` : cap(k.cause ?? 'blood loss');
     const places = [...new Set(me.wounds.filter((q) => q.damage > 2).map((q) => q.part.replace(/[LR]$/, '').replace(/([A-Z])/g, ' $1').toLowerCase()))];
     const days = session.kind === 'days';
-    return h('main.sheet.end', h('h1', days ? `Dead on day ${session.j.day}` : 'Dead'), h('p.order', how), places.length > 0 ? h('p', `Hit in the ${places.join(', ')}.`) : null,
-      days ? h('p', `${say(session.j.day - 1)[0].toUpperCase()}${say(session.j.day - 1).slice(1)} ${session.j.day === 2 ? 'day' : 'days'} behind you, ${clock(session.j.clock)} on your feet.`) : h('p', `Alive for ${clock(session.clock)}.`),
-      h('div.row', this.item(days ? 'Again, from day one' : 'Again', () => a.replay(), { first: true, id: 'again', key: 'R' }), this.item(days ? 'New journey' : 'New seed', () => a.reroll(), { key: 'N' }), a.hasSave && days && !session.j.practice ? this.item('Load the journey', () => a.loadJourney(), { key: keyName(a.input.keys.load) }) : null, this.item('Title', () => a.toTitle(), { key: 'M' })));
+    return h('main.sheet.end', h('h1', days ? `Dead on day ${session.day}` : 'Dead'), h('p.order', how), places.length > 0 ? h('p', `Hit in the ${places.join(', ')}.`) : null,
+      days ? h('p', `${say(session.day - 1)[0].toUpperCase()}${say(session.day - 1).slice(1)} ${session.day === 2 ? 'day' : 'days'} behind you, ${clock(session.clock)} on your feet.`) : h('p', `Alive for ${clock(session.clock)}.`),
+      h('div.row', this.item(days ? 'Again, from day one' : 'Again', () => a.replay(), { first: true, id: 'again', key: 'R' }), this.item(days ? 'New journey' : 'New seed', () => a.reroll(), { key: 'N' }), a.hasSave && days && !session.practice ? this.item('Load the journey', () => a.loadJourney(), { key: keyName(a.input.keys.load) }) : null, this.item('Title', () => a.toTitle(), { key: 'M' })));
   }
 
   cleared(session) {
@@ -162,7 +162,7 @@ export class Pages {
   }
 
   out(session) {
-    const a = this.app, j = session.j, [name, words] = ENDINGS[j.ending];
+    const a = this.app, j = session, [name, words] = ENDINGS[j.ending];
     const total = (k) => j.log.reduce((n, l) => n + l[k], 0);
     return h('main.sheet.end.wide', h('h1', name), h('p.order', words), h('table', h('thead', h('tr', ['Day', 'Where', 'Time', 'Down', 'Left'].map((t) => h('th', t)))), h('tbody', j.log.map((l) => h('tr', h('td', l.day), h('td', l.title), h('td', clock(l.seconds)), h('td', l.down), h('td', l.left))))),
       h('p', `${clock(j.clock)} in all. ${total('down')} down, ${total('left')} left standing. Posts answered: ${j.posts.saved}.`),
@@ -196,8 +196,7 @@ export class Pages {
   }
 
   journal(session) {
-    const j = session.j;
-    const rows = j ? j.log : [];
+    const rows = session.log ?? [];
     return h('main.sheet', h('h1', 'Journal'), rows.length === 0 ? h('p.quiet', 'Nothing written yet.') : rows.map((l) => h('p', h('b', `Day ${l.day}. ${l.title}. `), `${cap(say(l.down))} down, ${say(l.left)} left standing, ${clock(l.seconds)}.`)), h('div.row', this.item('Back', () => this.app.resume(), { first: true })));
   }
 

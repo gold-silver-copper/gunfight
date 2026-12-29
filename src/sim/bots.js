@@ -4,12 +4,12 @@
 import { clamp, pointSegment, turn } from '../core/math.js';
 import { ARCHETYPES } from '../data/minds.js';
 import { CLASSES } from '../data/guns.js';
-import { ITEMS } from '../data/catalogue.js';
+import { spec } from '../data/catalogue.js';
 import { MATERIALS } from './materials.js';
 import { CELL, LOW, OPEN } from './nav.js';
 import { eyeHeight, gunHeight, use } from './people.js';
-import { canReload, heldGun, heldItem, loaded } from './weapon.js';
-import { dropAt } from './items.js';
+import { canReload, heldGun, loaded } from './weapon.js';
+import { chamberless, dropAt } from './items.js';
 import { bleeding, treats } from './health.js';
 import { lightAt, shows, sightOf } from './sight.js';
 import { leafAngle } from './doors.js';
@@ -22,7 +22,7 @@ export function giveMind(world, p, kind, { posture = 'free', post = null, beat =
     kind, a: ARCHETYPES[kind], posture, post: post ?? p.face, beat, home: home ?? [p.x, p.y], foe: null, notice: 0, alertUntil: -1, aimedAt: 0, poor: 1, lastSaw: -99,
     path: null, goal: null, pathAt: -9, leg: 0, plan: 'idle', cover: null, coverAt: -9, side: world.rng.chance(0.5) ? 1 : -1, sideAt: 0, shakenUntil: 0, nerve: 1,
     nextShot: 0, holdUntil: 0, sawFriend: world.time, bereavedUntil: 0, lookUntil: 0, sweep: world.rng.next() * 6, stuck: 0, backOff: 0, shoutAt: -9,
-    threwAt: -9, seenFor: 0, blockedFor: 0, flank: null, fleeing: null, dive: -1, next: 0, suppressing: 0, wound: 0, blood: null, sniffAt: 0, waitAt: 0, turnAt: 0, spotted: false,
+    threwAt: -9, blockedFor: 0, flank: null, fleeing: null, dive: -1, next: 0, suppressing: 0, wound: 0, blood: null, sniffAt: 0, waitAt: 0, turnAt: 0, spotted: false,
   };
 }
 
@@ -80,6 +80,9 @@ function mind(world, p, m) {
   idleAbout(world, p, m);
 }
 
+/** A foe as heard or felt but not seen: who, and roughly where. */
+export const suspect = (world, id, x, y, far = false) => ({ id, x: clamp(x, 1, world.w - 1), y: clamp(y, 1, world.h - 1), vx: 0, vy: 0, at: world.time, seen: false, far });
+
 /** What the eyes make of every foe, and what is remembered. */
 function look(world, p, m) {
   const sight = sightOf(world, p);
@@ -115,7 +118,6 @@ function look(world, p, m) {
       }
       m.foe = { id: best.id, x: best.x, y: best.y, z: best.z, vx: best.vx, vy: best.vy, at: world.time, seen: true, share };
       m.lastSaw = world.time;
-      m.seenFor += STEP;
     }
   } else {
     m.notice = Math.max(0, m.notice - STEP / NOTICE);
@@ -123,7 +125,6 @@ function look(world, p, m) {
       m.foe.seen = false;
       m.foe.lostX = m.foe.vx; m.foe.lostY = m.foe.vy;
     }
-    m.seenFor = 0;
   }
   if (world.time - m.lastSaw > 2) m.poor = 1;
   if (m.foe) {
@@ -141,7 +142,7 @@ function look(world, p, m) {
     const by = world.person(p.lastHit?.by);
     if (by && !m.foe && by.team !== p.team) {
       const d = Math.hypot(by.x - p.x, by.y - p.y);
-      m.foe = { id: by.id, x: by.x + world.rng.normal() * d * 0.08, y: by.y + world.rng.normal() * d * 0.08, z: 0, vx: 0, vy: 0, at: world.time, seen: false };
+      m.foe = suspect(world, by.id, by.x + world.rng.normal() * d * 0.08, by.y + world.rng.normal() * d * 0.08);
       m.posture = 'free';
     }
     shout(world, p, 'underFire', by);
@@ -186,7 +187,7 @@ function exitLane(world, p, m) {
 }
 
 export function giveUp(world, p) {
-  const item = heldItem(world, p);
+  const item = p.hands;
   if (item) dropAt(world, item, p.x + Math.cos(p.face) * 0.6, p.y + Math.sin(p.face) * 0.6);
   p.surrendered = true;
   p.task = null;
@@ -213,22 +214,23 @@ function flee(world, p, m) {
   }
 }
 
+const usable = (world, p, gun) => loaded(gun) > 0 || canReload(world, p, gun);
+
 const canFight = (world, p) => {
-  const g = heldGun(world, p);
-  if (g && (loaded(world, g) > 0 || canReload(world, p, g))) return true;
-  if (!g && heldItem(world, p) && ITEMS.get(heldItem(world, p).def).kind === 'grenade') return true;
-  return p.slots.some((id) => id && (loaded(world, world.items.get(id)) > 0 || canReload(world, p, world.items.get(id))));
+  const g = heldGun(p);
+  if (g ? usable(world, p, g) : p.hands && spec(p.hands).kind === 'grenade') return true;
+  return p.slots.some((s) => s && usable(world, p, s));
 };
 
 /** Keeps the gun fed and wounds dressed when there is time for it. */
 function tend(world, p, m) {
   if (p.task) return;
-  const g = heldGun(world, p);
+  const g = heldGun(p);
   const seen = m.foe?.seen;
   // A scratch can wait while someone is near; nothing waits for a man down.
   if (!seen && bleeding(p) > (m.foe && p.state === 'up' ? 0.3 : 0.02) && world.time > m.shakenUntil - 0.6) {
     for (const i of world.items.ownedBy(p)) {
-      const d = ITEMS.get(i.def);
+      const d = spec(i);
       if (d.kind !== 'medical') continue;
       const w = treats(p, d);
       if (!w || w.limb || w.hp) continue;
@@ -239,34 +241,34 @@ function tend(world, p, m) {
     }
   }
   if (!g) {
-    if (heldItem(world, p)) return;
-    const n = p.slots.findIndex((id) => id && (loaded(world, world.items.get(id)) > 0 || canReload(world, p, world.items.get(id))));
+    if (p.hands) return;
+    const n = p.slots.findIndex((s) => s && usable(world, p, s));
     if (n >= 0) p.intent.act = { do: 'slot', n };
     return;
   }
-  const n = loaded(world, g);
+  const n = loaded(g);
   if (n === 0) {
-    const other = p.slots.findIndex((id) => id && loaded(world, world.items.get(id)) > 0);
+    const other = p.slots.findIndex((s) => s && loaded(s) > 0);
     if (seen && other >= 0) p.intent.act = { do: 'slot', n: other };
     else if (canReload(world, p, g)) {
       p.intent.act = { do: 'reload', emergency: !!seen };
       if (m.foe) shout(world, p, 'reloading', null);
     } else if (other >= 0) p.intent.act = { do: 'slot', n: other };
   } else if (!seen && canReload(world, p, g)) {
-    const d = ITEMS.get(g.def);
-    const full = d.family ? ITEMS.get(world.items.get(g.mag)?.def)?.rounds ?? 1 : d.holds;
+    const d = spec(g);
+    const full = d.family ? (g.mag ? spec(g.mag).rounds : 1) : d.holds;
     if (n < full / 3) p.intent.act = { do: 'reload', emergency: false };
-  } else if (!g.chamber && ['closed', 'pump', 'tube', 'bolt'].includes(ITEMS.get(g.def).action) && !(g.next > world.time)) p.intent.act = { do: 'rack' };
+  } else if (!g.chamber && !chamberless(spec(g).action) && !(g.next > world.time)) p.intent.act = { do: 'rack' };
 }
 
-const gunClass = (world, p) => {
-  const g = heldGun(world, p);
-  return CLASSES[g ? ITEMS.get(g.def).cls : 'pistol'];
+const gunClass = (p) => {
+  const g = heldGun(p);
+  return CLASSES[g ? spec(g).cls : 'pistol'];
 };
 
 function fight(world, p, m) {
   m.plan = 'fight';
-  const f = m.foe, c = gunClass(world, p);
+  const f = m.foe, c = gunClass(p);
   const dx = f.x - p.x, dy = f.y - p.y, d = Math.max(0.1, Math.hypot(dx, dy));
   const ux = dx / d, uy = dy / d;
   aimAt(world, p, m, d);
@@ -311,7 +313,7 @@ function fight(world, p, m) {
   i.trigger = shoot(world, p, m, d);
   // Seen but something keeps the gun off: go round.
   if (!i.trigger && world.time > m.aimedAt + 1.5 && m.blockedFor > 1.5) go(world, p, m, f.x, f.y, 'walk');
-  if (d < 0.95 && (p.task?.kind === 'reload' || !heldGun(world, p) || loaded(world, heldGun(world, p)) === 0)) i.act = { do: 'kick' };
+  if (d < 0.95 && (p.task?.kind === 'reload' || !heldGun(p) || loaded(heldGun(p)) === 0)) i.act = { do: 'kick' };
 }
 
 /** Points the gun, off by an error that shrinks as shots go out. */
@@ -332,9 +334,9 @@ function aimAt(world, p, m, d) {
 }
 
 function shoot(world, p, m, d) {
-  const g = heldGun(world, p);
+  const g = heldGun(p);
   if (!g || p.task || world.time < m.aimedAt || p.ready < 0.6) return false;
-  const def = ITEMS.get(g.def), c = CLASSES[def.cls];
+  const def = spec(g), c = CLASSES[def.cls];
   if (d > c.engage * 1.35) return false;
   const want = Math.atan2(p.intent.aimY - p.y, p.intent.aimX - p.x);
   if (Math.abs(turn(p.face, want)) > 0.12) return false;
@@ -385,7 +387,7 @@ function coverSpot(world, p, m, retreat) {
   m.cover = null;
   if (!retreat && !world.rng.chance(m.a.cover)) return null;
   const f = m.foe, reach = retreat ? 10.6 : 8.5 * (0.55 + 0.55 * m.a.cover);
-  const c = gunClass(world, p);
+  const c = gunClass(p);
   let best = null, score = Infinity;
   const taken = friends(world, p).map((o) => o.mind.cover).filter(Boolean);
   const nav = world.nav;
@@ -476,8 +478,8 @@ function hunt(world, p, m) {
 }
 
 function suppress(world, p, m, d) {
-  const g = heldGun(world, p);
-  if (!g || p.task || loaded(world, g) < 3) return false;
+  const g = heldGun(p);
+  if (!g || p.task || loaded(g) < 3) return false;
   if (m.suppressing < world.time && !world.rng.chance(m.a.suppress * 2.5 * STEP)) return false;
   const f = m.foe, ux = (f.x - p.x) / d, uy = (f.y - p.y) / d;
   // Two thin layers at most, never masonry.
@@ -499,12 +501,12 @@ function suppress(world, p, m, d) {
 }
 
 function throwAt(world, p, m, d, age) {
-  const held = heldItem(world, p);
-  const live = held && ITEMS.get(held.def).kind === 'grenade';
+  const held = p.hands;
+  const live = held && spec(held).kind === 'grenade';
   const f = m.foe;
   if (live) {
     if (p.task) return true;
-    const smoke = !!ITEMS.get(held.def).smoke;
+    const smoke = !!spec(held).smoke;
     if (smoke ? d < 2 : d < 9.5) {
       p.intent.act = { do: 'putAway' };
       return true;
@@ -535,7 +537,7 @@ function lobClears(world, p, f, d) {
 }
 
 function takeGrenade(world, p, test) {
-  const g = world.items.ownedBy(p).find((i) => ITEMS.get(i.def).kind === 'grenade' && i.place.at === 'grid' && test(ITEMS.get(i.def)));
+  const g = world.items.ownedBy(p).find((i) => spec(i).kind === 'grenade' && i.place.at === 'grid' && test(spec(i)));
   if (!g) return false;
   p.lastGun = p.hands ?? p.lastGun;
   p.quick[6] = g.def;
@@ -552,7 +554,7 @@ function smokeOut(world, p, m, rate) {
 function grenadesNear(world, p, m) {
   let worst = null, d = 7.5;
   for (const t of world.thrown) {
-    if (!t.live || ITEMS.get(t.def).smoke) continue;
+    if (!t.live || spec(t.item).smoke) continue;
     const far = Math.hypot(t.x - p.x, t.y - p.y);
     if (far < d && (far < 3 || world.vox.clear(p.x, p.y, 1.4, t.x, t.y, Math.max(0.15, t.z)))) { d = far; worst = t; }
   }
@@ -764,12 +766,12 @@ function shout(world, p, what, about, urgent = false) {
   world.emit({ kind: 'shout', what, words: world.rng.pick(WORDS[what]), x: p.x, y: p.y, z: 1.6, by: p.id, db: 88, toward: a, team: p.team, voice: p.id % 5 });
 }
 
-/** Tells a bot roughly where to look for someone, and to go and do it. */
-export function sendAfter(world, p, who, off = 4) {
-  const m = p.mind;
+/** Tells a bot to go and look for someone within `off` metres of a place. */
+export function sendAfter(world, p, { id, x, y }, off = 0) {
+  const m = p.mind, by = () => (off > 0 ? world.rng.range(-off, off) : 0);
   m.posture = 'free';
   m.alertUntil = world.time + ALERT_FOR;
-  m.foe = { id: who.id, x: clamp(who.x + world.rng.range(-off, off), 1, world.w - 1), y: clamp(who.y + world.rng.range(-off, off), 1, world.h - 1), z: 0, vx: 0, vy: 0, at: world.time, seen: false };
+  m.foe = suspect(world, id, x + by(), y + by());
 }
 
 /** A bot hears something: it may learn roughly where a foe is. */
@@ -784,7 +786,7 @@ export function heard(world, p, e, db) {
     if ((e.what === 'manDown' || e.what === 'underFire') && d < 18 && !m.a.holds) m.posture = 'free';
     if (!m.foe && e.what !== 'reloading' && e.what !== 'grenade') {
       const a = e.toward + world.rng.normal() * 0.2;
-      m.foe = { id: world.player?.id ?? -1, x: clamp(e.x + Math.cos(a) * 7, 1, world.w - 1), y: clamp(e.y + Math.sin(a) * 7, 1, world.h - 1), z: 0, vx: 0, vy: 0, at: world.time, seen: false, far: d > 25 };
+      m.foe = suspect(world, world.player?.id ?? -1, e.x + Math.cos(a) * 7, e.y + Math.sin(a) * 7, d > 25);
     }
     return;
   }
@@ -800,5 +802,5 @@ export function heard(world, p, e, db) {
   const at = a + world.rng.normal() * err, r = d * (1 + world.rng.normal() * 0.08);
   // Quiet news does not replace something fresher and surer.
   if (m.foe && world.time - m.foe.at < 1.5 && db < 80) return;
-  m.foe = { id: by?.id ?? world.player?.id ?? -1, x: clamp(p.x + Math.cos(at) * r, 0.6, world.w - 0.6), y: clamp(p.y + Math.sin(at) * r, 0.6, world.h - 0.6), z: 0, vx: 0, vy: 0, at: world.time, seen: false, far: d > 25 };
+  m.foe = suspect(world, by?.id ?? world.player?.id ?? -1, p.x + Math.cos(at) * r, p.y + Math.sin(at) * r, d > 25);
 }

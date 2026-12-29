@@ -3,26 +3,24 @@
 
 import { clamp } from '../core/math.js';
 import { Rng } from '../core/rng.js';
-import { ITEMS } from '../data/catalogue.js';
 import { GROUND, MAT, OPAQUE } from './materials.js';
 import { Voxels } from './voxels.js';
 import { Nav } from './nav.js';
-import { eye, eyeHeight, makePerson, pose, settleBody, walk } from './people.js';
-import { Items, dropAt, lift, near } from './items.js';
+import { makePerson, pose, settleBody, walk } from './people.js';
+import { Items, near } from './items.js';
 import { collapse } from './matter.js';
 import { letGo, pieces } from './bodies.js';
-import { doors, handle, leafAngle, leafEnd, nearestDoor, slideDoors } from './doors.js';
+import { doors, handle, leafAngle, nearestDoor } from './doors.js';
 import { rounds } from './rounds.js';
-import { explode, smoky, smokeAt, thrown, waves } from './blasts.js';
-import { armourMeets, hurt, vitals } from './health.js';
+import { explode, thrown, waves } from './blasts.js';
+import { vitals } from './health.js';
 import { ragdoll } from './ragdoll.js';
 import { hands } from './weapon.js';
 import { hear } from './hearing.js';
-import { sense, sightOf } from './sight.js';
+import { sense } from './sight.js';
 import { think } from './bots.js';
 
-export const HZ = 60;
-export const DT = 1 / HZ;
+export const DT = 1 / 60;
 const CELL = 8;
 
 export class World {
@@ -43,6 +41,8 @@ export class World {
     this.people = [];
     this.player = null;
     this.items = new Items();
+    /** Lockers and crates that hold things. */
+    this.stores = [];
     this.doors = [];
     this.lamps = [];
     this.rounds = [];
@@ -74,10 +74,8 @@ export class World {
     /** What the player's picture shows, for the fairness rule (half extents). */
     this.view = { x: 0, y: 0, hw: 16, hh: 10 };
     this.fallback = { hw: 16, hh: 10 };
-    this.flankers = 0;
     /** Set by a mode to answer F where there is no item or door. */
     this.onInteract = null;
-    this.onEat = null;
     /** Called with each stage's name as it ends, when something measures. */
     this.probe = null;
   }
@@ -85,7 +83,6 @@ export class World {
   /** Reads the walking grid once the matter is laid. */
   ready() {
     this.nav = new Nav(this.vox);
-    for (let i = 0; i < this.roof.length; i++) if (this.roof[i]) this.hasRoof = true;
   }
 
   emit(event) {
@@ -93,9 +90,13 @@ export class World {
     this.events.push(event);
   }
 
+  /** A sound someone makes, `z` metres up. */
+  sound(p, kind, z, more) {
+    this.emit({ kind, x: p.x, y: p.y, z, by: p.id, ...more });
+  }
+
   person(id) {
-    for (const p of this.people) if (p.id === id) return p;
-    return null;
+    return this.people.find((p) => p.id === id) ?? null;
   }
 
   add(options) {
@@ -103,14 +104,6 @@ export class World {
     this.people.push(p);
     if (options.player) this.player = p;
     return p;
-  }
-
-  hurt(p, hit) {
-    hurt(this, p, hit);
-  }
-
-  armourMeets(p, part, dx, dy, threat, damage) {
-    return armourMeets(this, p, part, dx, dy, threat, damage);
   }
 
   /** A line to the person at the keyboard. */
@@ -138,20 +131,8 @@ export class World {
     this.groundVersion++;
   }
 
-  isGlass(m) {
-    return m === MAT.glass;
-  }
-
   glassAt(x, y) {
     return this.glass.has(Math.floor(x * 2) + 10000 * Math.floor(y * 2));
-  }
-
-  doorSlide(x, y, r, p) {
-    return slideDoors(this, x, y, r, p);
-  }
-
-  doorHit(ox, oy, oz, dx, dy, dz, most) {
-    return nearestDoor(this, ox, oy, oz, dx, dy, dz, most);
   }
 
   /** Whether a leaf crosses the way between two points at chest height. */
@@ -173,19 +154,6 @@ export class World {
   clearLine(ax, ay, az, bx, by, bz) {
     const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz);
     return l < 1e-4 || this.seeFar(ax, ay, az, dx / l, dy / l, dz / l, l) >= l - 0.02;
-  }
-
-  smoky(ax, ay, bx, by) {
-    return smoky(this, ax, ay, bx, by);
-  }
-
-  smokeAt(x, y) {
-    return smokeAt(this, x, y);
-  }
-
-  /** What an eye at a person's place makes of the light. */
-  sightOf(p) {
-    return sightOf(this, p);
   }
 
   addLamp(x, y, { kind = 'warm', z = 2.25, on = true, power = 1 } = {}) {
@@ -215,10 +183,6 @@ export class World {
     this.stains.push(mark);
     this.emit({ ...mark, kind: 'stain', mark: kind });
     if (this.stains.length > 3000) this.stains.splice(0, 500);
-  }
-
-  scorch(x, y, r) {
-    this.stain(x, y, r, 'soot');
   }
 
   rubble(x, y, m) {
@@ -271,20 +235,11 @@ export class World {
     }
   }
 
-  useUp(item) {
-    lift(this, item);
-    this.items.drop(item);
-  }
-
-  eat(p, item) {
-    if (this.onEat) this.onEat(p, item);
-  }
-
   /** F: what lies under the hand, a door, or whatever the mode answers. */
-  interact(p, a) {
-    const it = a.item ? this.items.get(a.item) : this.underHand(p);
+  interact(p) {
+    const it = this.underHand(p);
     if (it) {
-      p.task = { kind: 'carry', item: it.id, to: { at: 'any' }, t: 0, time: 0.45, slow: 0.7 };
+      p.task = { kind: 'carry', item: it, to: { at: 'any' }, t: 0, time: 0.45, slow: 0.7 };
       return;
     }
     const d = this.doorNear(p);
@@ -409,5 +364,3 @@ export class World {
 
 /** Whether a hostile still counts against clearing a place. */
 export const fighting = (p) => p.team === 'hostile' && p.state !== 'dead' && !p.surrendered && !p.escaped;
-
-export { dropAt, eye, eyeHeight, leafEnd, ITEMS };

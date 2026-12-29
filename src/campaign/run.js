@@ -2,14 +2,14 @@
 // carried on, who comes after, and how it ends. No screen is needed here.
 
 import { Rng, hash } from '../core/rng.js';
-import { def, ofKind } from '../data/catalogue.js';
+import { ofKind, spec } from '../data/catalogue.js';
 import { GUN_ITEMS } from '../data/guns.js';
 import { addHostile, garrison, makeGround, share } from '../map/ground.js';
 import { fighting } from '../sim/world.js';
-import { Items, dropAt, move, refresh, room, stow } from '../sim/items.js';
+import { dropAt, put, refresh, room } from '../sim/items.js';
 import { openWounds } from '../sim/health.js';
-import { giveMind } from '../sim/bots.js';
-import { bindQuick, byTier, issue, makeGun, fullFeed } from '../sim/loadout.js';
+import { sendAfter } from '../sim/bots.js';
+import { byTier, issue, makeGun, fullFeed } from '../sim/loadout.js';
 import { BUILDINGS, THINGS } from './scenarios.js';
 import { DAYS, cap, journey, order, skyOf, thin } from './journey.js';
 import { storey } from './block.js';
@@ -44,9 +44,14 @@ export class Journey {
     this.dayClock = 0;
     this.over = null;
     this.met = false;
-    this.lines = [];
+    this.news = [];
     this.begun = false;
     this.enter(null);
+  }
+
+  /** What makes another like it. */
+  get options() {
+    return { seed: this.seed, column: this.column, practice: this.practice };
   }
 
   get today() {
@@ -103,7 +108,6 @@ export class Journey {
       if (who) {
         who.name = d.what;
         who.quarry = true;
-        g.quarry = who.id;
       }
     }
     if (d.goal === 'recover' && g.last) {
@@ -111,8 +115,6 @@ export class Journey {
       const at = far[rng.int(0, Math.min(3, far.length - 1))];
       const item = w.items.make(THINGS[d.thing].item);
       dropAt(w, item, at.x, at.y);
-      item.place.x = at.x; item.place.y = at.y;
-      g.wanted = item.id;
       g.search = { x0: last.x0, y0: last.y0, x1: last.x1, y1: last.y1 };
     }
   }
@@ -132,7 +134,7 @@ export class Journey {
       }
       return q ?? null;
     };
-    const put = (item, q) => {
+    const lay = (item, q) => {
       if (!q) return w.items.drop(item);
       dropAt(w, item, q.x, q.y);
       item.loose = true;
@@ -142,26 +144,26 @@ export class Journey {
       if (!q) return;
       const list = GUN_ITEMS.filter((x) => x.cls === cls && x.tags.some((t) => tags.includes(t)));
       const gd = byTier(rng, list, tier), { gun, ammo, feed } = makeGun(w, rng, gd, tier);
-      put(gun, q);
+      lay(gun, q);
       for (let k = 0; k < spare; k++) {
         const more = feed ? fullFeed(w, feed, ammo) : w.items.make(ammo.id, { n: Math.min(ammo.heap, gd.holds * 2) });
-        put(more, { x: q.x + (k + 1) * 0.22, y: q.y + 0.18 });
+        lay(more, { x: q.x + (k + 1) * 0.22, y: q.y + 0.18 });
       }
     };
     if (n === 1 && !this.column) {
       const classes = ['carbine', 'rifle', 'battle', 'smg', 'shotgun', 'dmr', 'lmg', 'pistol'];
       for (let k = 0; k < 14; k++) guns(classes[k % 8], ['mil', 'police'], 2.4, next(k < 4) ?? next(), k < 4 ? 3 : 1);
-      for (const id of ['carrier.heavy', 'helmet.heavy', 'pack.large', 'rig.heavy', 'med.trauma_kit', 'med.tourniquet', 'grenade.frag', 'grenade.smoke', 'utility.ear_pro', 'part.red_dot', 'part.suppressor_556', 'part.vertical_grip']) put(w.items.make(id), next());
+      for (const id of ['carrier.heavy', 'helmet.heavy', 'pack.large', 'rig.heavy', 'med.trauma_kit', 'med.tourniquet', 'grenade.frag', 'grenade.smoke', 'utility.ear_pro', 'part.red_dot', 'part.suppressor_556', 'part.vertical_grip']) lay(w.items.make(id), next());
     } else {
       if (n < DAYS && !this.column) {
         guns('carbine', ['mil', 'police', 'old'], 1 + d.gear * 3, next());
-        put(w.items.make('med.trauma_kit'), next());
+        lay(w.items.make('med.trauma_kit'), next());
       }
       const wornList = n < 5 ? ['helmet.light', 'soft.vest', 'pack.small', 'rig.light', 'carrier.light'] : ['helmet.heavy', 'carrier.heavy', 'pack.large', 'rig.heavy', 'carrier.light'];
-      put(w.items.make(rng.pick(wornList)), next());
-      put(w.items.make(rng.pick(['med.medkit', 'med.bandage', 'med.tourniquet', 'med.trauma_kit'])), next());
-      if (n % 3 === 0) put(w.items.make('med.medkit'), next());
-      if (n % 2 === 1) put(w.items.make(rng.pick(['grenade.smoke', 'utility.ear_pro', 'part.suppressor_9', 'part.suppressor_45', 'part.red_dot', 'part.holo', 'part.vertical_grip', 'part.compensator_556'])), next());
+      lay(w.items.make(rng.pick(wornList)), next());
+      lay(w.items.make(rng.pick(['med.medkit', 'med.bandage', 'med.tourniquet', 'med.trauma_kit'])), next());
+      if (n % 3 === 0) lay(w.items.make('med.medkit'), next());
+      if (n % 2 === 1) lay(w.items.make(rng.pick(['grenade.smoke', 'utility.ear_pro', 'part.suppressor_9', 'part.suppressor_45', 'part.red_dot', 'part.holo', 'part.vertical_grip', 'part.compensator_556'])), next());
     }
     this.stock(w, rng);
     if (n > 1 && n < DAYS && floor === 0) {
@@ -187,7 +189,7 @@ export class Journey {
         const what = make();
         const item = w.items.make(what.id, what.heap ? { n: rng.int(8, Math.min(30, what.heap)) } : {});
         const place = room(w.items, item, s);
-        if (place) item.place = place;
+        if (place) put(item, place);
         else w.items.drop(item);
       }
     }
@@ -195,44 +197,31 @@ export class Journey {
 
   /** Moves the survivor and all they have onto another ground. */
   carry(from, to, at) {
-    const old = from.player;
-    const items = from.items.ownedBy(old);
-    const map = new Map(items.map((i) => [i.id, to.items.next++]));
-    for (const i of items) {
-      from.items.list.delete(i.id);
-      i.id = map.get(i.id);
-      const p = i.place;
-      if (p.in !== undefined) p.in = map.get(p.in);
-      if (i.mag) i.mag = map.get(i.mag) ?? null;
-      if (i.parts) for (const k of Object.keys(i.parts)) i.parts[k] = map.get(i.parts[k]);
-      if (i.next) i.next = 0;
-      to.items.list.set(i.id, i);
-    }
-    const id = to.nextId++;
-    for (const i of items) if (i.place.by !== undefined) i.place.by = id;
+    const old = from.player, items = from.items.ownedBy(old);
     from.people = from.people.filter((p) => p !== old);
     const me = to.add({ team: 'player', x: at.x, y: at.y, player: true, look: old.look });
-    for (const k of ['hp', 'blood', 'shock', 'wounds', 'limbs', 'stamina', 'state', 'quick', 'stance', 'torch']) me[k] = old[k];
-    me.id = id;
-    for (const [slot, i] of Object.entries(old.worn)) me.worn[slot] = map.get(i);
-    me.slots = old.slots.map((i) => (i ? map.get(i) : null));
-    me.hands = old.hands ? map.get(old.hands) : null;
-    me.lastGun = old.lastGun ? map.get(old.lastGun) ?? null : null;
+    for (const k of ['hp', 'blood', 'shock', 'wounds', 'limbs', 'stamina', 'state', 'quick', 'stance', 'torch', 'crouch']) me[k] = old[k];
+    me.lastGun = items.includes(old.lastGun) ? old.lastGun : null;
+    for (const i of items) {
+      from.items.list.delete(i.id);
+      to.items.admit(i);
+      if (i.next) i.next = 0;
+      if (i.place.in === old) put(i, { ...i.place, in: me });
+    }
     for (const w of me.wounds) w.at = 0;
-    me.crouch = old.crouch;
     refresh(to, me);
     return me;
   }
 
   enter(body) {
     this.g = this.build(this.floor, body);
-    if (this.today.building) this.storeys.set(this.floor, this.g);
+    this.storeys.set(this.floor, this.g);
   }
 
   /** Begins the day: the card is put away and the clock runs. */
   begin() {
     this.begun = true;
-    this.lines = [];
+    this.news = [];
   }
 
   /** Changes the road before the first step is taken. */
@@ -243,10 +232,13 @@ export class Journey {
     return true;
   }
 
+  /** The people of every ground of the day seen so far. */
+  get everyone() {
+    return [...this.storeys.values()].flatMap((g) => g.world.people);
+  }
+
   get standing() {
-    let n = 0;
-    for (const g of this.today.building ? this.storeys.values() : [this.g]) n += g.world.people.filter(fighting).length;
-    return n;
+    return this.everyone.filter(fighting).length;
   }
 
   /** One step of the day after the world's own. */
@@ -273,20 +265,12 @@ export class Journey {
     const d = this.today, w = this.world, me = this.me;
     if (d.goal === 'clear') return this.standing === 0;
     if (d.goal === 'reach') return true;
-    if (d.goal === 'eliminate') {
-      for (const g of this.today.building ? this.storeys.values() : [this.g]) {
-        const who = g.quarry !== undefined && g.world.person(g.quarry);
-        if (who) return !fighting(who);
-      }
-      return false;
-    }
+    if (d.goal === 'eliminate') return this.everyone.some((p) => p.quarry && !fighting(p));
     return w.items.ownedBy(me).some((i) => i.def === THINGS[d.thing].item);
   }
 
-  send(p, at) {
-    p.mind.foe = { id: this.me.id, x: at.x, y: at.y, z: 0, vx: 0, vy: 0, at: this.world.time, seen: false };
-    p.mind.posture = 'free';
-    p.mind.alertUntil = this.world.time + 35;
+  send(p, { x, y }) {
+    sendAfter(this.world, p, { id: this.me.id, x, y });
   }
 
   /** Those left standing yesterday catch up. */
@@ -353,12 +337,12 @@ export class Journey {
   }
 
   kitWith(uses) {
-    return this.world.items.ownedBy(this.me).filter((i) => def(i.def).treats === 'kit' && i.uses >= uses).sort((a, b) => a.uses - b.uses)[0] ?? null;
+    return this.world.items.ownedBy(this.me).filter((i) => spec(i).treats === 'kit' && i.uses >= uses).sort((a, b) => a.uses - b.uses)[0] ?? null;
   }
 
   spend(kit, uses) {
     kit.uses -= uses;
-    if (kit.uses <= 0) this.world.useUp(kit);
+    if (kit.uses <= 0) this.world.items.drop(kit);
   }
 
   get canRest() {
@@ -385,7 +369,7 @@ export class Journey {
     const me = this.me, g = this.g;
     const by = (q) => q && Math.hypot(me.x - q.x, me.y - q.y) < 1.7;
     if (this.today.building) {
-      if (by(g.on)) return this.today.building && BUILDINGS[this.today.building].down ? 'down' : 'up';
+      if (by(g.on)) return BUILDINGS[this.today.building].down ? 'down' : 'up';
       if (by(g.back)) return this.floor === 0 ? 'out' : BUILDINGS[this.today.building].down ? 'up back' : 'down back';
       return null;
     }
@@ -434,10 +418,9 @@ export class Journey {
       return false;
     }
     const me = this.me, d = this.today, left = this.standing;
-    let down = 0;
-    for (const g of d.building ? this.storeys.values() : [this.g]) down += g.world.people.filter((p) => p.team === 'hostile' && p.state === 'dead').length;
+    const down = this.everyone.filter((p) => p.team === 'hostile' && p.state === 'dead').length;
     this.log.push({ day: d.number, title: d.title, said: d.said, goal: d.goal, left, down, seconds: Math.round(this.dayClock) });
-    if (d.thing === 'pass' && this.world.items.ownedBy(me).some((i) => def(i.def).paper)) this.hasPass = true;
+    if (d.thing === 'pass' && this.world.items.ownedBy(me).some((i) => spec(i).paper)) this.hasPass = true;
     if (this.practice || d.number === DAYS) {
       this.ending = this.endingOf(me);
       this.over = 'out';
@@ -466,7 +449,7 @@ export class Journey {
     for (const k of Object.keys(now.limbs)) now.limbs[k] = Math.max(0, now.limbs[k] - 0.12);
     this.coming = saved || this.day === DAYS ? 0 : pursuit(this.column, left);
     this.met = this.isMet();
-    this.lines = this.morning({ left, cost, open, saved, down, thing: d.thing });
+    this.news = this.morning({ left, cost, open, saved, down, thing: d.thing });
     return true;
   }
 
@@ -493,5 +476,3 @@ export class Journey {
     return me.hp < 50 ? 'evacuated' : 'alone';
   }
 }
-
-export { bindQuick, giveMind, Items, move, stow, order };

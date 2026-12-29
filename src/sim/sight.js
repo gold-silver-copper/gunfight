@@ -2,6 +2,7 @@
 // far as the light allows, stopped by matter, leaves and smoke.
 
 import { clamp, turn } from '../core/math.js';
+import { smoky } from './blasts.js';
 import { rayDoor } from './doors.js';
 import { OPAQUE } from './materials.js';
 import { eye, eyeHeight, gunHeight } from './people.js';
@@ -39,7 +40,7 @@ export function shows(world, viewer, target, sight = sightOf(world, viewer)) {
     const head = viewer.face + clamp(turn(viewer.face, look), -1.2, 1.2);
     if (Math.abs(turn(head, Math.atan2(dy, dx))) > HALF_CONE) return 0;
   }
-  if (world.smoky(viewer.x, viewer.y, target.x, target.y)) return 0;
+  if (smoky(world, viewer.x, viewer.y, target.x, target.y)) return 0;
   const [ex, ey, ez] = eye(viewer);
   let seen = 0;
   // Head, chest, hips, and either shoulder: a corner shows a part of a man.

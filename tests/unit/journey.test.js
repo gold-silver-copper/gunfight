@@ -4,10 +4,11 @@ import { ITEMS, faults, ofKind } from '../../src/data/catalogue.js';
 import { THEMES } from '../../src/data/themes.js';
 import { PROPS } from '../../src/data/props.js';
 import { MAT } from '../../src/sim/materials.js';
-import { BUILDINGS, POOLS } from '../../src/campaign/scenarios.js';
+import { BUILDINGS, POOLS, THINGS } from '../../src/campaign/scenarios.js';
 import { DAYS, cap, journey, order } from '../../src/campaign/journey.js';
 import { Journey, answer, nightCost, pursuit } from '../../src/campaign/run.js';
 import { keepJourney, openJourney } from '../../src/campaign/keep.js';
+import { put } from '../../src/sim/items.js';
 import { refused } from '../../src/sim/save.js';
 import { fighting } from '../../src/sim/world.js';
 
@@ -97,12 +98,11 @@ test('a journey can be walked to its end, carrying what it carries', () => {
       const top = () => { while (j.g.on) { walk(j, j.g.on); j.use(); } };
       if (d.goal === 'recover') {
         if (d.building) top();
-        const item = j.world.items.get(j.g.wanted);
+        const item = [...j.world.items.list.values()].find((i) => i.def === THINGS[d.thing].item);
         assert.ok(item, 'the thing is there');
-        item.place = { at: 'worn', by: j.me.id, slot: 'thing' };
-        j.me.worn.thing = item.id;
+        put(item, { at: 'worn', in: j.me, slot: 'thing' });
       }
-      if (d.goal === 'eliminate') { const who = j.world.person(j.g.quarry); assert.ok(who.name); who.state = 'dead'; }
+      if (d.goal === 'eliminate') { const who = j.world.people.find((p) => p.quarry); assert.ok(who.name); who.state = 'dead'; }
       if (d.goal === 'clear') for (const p of j.world.people) if (p.team === 'hostile') p.state = 'dead';
       while (d.building && j.floor > 0) { walk(j, j.g.back); j.use(); }
       assert.ok(j.isMet(), `day ${day}, ${d.goal}`);

@@ -2,40 +2,34 @@
 // time, kicks, swings, throws and dressings.
 
 import { clamp, toward, turn } from '../core/math.js';
-import { CARTRIDGES, LOADS } from '../data/guns.js';
-import { ITEMS } from '../data/catalogue.js';
-import { addRound, canReach, count, dropAt, figures, giveRounds, hold, lift, near, refresh, stow, takeRound, move } from './items.js';
+import { CARTRIDGES } from '../data/guns.js';
+import { ITEMS, spec } from '../data/catalogue.js';
+import { addRound, canReach, chamberless, count, dropAt, giveRounds, has, hold, move, put, refresh, sling, stow, takeRound } from './items.js';
 import { apply, hurt, treats } from './health.js';
 import { eyeHeight, gunHeight, use } from './people.js';
 import { launch } from './rounds.js';
 import { release } from './blasts.js';
 import { strike } from './matter.js';
-import { hitDoor, leafAngle, swing } from './doors.js';
+import { hitDoor, leafAngle, nearestDoor, swing } from './doors.js';
 
 const HANDGUN = (d) => d.cls === 'pistol' || d.cls === 'revolver';
-/** Actions that fire straight from the feed, with no chambered round. */
-const FEEDS = new Set(['open', 'belt', 'revolver', 'break']);
 /** Actions worked again after each shot before the next. */
 const WORKED = new Set(['pump', 'bolt']);
 
-export const heldItem = (world, p) => (p.hands ? world.items.get(p.hands) : null);
-export function heldGun(world, p) {
-  const i = heldItem(world, p);
-  return i && ITEMS.get(i.def).kind === 'gun' ? i : null;
-}
-export const feedOf = (world, gun) => (ITEMS.get(gun.def).family ? world.items.get(gun.mag) : gun);
+export const heldGun = (p) => (p.hands && spec(p.hands).kind === 'gun' ? p.hands : null);
+export const feedOf = (gun) => (spec(gun).family ? gun.mag : gun);
 /** Rounds ready in a gun: what is seated and what is chambered. */
-export function loaded(world, gun) {
-  const f = feedOf(world, gun);
+export function loaded(gun) {
+  const f = feedOf(gun);
   return (f ? count(f) : 0) + (gun.chamber ? 1 : 0);
 }
-export const fouling = (gun) => Math.min(1, (1 - gun.clean) * 1);
+const fouling = (gun) => 1 - gun.clean;
 const arms = (p) => clamp(p.limbs.armL + p.limbs.armR, 0, 1);
 
 /** How far the muzzle wanders (rad), the player's crosshair and all. */
-export function wobble(world, p) {
-  const gun = heldGun(world, p);
-  const d = gun && ITEMS.get(gun.def), f = p.held?.f;
+export function wobble(p) {
+  const gun = heldGun(p);
+  const d = gun && spec(gun), f = p.held?.f;
   const still = p.speed < 0.2 && p.crouch > 0.6;
   let a = 0.004 * (1 + 0.9 * p.speed) * (p.crouch > 0.6 ? 0.6 : 1) * (d && HANDGUN(d) ? 1.6 : 1) * (f ? clamp(f.sway, 0.55, 1) : 1);
   if (f && f.rest < 1 && still) a *= f.rest + 0.28;
@@ -81,16 +75,15 @@ function stand(world, p, dt) {
     const free = world.seeFar(p.x, p.y, z, c, s, 0, long);
     if (free < long - 0.02) ready = clamp((free - 0.2) / (long - 0.2), 0, 1);
     if (Math.hypot(p.aimX - p.x, p.aimY - p.y) < 0.55) ready = Math.min(ready, 0.35);
-    if (i0(p) === 'treat' || i0(p) === 'load') ready = 0.2;
-    else if (p.task && p.task.kind !== 'load') ready = Math.min(ready, 0.75);
+    if (p.task?.kind === 'treat' || p.task?.kind === 'load') ready = 0.2;
+    else if (p.task) ready = Math.min(ready, 0.75);
     if (p.intent.pace === 'run' && p.speed > 4) ready = Math.min(ready, 0.45);
   }
   p.ready = toward(p.ready, ready, dt * 5 * (h?.f?.ready ?? 1));
   const flat = Math.max(0.6, Math.hypot(p.aimX - p.x, p.aimY - p.y));
-  const want = p.aimZ === null || p.aimZ === undefined ? 0 : Math.atan2(p.aimZ - (p.z + gunHeight(p)), flat);
+  const want = p.aimZ === null ? 0 : Math.atan2(p.aimZ - (p.z + gunHeight(p)), flat);
   p.aimP = toward(p.aimP, clamp(want, -0.9, 0.5), dt * 6);
 }
-const i0 = (p) => p.task?.kind;
 
 /** Where a shot's line starts: the body's own middle, a lean counted. */
 const shoulder = (p) => [p.x + Math.sin(p.face) * p.lean * 0.36, p.y - Math.cos(p.face) * p.lean * 0.36];
@@ -99,7 +92,7 @@ const shoulder = (p) => [p.x + Math.sin(p.face) * p.lean * 0.36, p.y - Math.cos(
  * Which way a shot leaves. The line runs from the body through the point aimed
  * at, so what lies on it is hit however near or far the pointer is.
  */
-function line(world, p) {
+function line(p) {
   const h = p.hold;
   const [ox, oy] = shoulder(p);
   const want = Math.atan2(p.aimY - oy, p.aimX - ox);
@@ -107,7 +100,7 @@ function line(world, p) {
   const far = Math.hypot(p.aimX - p.x, p.aimY - p.y);
   let yaw = h.yaw;
   if (Math.abs(facing) < 0.3 && far > 0.8) yaw = want + p.recoil.y;
-  const w = wobble(world, p);
+  const w = wobble(p);
   const t = p.swayT + p.id * 7.3;
   yaw += (w * (Math.sin(t) + 0.5 * Math.sin(t * 2.3 + 1.7))) / 1.5;
   const pitch = p.aimP + p.recoil.p + (w * 0.5 * (Math.sin(t * 1.3 + 0.6) + 0.5 * Math.sin(t * 2.9))) / 1.5;
@@ -120,7 +113,7 @@ function trigger(world, p, dt) {
     p.pulled = false;
     p.burst = 0;
   }
-  const item = heldItem(world, p);
+  const item = p.hands;
   if (!item) {
     if (pull && !p.pulled && !p.task) {
       p.pulled = true;
@@ -128,13 +121,13 @@ function trigger(world, p, dt) {
     }
     return;
   }
-  const d = ITEMS.get(item.def);
+  const d = spec(item);
   if (d.kind === 'grenade') {
     if (pull && !p.pulled && !p.task) {
       p.pulled = true;
       const reach = Math.hypot(p.aimX - p.x, p.aimY - p.y);
-      p.task = { kind: 'cook', item: item.id, t: 0, time: 0.3 + Math.min(0.2, reach / 90) };
-      world.emit({ kind: 'handled', what: 'pin', x: p.x, y: p.y, z: 1.3, by: p.id });
+      p.task = { kind: 'cook', item, t: 0, time: 0.3 + Math.min(0.2, reach / 90) };
+      world.sound(p, 'handled', 1.3, { what: 'pin' });
     }
     return;
   }
@@ -145,24 +138,24 @@ function trigger(world, p, dt) {
     }
     return;
   }
-  if (WORKED.has(d.action) && !item.cocked && item.next <= world.time && loaded(world, item) > 0 && !p.task) {
+  if (WORKED.has(d.action) && !item.cocked && item.next <= world.time && loaded(item) > 0 && !p.task) {
     item.cocked = true;
-    chamber(world, item);
-    world.emit({ kind: 'handled', what: 'bolt', x: p.x, y: p.y, z: 1.3, by: p.id });
+    chamber(item);
+    world.sound(p, 'handled', 1.3, { what: 'bolt' });
   }
   if (!pull) return;
   // A pull stops shells going in one by one.
-  if (p.task?.kind === 'shells' && loaded(world, item) > 0 && !p.pulled) p.task = null;
+  if (p.task?.kind === 'shells' && loaded(item) > 0 && !p.pulled) p.task = null;
   // A gun that has only just come to hand is not aimed until it is posed.
   if (!p.hold || p.task || p.kick > 0 || p.vault || world.time < (item.next ?? 0)) return;
   const mode = d.modes[item.mode] ?? 'semi';
   if (p.pulled && mode === 'semi') return;
   if (p.pulled && mode === 'burst' && p.burst >= 3) return;
-  const direct = FEEDS.has(d.action);
-  const feed = feedOf(world, item);
+  const direct = chamberless(d.action);
+  const feed = feedOf(item);
   const ammo = direct ? (feed && count(feed) > 0 ? takeRound(feed) : null) : item.chamber;
   if (!ammo || (WORKED.has(d.action) && !item.cocked)) {
-    if (!p.pulled) world.emit({ kind: 'handled', what: 'dry', x: p.x, y: p.y, z: 1.3, by: p.id });
+    if (!p.pulled) world.sound(p, 'handled', 1.3, { what: 'dry' });
     p.pulled = true;
     return;
   }
@@ -171,13 +164,13 @@ function trigger(world, p, dt) {
   item.chamber = null;
   fire(world, p, item, d, ammo);
   if (WORKED.has(d.action)) item.cocked = false;
-  else if (!direct) chamber(world, item);
+  else if (!direct) chamber(item);
 }
 
 /** Feeds the next round, if there is one. */
-export function chamber(world, gun) {
+export function chamber(gun) {
   if (gun.chamber) return;
-  const f = feedOf(world, gun);
+  const f = feedOf(gun);
   if (f) gun.chamber = takeRound(f);
 }
 
@@ -189,7 +182,7 @@ function fire(world, p, gun, d, ammoId) {
   if (gun.next <= world.time) gun.next = world.time + every;
   gun.clean = Math.max(0, gun.clean - 1 / 60);
   world.shots++;
-  const [yaw, pitch] = line(world, p);
+  const [yaw, pitch] = line(p);
   // With no room before the muzzle, the round starts at the body.
   const [sx, sy] = shoulder(p), out = Math.hypot(p.hold.muzzle[0] - sx, p.hold.muzzle[1] - sy);
   let at = [sx + Math.cos(yaw) * out, sy + Math.sin(yaw) * out, p.hold.muzzle[2]];
@@ -224,7 +217,7 @@ function fire(world, p, gun, d, ammoId) {
 
 /** Starts one thing for the hands, if they can. */
 export function begin(world, p, a) {
-  const gun = heldGun(world, p), item = heldItem(world, p);
+  const gun = heldGun(p), item = p.hands;
   if (p.vault) return;
   if (p.task && !['reload', 'slot', 'kick', 'melee'].includes(a.do)) return;
   switch (a.do) {
@@ -235,16 +228,16 @@ export function begin(world, p, a) {
       if (gun) rack(world, p, gun);
       break;
     case 'mode':
-      if (gun && ITEMS.get(gun.def).modes.length > 1) p.task = { kind: 'mode', item: gun.id, t: 0, time: 0.35 };
+      if (gun && spec(gun).modes.length > 1) p.task = { kind: 'mode', item: gun, t: 0, time: 0.35 };
       break;
     case 'slot':
       slot(world, p, a.n);
       break;
     case 'putAway':
-      if (item) p.task = { kind: 'putAway', item: item.id, t: 0, time: 0.6 };
+      if (item) p.task = { kind: 'putAway', item, t: 0, time: 0.6 };
       break;
     case 'interact':
-      world.interact(p, a);
+      world.interact(p);
       break;
     case 'kick':
       if (p.kick > 0 || p.state !== 'up' || Math.min(use(p, 'legL'), use(p, 'legR')) < 0.3) return;
@@ -258,30 +251,25 @@ export function begin(world, p, a) {
       p.melee = 0.45;
       p.meleeHit = false;
       p.stamina = Math.max(0, p.stamina - 0.07);
-      world.emit({ kind: 'whoosh', x: p.x, y: p.y, z: 1.2, by: p.id });
+      world.sound(p, 'whoosh', 1.2);
       break;
     case 'throw':
-      if (item) p.task = { kind: 'toss', item: item.id, t: 0, time: 0.12 };
+      if (item) p.task = { kind: 'toss', item, t: 0, time: 0.12 };
       break;
     case 'torch':
       p.torch = !p.torch;
-      world.emit({ kind: 'handled', what: 'selector', x: p.x, y: p.y, z: 1.2, by: p.id });
+      world.sound(p, 'handled', 1.2, { what: 'selector' });
       break;
-    case 'move': {
-      const it = world.items.get(a.item);
-      if (it) p.task = { kind: 'carry', item: it.id, to: a.to, t: 0, time: a.quick ? 0.35 : 0.7, slow: 0.8 };
+    case 'move':
+      p.task = { kind: 'carry', item: a.item, to: a.to, t: 0, time: a.quick ? 0.35 : 0.7, slow: 0.8 };
       break;
-    }
     default:
   }
 }
 
 function slot(world, p, n) {
   if (n < 3) {
-    const id = p.slots[n];
-    if (!id && !p.hands) return;
-    if (!id) return;
-    p.task = { kind: 'draw', n, t: 0, time: n === 2 ? 0.5 : 0.85 };
+    if (p.slots[n]) p.task = { kind: 'draw', n, t: 0, time: n === 2 ? 0.5 : 0.85 };
     return;
   }
   const want = p.quick[n - 3];
@@ -293,19 +281,17 @@ function slot(world, p, n) {
   if (d.kind === 'medical') {
     const wound = treats(p, d);
     if (!wound) return world.say(p, 'NOTHING TO TREAT WITH THAT');
-    p.task = { kind: 'treat', item: it.id, key: n, t: 0, time: d.seconds * (1 + 0.5 * arms(p)), slow: 0.45, wound };
-    world.emit({ kind: 'cloth', x: p.x, y: p.y, z: 1, by: p.id });
-  } else if (d.kind === 'food') {
-    p.task = { kind: 'eat', item: it.id, t: 0, time: 2.2, slow: 0.6 };
-  } else if (it.id !== p.hands) p.task = { kind: 'take', item: it.id, t: 0, time: 0.6 };
+    p.task = { kind: 'treat', item: it, key: n, t: 0, time: d.seconds * (1 + 0.5 * arms(p)), slow: 0.45, wound };
+    world.sound(p, 'cloth', 1);
+  } else if (it !== p.hands) p.task = { kind: 'take', item: it, t: 0, time: 0.6 };
 }
 
 /** The best full feed on a person for a gun, or null. */
 export function spareFeed(world, p, gun) {
-  const d = ITEMS.get(gun.def);
+  const d = spec(gun);
   let best = null, most = 0;
   for (const i of world.items.ownedBy(p)) {
-    const m = ITEMS.get(i.def);
+    const m = spec(i);
     if (m.kind !== 'magazine' || m.family !== d.family || m.cartridge !== d.cartridge || i.place.at === 'mag') continue;
     const n = count(i);
     if (n > most) { most = n; best = i; }
@@ -314,56 +300,54 @@ export function spareFeed(world, p, gun) {
 }
 
 export function looseFor(world, p, cartridge) {
-  return world.items.ownedBy(p).filter((i) => ITEMS.get(i.def).kind === 'ammo' && ITEMS.get(i.def).cartridge === cartridge).sort((a, b) => b.n - a.n)[0] ?? null;
+  return world.items.ownedBy(p).filter((i) => spec(i).kind === 'ammo' && spec(i).cartridge === cartridge).sort((a, b) => b.n - a.n)[0] ?? null;
 }
 
 /** Whether a person has anything more to put in a gun. */
 export const canReload = (world, p, gun) => {
-  const d = ITEMS.get(gun.def);
+  const d = spec(gun);
   return d.family ? !!spareFeed(world, p, gun) : !!looseFor(world, p, d.cartridge);
 };
 
 function reload(world, p, gun, emergency) {
-  const d = ITEMS.get(gun.def);
+  const d = spec(gun);
   const slow = 1 + 0.75 * arms(p);
   if (d.family) {
     const next = spareFeed(world, p, gun);
     if (!next) {
       const loose = looseFor(world, p, d.cartridge);
-      const mag = world.items.get(gun.mag);
-      if (loose && mag && count(mag) < ITEMS.get(mag.def).rounds) {
+      const { mag } = gun;
+      if (loose && mag && count(mag) < spec(mag).rounds) {
         // No feed left: thumb loose rounds into the seated one.
-        p.task = { kind: 'load', item: mag.id, from: loose.id, left: ITEMS.get(mag.def).rounds - count(mag), t: 0, time: 0.45 * slow, slow: 0.6 };
+        p.task = { kind: 'load', item: mag, from: loose, left: spec(mag).rounds - count(mag), t: 0, time: 0.45 * slow, slow: 0.6 };
         return;
       }
       return world.say(p, 'NO MORE FEEDS FOR THIS GUN');
     }
-    const seated = world.items.get(gun.mag);
-    if (seated && count(seated) >= ITEMS.get(seated.def).rounds && count(next) <= count(seated)) return;
-    const belt = d.action === 'belt', drum = ITEMS.get(next.def).cells[0] > 1 && !belt;
-    p.task = { kind: 'reload', item: gun.id, next: next.id, emergency, out: false, t: 0, time: ((belt ? 6.5 : emergency ? 1.6 : 2.2) + (drum ? 1.2 : 0)) * slow, slow: belt ? 0.4 : 0.75 };
+    const seated = gun.mag;
+    if (seated && count(seated) >= spec(seated).rounds && count(next) <= count(seated)) return;
+    const belt = d.action === 'belt', drum = spec(next).cells[0] > 1 && !belt;
+    p.task = { kind: 'reload', item: gun, next, emergency, out: false, t: 0, time: ((belt ? 6.5 : emergency ? 1.6 : 2.2) + (drum ? 1.2 : 0)) * slow, slow: belt ? 0.4 : 0.75 };
     return;
   }
   if (count(gun) >= d.holds) return;
   const loose = looseFor(world, p, d.cartridge);
   if (!loose) return world.say(p, 'NO ROUNDS FOR THIS GUN');
-  if (d.action === 'break' || d.action === 'revolver') world.emit({ kind: 'handled', what: 'magOut', x: p.x, y: p.y, z: 1.2, by: p.id });
-  p.task = { kind: 'shells', item: gun.id, t: 0, time: (d.cls === 'shotgun' ? 0.5 : 0.42) * slow, slow: 0.7 };
+  if (d.action === 'break' || d.action === 'revolver') world.sound(p, 'handled', 1.2, { what: 'magOut' });
+  p.task = { kind: 'shells', item: gun, t: 0, time: (d.cls === 'shotgun' ? 0.5 : 0.42) * slow, slow: 0.7 };
 }
 
 /** X: chambers a round; on a ready gun it cleans the action. */
 function rack(world, p, gun) {
-  const d = ITEMS.get(gun.def);
-  const service = gun.cocked && (gun.chamber || FEEDS.has(d.action)) && gun.clean < 0.98;
-  p.task = { kind: 'rack', item: gun.id, service, t: 0, time: 0.55 * (1 + 0.75 * arms(p)) + (service ? 2 * fouling(gun) : 0), slow: 0.8 };
+  const d = spec(gun);
+  const service = gun.cocked && (gun.chamber || chamberless(d.action)) && gun.clean < 0.98;
+  p.task = { kind: 'rack', item: gun, service, t: 0, time: 0.55 * (1 + 0.75 * arms(p)) + (service ? 2 * fouling(gun) : 0), slow: 0.8 };
 }
 
 function task(world, p, dt) {
-  const t = p.task;
-  const it = t.item !== undefined ? world.items.get(t.item) : null;
-  if (t.item !== undefined && !it) return void (p.task = null);
-  if (t.kind === 'treat' && !p.intent.useHeld) {
-    // Letting go stops the work; nothing is used up.
+  const t = p.task, it = t.item;
+  // The thing is gone, or a dressing was let go of: nothing is used up.
+  if ((it && !it.place) || (t.kind === 'treat' && !p.intent.useHeld)) {
     p.task = null;
     return;
   }
@@ -379,34 +363,34 @@ function task(world, p, dt) {
       shellIn(world, p, it, t);
       break;
     case 'load': {
-      const from = world.items.get(t.from);
-      if (!from || !canReach(world, p, it)) break;
+      const { from } = t;
+      if (!from.place || !canReach(world, p, it)) break;
       addRound(it, from.def);
-      if (--from.n <= 0) world.useUp(from);
-      world.emit({ kind: 'handled', what: 'roundIn', x: p.x, y: p.y, z: 1, by: p.id });
+      if (--from.n <= 0) world.items.drop(from);
+      world.sound(p, 'handled', 1, { what: 'roundIn' });
       if (t.left > 1 && from.n > 0 && !p.intent.trigger) p.task = { ...t, t: 0, left: t.left - 1 };
       else {
-        const gun = heldGun(world, p);
-        if (gun && gun.mag === it.id && !FEEDS.has(ITEMS.get(gun.def).action)) chamber(world, gun);
+        const gun = heldGun(p);
+        if (gun && gun.mag === it && !chamberless(spec(gun).action)) chamber(gun);
       }
       refresh(world, p);
       break;
     }
     case 'rack': {
-      const d = ITEMS.get(it.def);
+      const d = spec(it);
       if (it.chamber && t.service) {
         giveRounds(world, p, it.chamber, 1);
         it.chamber = null;
       }
       if (t.service) it.clean = 1;
       it.cocked = true;
-      if (!FEEDS.has(d.action)) chamber(world, it);
-      world.emit({ kind: 'handled', what: 'bolt', x: p.x, y: p.y, z: 1.3, by: p.id });
+      if (!chamberless(d.action)) chamber(it);
+      world.sound(p, 'handled', 1.3, { what: 'bolt' });
       break;
     }
     case 'mode':
-      it.mode = (it.mode + 1) % ITEMS.get(it.def).modes.length;
-      world.emit({ kind: 'handled', what: 'selector', x: p.x, y: p.y, z: 1.3, by: p.id });
+      it.mode = (it.mode + 1) % spec(it).modes.length;
+      world.sound(p, 'handled', 1.3, { what: 'selector' });
       break;
     case 'draw':
       draw(world, p, t.n);
@@ -414,31 +398,26 @@ function task(world, p, dt) {
     case 'putAway':
       putAway(world, p);
       break;
-    case 'take': {
-      if (p.hands && !putAway(world, p)) break;
-      lift(world, it);
+    case 'take':
+      putAway(world, p);
       hold(world, p, it);
       break;
-    }
     case 'cook':
       release(world, p, it, { live: true, low: p.state === 'down' });
       rearm(world, p);
       break;
     case 'toss':
       release(world, p, it, { live: false });
-      world.emit({ kind: 'whoosh', x: p.x, y: p.y, z: 1.2, by: p.id });
+      world.sound(p, 'whoosh', 1.2);
       break;
     case 'treat': {
-      const d = ITEMS.get(it.def);
+      const d = spec(it);
       const wound = treats(p, d);
       if (wound) apply(world, p, it, wound);
-      const more = world.items.get(it.id) && treats(p, d);
+      const more = it.place && treats(p, d);
       if (more && p.intent.useHeld) p.task = { ...t, t: 0, wound: more };
       break;
     }
-    case 'eat':
-      world.eat(p, it);
-      break;
     case 'carry': {
       const r = move(world, p, it, t.to);
       if (!r.ok) world.say(p, r.why.toUpperCase());
@@ -451,78 +430,65 @@ function task(world, p, dt) {
 
 function magOut(world, p, gun, t) {
   t.out = true;
-  const old = world.items.get(gun.mag);
-  world.emit({ kind: 'handled', what: 'magOut', x: p.x, y: p.y, z: 1.2, by: p.id });
+  const old = gun.mag;
+  world.sound(p, 'handled', 1.2, { what: 'magOut' });
   if (!old) return;
   // An emergency change lets the old one fall; so does an empty one with no room.
   if (t.emergency || !stow(world, p, old)) dropAt(world, old, p.x + Math.cos(p.face) * 0.3, p.y + Math.sin(p.face) * 0.3);
 }
 
 function magIn(world, p, gun, t) {
-  const next = world.items.get(t.next);
-  if (!next || world.items.owner(next) !== p.id) return;
+  const { next } = t;
+  if (!has(p, next)) return;
   if (!t.out) magOut(world, p, gun, t);
-  lift(world, next);
-  gun.mag = next.id;
-  next.place = { at: 'mag', in: gun.id };
-  world.emit({ kind: 'handled', what: 'magIn', x: p.x, y: p.y, z: 1.2, by: p.id });
-  if (!FEEDS.has(ITEMS.get(gun.def).action) && !gun.chamber) {
-    chamber(world, gun);
-    gun.cocked = true;
-    world.emit({ kind: 'handled', what: 'bolt', x: p.x, y: p.y, z: 1.3, by: p.id });
-  }
+  put(next, { at: 'mag', in: gun });
+  world.sound(p, 'handled', 1.2, { what: 'magIn' });
+  close(world, p, gun);
+}
+
+/** Brings the first round of a fresh feed up. */
+function close(world, p, gun) {
+  if (gun.chamber || chamberless(spec(gun).action)) return;
+  chamber(gun);
+  gun.cocked = true;
+  world.sound(p, 'handled', 1.3, { what: 'bolt' });
 }
 
 function shellIn(world, p, gun, t) {
-  const d = ITEMS.get(gun.def);
+  const d = spec(gun);
   const loose = looseFor(world, p, d.cartridge);
   if (!loose || count(gun) >= d.holds) return;
   addRound(gun, loose.def);
-  if (--loose.n <= 0) world.useUp(loose);
-  world.emit({ kind: 'handled', what: 'roundIn', x: p.x, y: p.y, z: 1.2, by: p.id });
-  if (!gun.chamber && !FEEDS.has(d.action)) {
-    chamber(world, gun);
-    gun.cocked = true;
-    world.emit({ kind: 'handled', what: 'bolt', x: p.x, y: p.y, z: 1.3, by: p.id });
-  }
+  if (--loose.n <= 0) world.items.drop(loose);
+  world.sound(p, 'handled', 1.2, { what: 'roundIn' });
+  close(world, p, gun);
   if (count(gun) < d.holds && looseFor(world, p, d.cartridge)) p.task = { ...t, t: 0 };
-  else if (d.action === 'break' || d.action === 'revolver') world.emit({ kind: 'handled', what: 'magIn', x: p.x, y: p.y, z: 1.2, by: p.id });
+  else if (d.action === 'break' || d.action === 'revolver') world.sound(p, 'handled', 1.2, { what: 'magIn' });
 }
 
 /** Puts what is held back where it goes: a sling, a pocket, or the floor. */
-export function putAway(world, p) {
-  const item = heldItem(world, p);
-  if (!item) return true;
-  const d = ITEMS.get(item.def);
-  if (d.kind === 'gun') {
-    const n = d.long ? [0, 1].find((k) => !p.slots[k]) : p.slots[2] ? [0, 1].find((k) => !p.slots[k]) : 2;
-    if (n !== undefined) {
-      lift(world, item);
-      p.slots[n] = item.id;
-      item.place = { at: 'sling', by: p.id, n };
-      refresh(world, p);
-      return true;
-    }
-  }
-  if (!stow(world, p, item)) dropAt(world, item, p.x + Math.cos(p.face) * 0.3, p.y + Math.sin(p.face) * 0.3);
-  refresh(world, p);
-  return true;
+function putAway(world, p) {
+  const item = p.hands;
+  if (!item) return;
+  const n = spec(item).kind === 'gun' ? sling(p, spec(item)) : undefined;
+  if (n !== undefined) put(item, { at: 'sling', in: p, n });
+  else if (!stow(world, p, item)) dropAt(world, item, p.x + Math.cos(p.face) * 0.3, p.y + Math.sin(p.face) * 0.3);
 }
 
-export function draw(world, p, n) {
-  const next = world.items.get(p.slots[n]);
+function draw(world, p, n) {
+  const next = p.slots[n];
   if (!next) return;
-  p.slots[n] = null;
-  next.place = null;
+  // Out first: what is held may take the sling it leaves.
+  put(next, null);
   putAway(world, p);
   hold(world, p, next);
-  p.lastGun = next.id;
-  world.emit({ kind: 'cloth', x: p.x, y: p.y, z: 1, by: p.id });
+  p.lastGun = next;
+  world.sound(p, 'cloth', 1);
 }
 
 /** After a throw, the gun last held comes back to hand. */
 function rearm(world, p) {
-  const n = p.slots.findIndex((id) => id !== null && id === p.lastGun);
+  const n = p.slots.findIndex((i) => i && i === p.lastGun);
   const k = n >= 0 ? n : p.slots.findIndex(Boolean);
   if (k >= 0) p.task = { kind: 'draw', n: k, t: 0, time: 0.5 };
 }
@@ -544,7 +510,7 @@ function kicking(world, p, dt) {
     world.emit({ kind: 'kick', x: o.x, y: o.y, z, by: p.id, on: o.id, db: 85 });
     return;
   }
-  const leaf = world.doorHit(p.x, p.y, z, c, s, 0, reach);
+  const leaf = nearestDoor(world, p.x, p.y, z, c, s, 0, reach);
   const still = world.vox.hit(p.x, p.y, z, c, s, 0, leaf ? leaf.t : reach) ?? world.vox.hit(p.x, p.y, p.z + 0.95, c, s, 0, leaf ? leaf.t : reach);
   if (still) {
     const h = still, x = p.x + c * (h.t + 0.02), y = p.y + s * (h.t + 0.02);
@@ -563,7 +529,7 @@ function kicking(world, p, dt) {
 
 function swung(world, p) {
   p.meleeHit = true;
-  const item = heldItem(world, p), d = item && ITEMS.get(item.def);
+  const item = p.hands, d = item && spec(item);
   const kg = d ? (p.held?.kg ?? d.kg) : 0.6;
   const heft = Math.min(1.4, Math.sqrt(kg));
   const reach = 1.05 + Math.min(0.45, d?.length ?? 0.1);
@@ -579,7 +545,7 @@ function swung(world, p) {
     world.emit({ kind: 'kick', x: o.x, y: o.y, z: 1.2, by: p.id, on: o.id, db: 82 });
     return;
   }
-  const leaf = world.doorHit(p.x, p.y, 1.2, c, s, 0, reach);
+  const leaf = nearestDoor(world, p.x, p.y, 1.2, c, s, 0, reach);
   if (leaf) return hitDoor(world, leaf.door, leaf.i, leaf.k, 40 * heft, p.id);
   const h = world.vox.hit(p.x, p.y, p.z + 1.2, c, s, 0, reach);
   if (h) {
@@ -587,5 +553,3 @@ function swung(world, p) {
     world.emit({ kind: 'struck', x: p.x + c * h.t, y: p.y + s * h.t, z: 1.2, m: h.m, energy: 60, nx: h.nx, ny: h.ny, nz: h.nz, by: p.id });
   }
 }
-
-export { near, figures, LOADS };

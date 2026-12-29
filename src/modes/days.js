@@ -4,7 +4,7 @@ import { BUILDINGS } from '../campaign/scenarios.js';
 import { DAYS, order, skyOf } from '../campaign/journey.js';
 import { Journey, nightCost } from '../campaign/run.js';
 import { openWounds } from '../sim/health.js';
-import { ITEMS } from '../data/catalogue.js';
+import { spec } from '../data/catalogue.js';
 import { count } from '../sim/items.js';
 import { heldGun, loaded } from '../sim/weapon.js';
 import { fighting } from '../sim/world.js';
@@ -14,24 +14,9 @@ const COMPASS = ['EAST', 'NORTH EAST', 'NORTH', 'NORTH WEST', 'WEST', 'SOUTH WES
 const WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 export const say = (n) => WORDS[n] ?? String(n);
 
-export class Days {
-  constructor(journey) {
-    this.kind = 'days';
-    this.j = journey;
-  }
-
-  static start(seed, options) {
-    return new Days(new Journey(seed, options));
-  }
-
-  get world() { return this.j.world; }
-  get me() { return this.j.me; }
-  get over() { return this.j.over; }
-  get begun() { return this.j.begun; }
-  get g() { return this.j.g; }
-
-  step() {
-    this.j.step();
+export class Days extends Journey {
+  get kind() {
+    return 'days';
   }
 
   bearing(q) {
@@ -40,7 +25,7 @@ export class Days {
   }
 
   lines() {
-    const j = this.j, d = j.today, g = j.g;
+    const j = this, d = j.today, { g } = j;
     const down = d.building && BUILDINGS[d.building].down;
     let left = order(d).toUpperCase();
     if (d.goal === 'clear' && !j.met) left += `   ${this.world.people.filter(fighting).length} LEFT`;
@@ -55,7 +40,7 @@ export class Days {
   }
 
   prompt() {
-    const j = this.j, me = this.me, at = j.at(), post = j.g.post;
+    const j = this, { me } = j, at = j.at(), post = j.g.post;
     if (at === 'out') {
       if (!j.met) return `NOT YET: ${order(j.today).toUpperCase()}`;
       const left = j.standing, open = openWounds(me), cost = nightCost(me.hp, open);
@@ -73,18 +58,18 @@ export class Days {
 
   /** Everything the day's card says. */
   card() {
-    const j = this.j, d = j.today, me = this.me, w = this.world;
-    const gun = heldGun(w, me);
+    const j = this, d = j.today, { me, world: w } = j;
+    const gun = heldGun(me);
     const all = w.items.ownedBy(me);
-    const rounds = all.reduce((n, i) => n + (i.rounds ? count(i) : 0) + (i.chamber ? 1 : 0) + (ITEMS.get(i.def).kind === 'ammo' ? i.n : 0), 0);
-    const kits = all.filter((i) => ITEMS.get(i.def).kind === 'medical');
+    const rounds = all.reduce((n, i) => n + (i.rounds ? count(i) : 0) + (i.chamber ? 1 : 0) + (spec(i).kind === 'ammo' ? i.n : 0), 0);
+    const kits = all.filter((i) => spec(i).kind === 'medical');
     const leaves = ['east', 'north', 'west', 'south'][d.leaves];
     return {
-      day: d.number, of: DAYS, title: d.title, place: d.place, order: order(d), brief: d.brief, lines: j.lines, out: j.road.out, seed: j.seed,
+      day: d.number, of: DAYS, title: d.title, place: d.place, order: order(d), brief: d.brief, news: j.news, out: j.road.out, seed: j.seed,
       practice: !!j.practice, column: j.column, choice: d.number === 1 && !j.practice && !j.begun, sky: skyOf(d, 0).name,
       leaves: d.building ? `${say(d.floors)} storeys, ${BUILDINGS[d.building].down ? 'down' : 'up'}` : `the way on is to the ${leaves}`,
       condition: `${Math.ceil(me.hp)} hit points${openWounds(me) > 0 ? `, ${say(openWounds(me))} open` : ''}`,
-      hand: gun ? `${ITEMS.get(gun.def).name}, ${loaded(w, gun)} loaded` : 'nothing in hand', rounds, dressings: kits.map((i) => ITEMS.get(i.def).name),
+      hand: gun ? `${spec(gun).name}, ${loaded(gun)} loaded` : 'nothing in hand', rounds, dressings: kits.map((i) => spec(i).name),
       canRest: j.canRest, log: j.log, days: j.road.days.map((k) => ({ region: k.region, title: k.title })), search: !!j.g.search, coming: j.coming, post: !!j.g.post,
     };
   }

@@ -4,6 +4,7 @@
 
 import { clamp, lerp, smooth, toward, turn } from '../core/math.js';
 import { LOW, RADIUS, SHUT } from './nav.js';
+import { slideDoors } from './doors.js';
 import { STEP_DB } from './materials.js';
 
 export const PARTS = [
@@ -34,7 +35,7 @@ export function makePerson(world, { team, x, y, face = 0, name = '', look = {} }
     shoveX: 0, shoveY: 0, stagger: 0, kick: 0, kickHit: false, melee: 0, vault: null, aimP: 0, recoil: { p: 0, y: 0, vp: 0, vy: 0, back: 0 },
     sway: [0, 0], swayT: 0, ready: 1, reachIn: 0, intent: idle(), hands: null, slots: [null, null, null], quick: [null, null, null, null, null, null, null],
     worn: {}, held: null, torch: false, load: 0, parts: PARTS.map(() => ({ a: [0, 0, 0], b: [0, 0, 0], r: 0 })), hold: null, task: null,
-    ragdoll: null, killedBy: null, surrendered: false, downFor: 0, seenAt: -99, vis: 0, born: world.steps,
+    ragdoll: null, killedBy: null, surrendered: false, seenAt: -99, vis: 0,
   };
   p.z = world.nav.levelAt(x, y);
   pose(world, p);
@@ -123,7 +124,7 @@ function move(world, p, dx, dy) {
   for (let k = 0; k < n; k++) {
     let x = p.x + dx / n, y = p.y + dy / n;
     [x, y] = world.nav.slide(x, y, RADIUS * 0.92);
-    [x, y] = world.doorSlide(x, y, RADIUS, p);
+    [x, y] = slideDoors(world, x, y, RADIUS, p);
     for (const o of world.people) {
       if (o === p || o.state !== 'up') continue;
       const ex = x - o.x, ey = y - o.y, d = Math.hypot(ex, ey);

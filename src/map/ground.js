@@ -86,7 +86,7 @@ function lay(rng, { seed, names, shape, quarter, mirrored }) {
     for (const name of ['barrier', 'tree', 'crate', 'barrel']) if (rng.chance(0.6)) scatter(L, rng, between, name, 1, 0.8);
   }
   const exit = shape === 'elbow' ? { x: plan.sites[plan.sites.length - 1].x + plan.sites[plan.sites.length - 1].w / 2, y: plan.h - 2.6, side: 'left' } : { x: plan.w - 2.6, y: shape === 'abreast' ? plan.h / 2 : start.y, side: 'ahead' };
-  return { world, L, start, exit, sites: plan.sites, plan };
+  return { world, L, start, exit, sites: plan.sites };
 }
 
 /** Banks and scrub that close the ground in. */
@@ -126,12 +126,6 @@ function finish(g) {
     if (r.open.length < 12) return `${r.name} has too little standing room`;
   }
   world.rooms = g.rooms;
-  world.stores = [];
-  for (const s of L.stores) {
-    const item = world.items.make(s.def);
-    item.place = { at: 'fixture', x: s.x, y: s.y };
-    world.stores.push(item);
-  }
   return '';
 }
 

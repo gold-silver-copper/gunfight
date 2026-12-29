@@ -6,8 +6,8 @@ import { adopt, lead } from '../src/modes/auto.js';
 
 export function autoplay({ mode, seed, theme = null, day = 1, seconds = 60, column = false, watch = null }) {
   const made = performance.now();
-  const s = mode === 'days' ? Days.start(seed, { practice: day, column }) : new QuickFight({ seed, theme });
-  if (mode === 'days') s.j.begin();
+  const s = mode === 'days' ? new Days(seed, { practice: day, column }) : new QuickFight({ seed, theme });
+  if (mode === 'days') s.begin();
   const makeMs = performance.now() - made;
   const me = s.me;
   adopt(s);
@@ -41,7 +41,7 @@ export function autoplay({ mode, seed, theme = null, day = 1, seconds = 60, colu
     if (s.world.shots > shots) { shots = s.world.shots; quiet = 0; } else longest = Math.max(longest, ++quiet / 60);
     if (k % 60 === 0 && !s.world.finite()) finite = false;
     watch?.(s, k);
-    if (days(s)?.met && days(s).at() === 'out') days(s).leave();
+    if (s.met && s.at() === 'out') s.leave();
   }
   const sorted = [...times].sort((a, b) => a - b), at = (q) => +(sorted[Math.floor(q * (sorted.length - 1))] ?? 0).toFixed(2);
   const w = s.world, foes = w.people.filter((p) => p.team === 'hostile');
@@ -50,5 +50,3 @@ export function autoplay({ mode, seed, theme = null, day = 1, seconds = 60, colu
     hp: +me.hp.toFixed(1), shots: w.shots, theirs, near, worstWas, most, edits: w.vox.edits, finite, longestQuiet: +longest.toFixed(1), makeMs: Math.round(makeMs), stepMs: { median: at(0.5), p95: at(0.95), p99: at(0.99), worst: at(1) }, bricks: w.vox.used, digest: w.digest(),
   };
 }
-
-const days = (s) => (s.kind === 'days' ? s.j : null);

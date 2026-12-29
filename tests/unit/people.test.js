@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { World } from '../../src/sim/world.js';
 import { MAT } from '../../src/sim/materials.js';
-import { hold, stow, refresh, count, move, split, room } from '../../src/sim/items.js';
+import { hold, stow, refresh, count, move, put, split, room, wear } from '../../src/sim/items.js';
 import { makeGun } from '../../src/sim/loadout.js';
 import { armourMeets, bleeding, hurt } from '../../src/sim/health.js';
 import { def, ofKind } from '../../src/data/catalogue.js';
@@ -72,22 +72,21 @@ test('a gun fires what it holds, clicks empty, and reloads from a spare', () => 
   const { w, me } = room1();
   const { gun, ammo, feed } = arm(w, me);
   const rig = w.items.make('rig.light');
-  me.worn.rig = rig.id;
-  rig.place = { at: 'worn', by: me.id, slot: 'rig' };
+  wear(me, rig);
   const spare = w.items.make(feed.id);
   spare.rounds = [[ammo.id, feed.rounds]];
   assert.ok(stow(w, me, spare));
   gun.mode = def(gun.def).modes.indexOf('auto');
-  const before = loaded(w, gun);
+  const before = loaded(gun);
   me.intent.trigger = true;
   run(w, before * def(gun.def).every + 2);
-  assert.equal(loaded(w, gun), 0);
+  assert.equal(loaded(gun), 0);
   assert.equal(w.shots, before);
   me.intent.trigger = false;
   w.step();
   me.intent.act = { do: 'reload' };
   run(w, 3);
-  assert.equal(loaded(w, gun), feed.rounds);
+  assert.equal(loaded(gun), feed.rounds);
   assert.ok(gun.chamber);
 });
 
@@ -114,8 +113,7 @@ test('every gun in the catalogue fires', () => {
 test('a wound bleeds until it is dressed, and the dressing is used', () => {
   const { w, me } = room1();
   const pack = w.items.make('pack.small');
-  me.worn.pack = pack.id;
-  pack.place = { at: 'worn', by: me.id, slot: 'pack' };
+  wear(me, pack);
   const dressing = w.items.make('med.bandage');
   assert.ok(stow(w, me, dressing));
   me.quick[0] = 'med.bandage';
@@ -134,8 +132,7 @@ test('a wound bleeds until it is dressed, and the dressing is used', () => {
 test('letting go of a dressing early changes nothing', () => {
   const { w, me } = room1();
   const pack = w.items.make('pack.small');
-  me.worn.pack = pack.id;
-  pack.place = { at: 'worn', by: me.id, slot: 'pack' };
+  wear(me, pack);
   const dressing = w.items.make('med.bandage');
   stow(w, me, dressing);
   me.quick[0] = 'med.bandage';
@@ -152,9 +149,8 @@ test('letting go of a dressing early changes nothing', () => {
 test('plates stop what they are rated for, until they are worn through', () => {
   const { w, me } = room1();
   const carrier = w.items.make('carrier.light'), plate = w.items.make('plate.polymer');
-  me.worn.carrier = carrier.id;
-  carrier.place = { at: 'worn', by: me.id, slot: 'carrier' };
-  plate.place = { at: 'plate', in: carrier.id, n: 0 };
+  wear(me, carrier);
+  put(plate, { at: 'plate', in: carrier, n: 0 });
   me.face = 0;
   const from = (threat) => armourMeets(w, me, 'torso', -1, 0, threat, 34);
   assert.ok(from(3).damage > 20, 'a heavy round comes through');
@@ -179,16 +175,16 @@ test('at twenty hit points a person crawls, and dressed they get up again', () =
 test('an item has one place, and a refused move changes nothing', () => {
   const { w, me } = room1();
   const pack = w.items.make('pack.small'), gun = w.items.make('gun.condor_lmg'), pile = w.items.make('ammo.556_fmj', { n: 40 });
-  for (const i of [pack, gun, pile]) i.place = { at: 'floor', x: 6.3, y: 10, a: 0 };
+  for (const i of [pack, gun, pile]) put(i, { at: 'floor', x: 6.3, y: 10, a: 0 });
   assert.ok(move(w, me, pack, { at: 'worn' }).ok);
-  assert.ok(!move(w, me, gun, { at: 'grid', in: pack.id, g: 0, x: 0, y: 0 }).ok);
+  assert.ok(!move(w, me, gun, { at: 'grid', in: pack, g: 0, x: 0, y: 0 }).ok);
   assert.equal(gun.place.at, 'floor');
-  assert.ok(move(w, me, pile, { at: 'grid', in: pack.id, g: 0, x: 1, y: 1 }).ok);
+  assert.ok(move(w, me, pile, { at: 'grid', in: pack, g: 0, x: 1, y: 1 }).ok);
   assert.ok(split(w, me, pile).ok);
   assert.equal(w.items.inGrid(pack).reduce((n, i) => n + i.n, 0), 40);
-  assert.ok(!move(w, me, pack, { at: 'grid', in: pack.id, g: 0, x: 0, y: 0 }).ok, 'not into itself');
+  assert.ok(!move(w, me, pack, { at: 'grid', in: pack, g: 0, x: 0, y: 0 }).ok, 'not into itself');
   const far = w.items.make('med.bandage');
-  far.place = { at: 'floor', x: 20, y: 10, a: 0 };
+  put(far, { at: 'floor', x: 20, y: 10, a: 0 });
   assert.equal(move(w, me, far, { at: 'any' }).why, 'out of reach');
   assert.ok(room(w.items, far, pack));
 });
@@ -246,7 +242,7 @@ test('blood and soot reach the picture as marks', () => {
 test('a blast throws what lies about, and nothing is lost by it', () => {
   const { w } = room1();
   const near = w.items.make('gun.maple_m4');
-  near.place = { at: 'floor', x: 15, y: 10, a: 0 };
+  put(near, { at: 'floor', x: 15, y: 10, a: 0 });
   explode(w, { x: 14, y: 10, z: 0.2, charge: 0.25 });
   run(w, 4);
   assert.equal(near.place.at, 'floor');
@@ -447,7 +443,7 @@ test('cornered, alone and out of rounds, a guard gives up his gun', () => {
   const foe = w.add({ team: 'hostile', x: 9, y: 10, face: Math.PI });
   const { gun } = arm(w, foe, 'gun.vireo9');
   gun.chamber = null;
-  w.items.get(gun.mag).rounds = [];
+  gun.mag.rounds = [];
   giveMind(w, foe, 'guard', { posture: 'guard' });
   run(w, 10);
   assert.ok(foe.surrendered);

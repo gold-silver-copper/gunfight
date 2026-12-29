@@ -4,6 +4,7 @@
 
 import { G } from '../core/math.js';
 import { MATERIALS } from './materials.js';
+import { hurt } from './health.js';
 import { RES, VOX } from './voxels.js';
 
 /** At most this many pieces move at once; the oldest are laid down. */
@@ -234,7 +235,7 @@ function crush(world, p, speed) {
     const reach = Math.max(p.size[0], p.size[1]) / 2 + 0.2;
     if (Math.hypot(who.x - p.x, who.y - p.y) > reach) continue;
     p.struck = 99;
-    world.hurt(who, { damage: Math.min(70, (p.mass * speed) / 6), part: 'head', x: p.x, y: p.y, z: p.z, cause: 'falling debris', bleed: 0.3 });
+    hurt(world, who, { damage: Math.min(70, (p.mass * speed) / 6), part: 'head', x: p.x, y: p.y, z: p.z, cause: 'falling debris', bleed: 0.3 });
   }
 }
 

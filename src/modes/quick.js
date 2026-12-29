@@ -2,10 +2,10 @@
 
 import { Rng, hash } from '../core/rng.js';
 import { THEMES } from '../data/themes.js';
-import { ITEMS } from '../data/catalogue.js';
+import { spec } from '../data/catalogue.js';
 import { addHostile, makeGround, quickFight } from '../map/ground.js';
-import { fighting } from '../sim/world.js';
-import { sendAfter } from '../sim/bots.js';
+import { DT, fighting } from '../sim/world.js';
+import { sendAfter, suspect } from '../sim/bots.js';
 import { hurt } from '../sim/health.js';
 import { issue } from '../sim/loadout.js';
 import { refresh } from '../sim/items.js';
@@ -13,16 +13,10 @@ import { refresh } from '../sim/items.js';
 /** A fight this quiet (s) brings someone looking, and again this much later. */
 const QUIET = 14, AGAIN = 9;
 
-export class QuickFight {
-  constructor(options) {
-    this.kind = 'quick';
-    this.options = options;
-    this.g = quickFight(options);
-    this.clock = 0;
-    this.over = null;
-    this.begun = true;
-    this.shots = 0;
-    this.stirAt = QUIET + 6;
+/** What a fight without a journey keeps: its ground, its clock, its end. */
+class Fight {
+  constructor(kind, options, g) {
+    Object.assign(this, { kind, options, g, clock: 0, over: null, begun: true });
   }
 
   get world() {
@@ -36,9 +30,27 @@ export class QuickFight {
   step() {
     this.world.step();
     if (this.over) return;
-    this.clock += 1 / 60;
+    this.clock += DT;
     if (this.me.state === 'dead') this.over = 'dead';
-    else if (this.g.rooms.every((r) => r.clear)) this.over = 'cleared';
+    else this.goOn();
+  }
+
+  goOn() {}
+
+  prompt() {
+    return '';
+  }
+}
+
+export class QuickFight extends Fight {
+  constructor(options) {
+    super('quick', options, quickFight(options));
+    this.shots = 0;
+    this.stirAt = QUIET + 6;
+  }
+
+  goOn() {
+    if (this.g.rooms.every((r) => r.clear)) this.over = 'cleared';
     else this.stir();
   }
 
@@ -54,7 +66,7 @@ export class QuickFight {
     const room = this.g.rooms.find((r) => !r.clear);
     const near = w.people.filter((p) => p.room === room?.n && p.mind && p.state === 'up' && fighting(p) && !p.mind.foe?.seen)
       .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y));
-    for (const p of near.slice(0, 2)) sendAfter(w, p, me);
+    for (const p of near.slice(0, 2)) sendAfter(w, p, me, 4);
   }
 
   lines() {
@@ -62,10 +74,6 @@ export class QuickFight {
     const left = this.world.people.filter(fighting).length;
     const down = this.world.people.filter((p) => p.team === 'hostile' && p.state === 'dead').length;
     return { left: `ROOM ${now < 0 ? rooms.length : now + 1}/${rooms.length}   ${left} LEFT   ${down} DOWN`, right: `${(rooms[Math.max(0, now)] ?? rooms[0]).name.toUpperCase()}   ${this.world.sky.name.toUpperCase()}   ${clock(this.clock)}   SEED ${this.options.seed}` };
-  }
-
-  prompt() {
-    return '';
   }
 }
 
@@ -82,12 +90,10 @@ export const PRESETS = {
   tracking: { building: 'office', weather: 'clear', light: 'night', loadout: 'operator', ammo: 'full', injury: 'healthy', enemies: 1, role: 'militia' },
 };
 
-export class Sandbox {
+export class Sandbox extends Fight {
   constructor(options) {
-    this.kind = 'sandbox';
-    this.options = { preset: 'practice', seed: 1, ...options };
-    const o = this.options, rng = new Rng(hash(o.seed, 'sandbox'));
-    this.g = makeGround({ seed: hash(o.seed, o.building), names: [o.building] });
+    const o = { preset: 'practice', ...options }, rng = new Rng(hash(o.seed, 'sandbox'));
+    super('sandbox', o, makeGround({ seed: hash(o.seed, o.building), names: [o.building] }));
     const w = this.g.world, inside = this.g.rooms[0].open.filter((q) => q.inside);
     const at = o.preset === 'defender' || o.preset === 'treatment' ? rng.pick(inside.length > 0 ? inside : this.g.rooms[0].open) : this.g.start;
     const me = w.add({ team: 'player', x: at.x, y: at.y, player: true });
@@ -108,20 +114,17 @@ export class Sandbox {
       const beat = o.preset === 'tracking' ? [[q.x, q.y], ...[far[0], far[1]].filter(Boolean).map((k) => [k.x, k.y])] : null;
       const p = addHostile(w, rng, { x: q.x, y: q.y, kind: o.role, boost: THEMES[o.building].tier, band: 'armband.red', posture: 'guard', beat });
       if (o.preset === 'tracking' && put.length === 1) hurt(w, p, { damage: 35, part: 'thighL', bleed: 1.4 });
-      if (o.preset === 'treatment' && put.length === 1) p.mind.foe = { id: me.id, x: me.x, y: me.y, z: 0, vx: 0, vy: 0, lostX: 0, lostY: 0, at: 0, seen: false };
+      if (o.preset === 'treatment' && put.length === 1) p.mind.foe = suspect(w, me.id, me.x, me.y);
     }
     this.short = o.enemies - put.length;
-    this.clock = 0;
-    this.over = null;
-    this.begun = true;
     w.events = [];
   }
 
   arm(w, me, ammo) {
     if (ammo === 'full') return;
     for (const i of w.items.ownedBy(me)) {
-      const d = ITEMS.get(i.def);
-      if (d.kind === 'ammo' || (d.kind === 'magazine' && i.place.at !== 'mag')) w.useUp(i);
+      const d = spec(i);
+      if (d.kind === 'ammo' || (d.kind === 'magazine' && i.place.at !== 'mag')) w.items.drop(i);
       else if (ammo === 'empty' && i.rounds) {
         i.rounds = [];
         i.chamber = null;
@@ -141,27 +144,8 @@ export class Sandbox {
     }
   }
 
-  get world() {
-    return this.g.world;
-  }
-
-  get me() {
-    return this.world.player;
-  }
-
-  step() {
-    this.world.step();
-    if (this.over) return;
-    this.clock += 1 / 60;
-    if (this.me.state === 'dead') this.over = 'dead';
-  }
-
   lines() {
     const left = this.world.people.filter(fighting).length;
     return { left: left > 0 ? `${left} LEFT` : 'NOBODY LEFT', right: `SANDBOX   ${this.options.building.toUpperCase()}   ${clock(this.clock)}   SEED ${this.options.seed}` };
-  }
-
-  prompt() {
-    return '';
   }
 }

@@ -2,7 +2,7 @@
 // as boxes from above, on one small picture that is enlarged by a whole number.
 
 import { clamp, lerp, turn } from '../core/math.js';
-import { ITEMS } from '../data/catalogue.js';
+import { spec } from '../data/catalogue.js';
 import { COUNT, GROUND_COLOURS, MATERIALS } from '../sim/materials.js';
 import { RES } from '../sim/voxels.js';
 import { boxes, rotate } from '../sim/bodies.js';
@@ -241,24 +241,20 @@ export class Renderer {
       if (fade < 0.05) continue;
       const more = { alone: dead ? -1 : p === me ? 1 : 0, fade, glow: p.quarry && !dead ? 0.5 : 0, mask: 1 };
       const now = this.between(p, t);
-      person(world, p, now, this.put, more);
+      person(p, now, this.put, more);
       if (p.held && now.hold && !dead) {
-        const item = world.items.get(p.held.item);
-        if (item) {
-          const h = now.hold, l = Math.hypot(...h.dir) || 1, x = [h.dir[0] / l, h.dir[1] / l, h.dir[2] / l], y = [-Math.sin(h.yaw), Math.cos(h.yaw), 0];
-          const f = { x, y, z: [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]] };
-          (ITEMS.get(item.def).kind === 'gun' ? gun : thing)(world, item, h.at, f, this.put, more);
-        }
+        const h = now.hold, l = Math.hypot(...h.dir) || 1, x = [h.dir[0] / l, h.dir[1] / l, h.dir[2] / l], y = [-Math.sin(h.yaw), Math.cos(h.yaw), 0];
+        const f = { x, y, z: [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]] };
+        this.item(p.hands, h.at, f, more);
       }
     }
     for (const i of world.items.list.values()) {
       const q = i.place;
       if (!q || q.at !== 'floor' || !near(q.x, q.y)) continue;
       const z = world.nav.levelAt(q.x, q.y), more = { alone: -1, glow: i.loose ? 0.35 : 0, mask: 1 };
-      if (ITEMS.get(i.def).kind === 'gun') {
-        const c = Math.cos(q.a), s = Math.sin(q.a);
-        gun(world, i, [q.x, q.y, z + 0.035], { x: [c, s, 0], y: [0, 0, 1], z: [s, -c, 0] }, this.put, more);
-      } else thing(world, i, [q.x, q.y, z], flat(q.a), this.put, more);
+      // A gun lies on its side.
+      const c = Math.cos(q.a), s = Math.sin(q.a), isGun = spec(i).kind === 'gun';
+      this.item(i, [q.x, q.y, isGun ? z + 0.035 : z], isGun ? { x: [c, s, 0], y: [0, 0, 1], z: [s, -c, 0] } : flat(q.a), more);
     }
     for (const d of world.doors) if (!d.gone && near(d.x, d.y, 2)) this.door(d);
     for (const p of world.pieces) {
@@ -270,15 +266,17 @@ export class Renderer {
       }
     }
     for (const i of world.thrown) {
-      const item = world.items.get(i.item);
-      if (!item) continue;
       const at = eased(i), f = boneFrame([Math.cos(i.spin), 0, Math.sin(i.spin)], [0, 0, 0], [0, 1, 0]);
-      (ITEMS.get(i.def).kind === 'gun' ? gun : thing)(world, item, [at.x, at.y, at.z], f, this.put, { alone: -1, mask: 1 });
+      this.item(i.item, [at.x, at.y, at.z], f, { alone: -1, mask: 1 });
     }
     for (const b of fx.bits) if (near(b.x, b.y, 0)) this.put([b.x, b.y, b.z], [b.size, b.size, b.size], flat(0), b.colour, { alone: -1, glow: b.glow });
     for (const c of fx.cases) if (near(c.x, c.y, 0)) this.put([c.x, c.y, c.z], [c.shell || c.long ? 0.034 : 0.017, 0.017, 0.01], flat(c.a), c.shell ? [0.75, 0.2, 0.15] : [0.93, 0.74, 0.32], { alone: -1, glow: 0.2 });
     for (const l of world.lamps) if (near(l.x, l.y, 0)) this.put([l.x, l.y, l.z], [0.1, 0.04, 0.02], flat(0), l.on ? LAMPS[l.kind] ?? LAMPS.warm : [0.22, 0.22, 0.24], { alone: -1, glow: l.on ? 1 : 0 });
     return this.boxes;
+  }
+
+  item(i, at, f, more) {
+    (spec(i).kind === 'gun' ? gun : thing)(i, at, f, this.put, more);
   }
 
   /** A leaf as runs of what is left of it, holes and all. */

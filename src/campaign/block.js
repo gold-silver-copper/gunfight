@@ -76,7 +76,7 @@ export function storey(day, floor) {
     // What was dragged into the corridor is cover for whoever gets there first.
     for (let k = 0; k < rng.int(3, 5); k++) scatter(L, rng, [x0 + STAIR + 2, mid - HALF_CORRIDOR + 0.1, x1 - STAIR - 2, mid + HALF_CORRIDOR - 0.1], rng.pick(fit.dragged), 1, 0.12);
     const sites = [{ name: fit.theme, x: x0 + STAIR, y: y0, w: x1 - x0 - STAIR * 2, h: y1 - y0, zones: zones.slice() }];
-    return { world, L, start: inEnd, exit: last ? inEnd : onEnd, back: inEnd, on: last ? null : onEnd, sites, plan: { w, h, sites }, last };
+    return { world, L, start: inEnd, exit: last ? inEnd : onEnd, back: inEnd, on: last ? null : onEnd, sites };
   };
 }
 

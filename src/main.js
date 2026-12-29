@@ -6,6 +6,7 @@ import { GROUND_COLOURS } from './sim/materials.js';
 import { DT } from './sim/world.js';
 import { eyeHeight, gunHeight } from './sim/people.js';
 import { bindQuick } from './sim/loadout.js';
+import { loaded } from './sim/weapon.js';
 import { lead } from './modes/auto.js';
 import { Days } from './modes/days.js';
 import { QuickFight, Sandbox } from './modes/quick.js';
@@ -25,6 +26,13 @@ const $ = (id) => document.getElementById(id);
 const JOURNEY = 'journey';
 /** At most this many steps are caught up on in one frame. */
 const CATCH_UP = 3;
+
+/** What each kind of session is called while it is made, and how it is made. */
+const SESSIONS = {
+  quick: ['Laying the ground', (o) => new QuickFight(o)],
+  sandbox: ['Laying the ground', (o) => new Sandbox(o)],
+  days: ['Day one', ({ seed, ...o }) => new Days(seed, o)],
+};
 
 class App {
   constructor() {
@@ -66,11 +74,11 @@ class App {
     this.applySettings();
     this.resize();
     const q = new URLSearchParams(location.search);
-    const seed = q.has('seed') ? Number(q.get('seed')) >>> 0 : null;
+    const seed = q.has('seed') ? Number(q.get('seed')) >>> 0 : undefined;
     this.watch = q.has('watch');
-    if (q.has('theme') || q.has('room') || q.has('weather')) await this.quick({ seed: seed ?? this.freshSeed(), theme: q.get('theme'), weather: q.get('weather'), room: Number(q.get('room') ?? 0) });
-    else if (q.has('day')) await this.newJourney(seed ?? this.freshSeed(), { practice: clamp(Number(q.get('day')) || 1, 1, 10) });
-    else if (seed !== null) await this.newJourney(seed, { column: q.has('column') });
+    if (q.has('theme') || q.has('room') || q.has('weather')) await this.begin('quick', { seed, theme: q.get('theme'), weather: q.get('weather'), room: Number(q.get('room') ?? 0) });
+    else if (q.has('day')) await this.begin('days', { seed, practice: clamp(Number(q.get('day')) || 1, 1, 10) });
+    else if (seed !== undefined) await this.begin('days', { seed, column: q.has('column') });
     else await this.toTitle();
     requestAnimationFrame((t) => this.frame(t));
   }
@@ -81,8 +89,8 @@ class App {
 
   /** Whether leaving now would lose a journey's progress. */
   unsaved() {
-    const j = this.session?.kind === 'days' ? this.session.j : null;
-    return !!j && !j.practice && !j.over && (j.day > 1 || j.clock > 20) && this.savedAt !== j.clock;
+    const j = this.session;
+    return j?.kind === 'days' && !j.practice && !j.over && (j.day > 1 || j.clock > 20) && this.savedAt !== j.clock;
   }
 
   resize() {
@@ -130,26 +138,15 @@ class App {
     $('hud').hidden = false;
   }
 
-  async quick(options) {
-    const s = await this.make('Laying the ground', () => new QuickFight(options));
-    if (!s) return;
-    this.take(s);
-    this.play();
-  }
-
-  async sandbox(options) {
-    const s = await this.make('Laying the ground', () => new Sandbox(options));
+  /** Makes a session of a kind and goes to it; without a seed, on a fresh one. */
+  async begin(kind, options = {}) {
+    const [words, make] = SESSIONS[kind];
+    const s = await this.make(words, () => make({ ...options, seed: options.seed ?? this.freshSeed() }));
     if (!s) return;
     if (s.short > 0) this.hud.note(`ONLY ${options.enemies - s.short} WOULD FIT HERE`);
     this.take(s);
-    this.play();
-  }
-
-  async newJourney(seed = this.freshSeed(), options = {}) {
-    const s = await this.make('Day one', () => Days.start(seed, options));
-    if (!s) return;
-    this.take(s);
-    this.pages.show('day', s.card());
+    if (s.begun) this.play();
+    else this.pages.show('day', s.card());
   }
 
   play() {
@@ -163,18 +160,17 @@ class App {
   }
 
   beginDay() {
-    this.session.j.begin();
+    this.session.begin();
     this.play();
   }
 
   rest() {
-    this.session.j.rest();
+    this.session.rest();
     this.pages.show('day', this.session.card());
   }
 
   async otherRoad() {
-    const j = this.session.j;
-    await this.make('The other road', () => j.otherRoad());
+    await this.make('The other road', () => this.session.otherRoad());
     this.take(this.session);
     this.pages.show('day', this.session.card());
   }
@@ -192,18 +188,12 @@ class App {
     if (this.audio.ctx) this.audio.hush();
   }
 
-  async replay() {
-    const s = this.session;
-    if (s.kind === 'days') await this.newJourney(s.j.seed, { column: s.j.column, practice: s.j.practice });
-    else if (s.kind === 'sandbox') await this.sandbox(s.options);
-    else await this.quick(s.options);
+  replay() {
+    return this.begin(this.session.kind, this.session.options);
   }
 
-  async reroll() {
-    const s = this.session, seed = this.freshSeed();
-    if (s.kind === 'days') await this.newJourney(seed, { column: s.j.column, practice: s.j.practice });
-    else if (s.kind === 'sandbox') await this.sandbox({ ...s.options, seed });
-    else await this.quick({ ...s.options, seed });
+  reroll() {
+    return this.begin(this.session.kind, { ...this.session.options, seed: undefined });
   }
 
   async toTitle(message = '') {
@@ -224,10 +214,10 @@ class App {
 
   async saveJourney() {
     const s = this.session;
-    if (s?.kind !== 'days' || s.j.practice || s.over) return;
+    if (s?.kind !== 'days' || s.practice || s.over) return;
     try {
-      await put(JOURNEY, keepJourney(s.j));
-      this.savedAt = s.j.clock;
+      await put(JOURNEY, keepJourney(s));
+      this.savedAt = s.clock;
       this.hasSave = true;
       this.hud.note('JOURNEY SAVED');
     } catch (e) {
@@ -243,7 +233,7 @@ class App {
       if (why) throw new Error(why);
       const j = await this.make('Back on the road', () => openJourney(data));
       if (!j) return;
-      this.take(new Days(j));
+      this.take(j);
       this.savedAt = j.clock;
       if (j.over) this.pages.show(j.over, this.session);
       else if (j.begun) this.play();
@@ -285,7 +275,7 @@ class App {
       x.strokeRect(g.search.x0 * k, (w.h - g.search.y1) * k, (g.search.x1 - g.search.x0) * k, (g.search.y1 - g.search.y0) * k);
     }
     dot(g.arrived, '#7cc4d8');
-    dot(this.session.j.today.building ? g.on ?? g.back : g.exit, '#8fd07a');
+    dot(this.session.today.building ? g.on ?? g.back : g.exit, '#8fd07a');
     if (g.post) dot(g.post, '#d9a441', 4);
     return c;
   }
@@ -390,7 +380,7 @@ class App {
     if (this.pages.open || !s) return;
     if (i.take('help')) this.pages.show('controls', 'close');
     if (i.take('journal')) this.pages.show('journal', s);
-    if (i.take('call') && s.kind === 'days' && !this.kit.open) s.j.call();
+    if (i.take('call') && s.kind === 'days' && !this.kit.open) s.call();
     if (this.kit.open) {
       if (i.take('reload')) this.kit.key1('turn');
       if (i.take('rack')) this.kit.key1('unload');
@@ -403,7 +393,7 @@ class App {
     const i = this.input, n = this.pages.name, end = ['dead', 'cleared', 'out'].includes(n);
     const code = (c) => i.held.has(c) && !this.seenKeys?.has(c);
     if (n === 'day') {
-      if (code('KeyH') && this.session.j.canRest) this.rest();
+      if (code('KeyH') && this.session.canRest) this.rest();
       else if (code('KeyC') && this.session.card().choice) this.otherRoad();
       else if (code('KeyM')) this.toTitle();
     } else if (end) {
@@ -522,12 +512,12 @@ class App {
   /** What is going on, in plain values: read by the browser tests. */
   status() {
     const s = this.session, me = s?.me, w = s?.world;
-    const gun = me?.hands ? w.items.get(me.hands) : null;
+    const gun = me?.hands;
     return {
       page: this.pages.name, kit: this.kit.open, kind: s?.kind ?? null, over: s?.over ?? null, steps: w?.steps ?? 0,
       me: me ? { x: me.x, y: me.y, hp: me.hp, state: me.state, stance: me.stance, load: me.load, speed: me.speed, face: me.face } : null,
-      gun: gun ? gun.def : null, rounds: gun ? (gun.chamber ? 1 : 0) + (gun.rounds?.reduce((n, r) => n + r[1], 0) || 0) + (gun.mag ? w.items.get(gun.mag).rounds.reduce((n, r) => n + r[1], 0) : 0) : 0,
-      hostiles: w ? w.people.filter((p) => p.team === 'hostile' && p.state !== 'dead').length : 0, shots: w?.shots ?? 0, edits: w?.vox.edits ?? 0, sounds: this.audio.played, day: s?.j?.day ?? null, floor: s?.j?.floor ?? null, met: s?.j?.met ?? null,
+      gun: gun?.def ?? null, rounds: gun ? loaded(gun) : 0,
+      hostiles: w ? w.people.filter((p) => p.team === 'hostile' && p.state !== 'dead').length : 0, shots: w?.shots ?? 0, edits: w?.vox.edits ?? 0, sounds: this.audio.played, day: s?.day ?? null, floor: s?.floor ?? null, met: s?.met ?? null,
       draw: { ...this.renderer?.stats, px: this.px }, frames: { n: this.frames.n, step: this.frames.step / Math.max(1, this.frames.n), draw: this.frames.draw / Math.max(1, this.frames.n), worst: this.frames.worst },
     };
   }
