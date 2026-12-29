@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { World } from '../../src/sim/world.js';
-import { MAT, MATERIALS } from '../../src/sim/materials.js';
+import { KNOCK, MAT, MATERIALS } from '../../src/sim/materials.js';
 import { VOX } from '../../src/sim/voxels.js';
 import { strike } from '../../src/sim/matter.js';
 import { after, launch } from '../../src/sim/rounds.js';
@@ -57,9 +57,11 @@ test('rays at any angle agree with stepping through the voxels', () => {
 
 test('energy takes voxels for their price and the rest is strain', () => {
   const w = field('drywall', 0.03);
-  assert.equal(strike(w, 10.01, 8, 1.4, 3).count, 0);
-  const cheap = strike(w, 10.01, 8, 1.4, 60).count;
-  assert.ok(cheap >= 5 && cheap <= 8, `${cheap} voxels of plasterboard`);
+  const price = KNOCK[MAT.drywall];
+  assert.equal(strike(w, 10.01, 8, 1.4, price * 0.75).count, 0);
+  // Ten voxels' worth takes ten, and one more for the strain already there.
+  const cheap = strike(w, 10.01, 8, 1.4, price * 10.5).count;
+  assert.ok(cheap === 10 || cheap === 11, `${cheap} voxels of plasterboard`);
   const hard = strike(field('concrete'), 10.01, 8, 1.4, 60);
   assert.equal(hard.count, 0);
 });
