@@ -48,8 +48,12 @@ test('a journey kept by the played build opens here and goes on the same', { ski
     assert.equal(now.world.digest(), old.world.digest());
     assert.deepEqual(now.world.items.ownedBy(now.me).map((i) => i.def), old.world.items.ownedBy(old.me).map((i) => i.def));
     assert.equal(now.me.hands?.def, old.world.items.get(old.me.hands)?.def);
-    for (let k = 0; k < 300; k++) { old.step(); now.step(); }
-    assert.equal(now.world.digest(), old.world.digest(), 'five seconds on');
+    // Against the played build opening the same save: opening is itself felt by
+    // minds, whose routes are asked for afresh.
+    const same = keep.openJourney(structuredClone(data));
+    for (let k = 0; k < 300; k++) { old.step(); now.step(); same.step(); }
+    assert.equal(now.world.digest(), same.world.digest(), 'five seconds on');
+    t.diagnostic(`${name}: in the played build, a journey opened again ${same.world.digest() === old.world.digest() ? 'is' : 'IS NOT'} step for step the one never closed`);
     // Back again: the played build opens what this one keeps, and so does this.
     const kept = structuredClone(keepJourney(now));
     for (const back of [keep.openJourney(structuredClone(kept)), openJourney(kept)]) {
@@ -90,10 +94,10 @@ test('a journey begun here opens in the played build and goes on the same', { sk
     now.begin();
     adopt(now);
     for (let k = 0; k < 900 && !now.over; k++) now.step();
-    const old = keep.openJourney(structuredClone(keepJourney(now)));
+    const kept = structuredClone(keepJourney(now)), old = keep.openJourney(structuredClone(kept)), same = openJourney(kept);
     assert.equal(old.isMet(), now.met);
-    for (let k = 0; k < 600; k++) { now.step(); old.step(); }
-    assert.equal(old.world.digest(), now.world.digest(), `day ${practice}`);
+    for (let k = 0; k < 600; k++) { same.step(); old.step(); }
+    assert.equal(old.world.digest(), same.world.digest(), `day ${practice}`);
   }
 });
 
