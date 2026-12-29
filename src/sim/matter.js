@@ -125,28 +125,32 @@ export function burst(world, x, y, z, energy, radius) {
   return broken;
 }
 
-/** Drops whatever this step's breaking left without footing. */
+/** Voxels looked at in one step while asking what still stands. */
+const LOOKS = 9000;
+
+/**
+ * Drops whatever breaking left without footing. A big break is worked through
+ * over several steps, and not while an earlier one is still letting go: what
+ * hangs would only be found again.
+ */
 export function collapse(world) {
-  if (world.loosened.length === 0) return;
   const seeds = world.loosened;
-  world.loosened = [];
+  if (seeds.length === 0 || world.falling.length > 0) return;
   const v = world.vox;
   const seen = new Set();
-  let checks = 0;
-  for (const [x, y, z] of seeds) {
+  const spent = { looks: 0 };
+  let done = 0;
+  for (; done < seeds.length && spent.looks < LOOKS; done++) {
+    const [x, y, z] = seeds[done];
+    spent.looks++;
     for (const [ox, oy, oz] of SIDES) {
       const a = x + ox, b = y + oy, c = z + oz;
-      if (v.raw(a, b, c) === 0) continue;
-      const key = a + v.nx * (b + v.ny * c);
-      if (seen.has(key)) continue;
-      if (++checks > 60) {
-        world.loosened.push([x, y, z]);
-        break;
-      }
-      const piece = follow(v, a, b, c, seen);
+      if (v.raw(a, b, c) === 0 || seen.has(a + v.nx * (b + v.ny * c))) continue;
+      const piece = follow(v, a, b, c, seen, spent);
       if (piece) looseFrom(world, piece);
     }
   }
+  world.loosened = done < seeds.length ? seeds.slice(done) : [];
 }
 
 /**
@@ -154,7 +158,7 @@ export function collapse(world) {
  * way down is always tried first, so what stands is found standing at once and
  * only what has really come away is walked through whole.
  */
-function follow(v, x, y, z, seen) {
+function follow(v, x, y, z, seen, spent) {
   const { nx, ny } = v, layer = nx * ny;
   const start = x + nx * (y + ny * z);
   const mine = new Set([start]);
@@ -162,9 +166,10 @@ function follow(v, x, y, z, seen) {
   const list = [];
   while (stack.length > 0) {
     const at = stack.pop();
+    spent.looks++;
     const c = Math.floor(at / layer), rest = at - c * layer, b = Math.floor(rest / nx), a = rest - b * nx;
     if (c < v.ground || seen.has(-at)) return mark(mine, seen);
-    if (mine.size > SMALL) return followBricks(v, x, y, z, seen, mine);
+    if (mine.size > SMALL) return followBricks(v, x, y, z, seen, mine, spent);
     list.push([a, b, c]);
     for (let s = 0; s < 6; s++) {
       const p = a + SIDES[s][0], q = b + SIDES[s][1], r = c + SIDES[s][2];
@@ -186,12 +191,13 @@ function mark(mine, seen) {
 }
 
 /** The same question for a big piece, brick by brick. */
-function followBricks(v, x, y, z, seen, mine) {
+function followBricks(v, x, y, z, seen, mine, spent) {
   const { bx, by, bz } = v, layer = bx * by, footing = v.ground >> 3;
   const first = (x >> 3) + bx * ((y >> 3) + by * (z >> 3));
   const got = new Set([first]), stack = [first], list = [];
   while (stack.length > 0) {
     const at = stack.pop();
+    spent.looks += 40;
     const c = Math.floor(at / layer), rest = at - c * layer, b = [rest % bx, Math.floor(rest / bx), c];
     if (c < footing || list.length > LARGE) return mark(mine, seen);
     list.push(b);

@@ -13,7 +13,7 @@ import { collapse } from './matter.js';
 import { letGo, pieces } from './bodies.js';
 import { doors, handle, leafAngle, leafEnd, nearestDoor, slideDoors } from './doors.js';
 import { rounds } from './rounds.js';
-import { explode, smoky, smokeAt, thrown } from './blasts.js';
+import { explode, smoky, smokeAt, thrown, waves } from './blasts.js';
 import { armourMeets, hurt, vitals } from './health.js';
 import { ragdoll } from './ragdoll.js';
 import { hands } from './weapon.js';
@@ -54,6 +54,8 @@ export class World {
     this.falling = [];
     /** The last blast, while it can still throw what comes loose. */
     this.gust = null;
+    /** Blasts whose shock has not reached the walls yet. */
+    this.waves = [];
     this.events = [];
     this.sounds = [];
     this.stains = [];
@@ -326,6 +328,7 @@ export class World {
     rounds(this, DT);
     this.probe?.('rounds');
     this.ruptures();
+    waves(this);
     collapse(this);
     letGo(this);
     this.probe?.('collapse');

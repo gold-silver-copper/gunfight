@@ -142,3 +142,14 @@ test('a wall cut off at its foot comes down in more than one step, and all of it
   assert.equal(w.vox.at(10.1, 8, 2.4), 0);
   assert.ok(w.finite());
 });
+
+test('what a run of blasts loosens is worked off, not kept', () => {
+  const w = field('brick');
+  w.vox.box(6, 2, 0, 6.03, 14, 2.7, MAT.plywood);
+  w.ready();
+  for (const y of [4, 7, 10, 12]) explode(w, { x: 8, y, z: 0.2, charge: 0.25, fragments: 800 });
+  for (let k = 0; k < 300; k++) w.step();
+  assert.equal(w.loosened.length, 0);
+  assert.equal(w.falling.length, 0);
+  assert.equal(w.waves.length, 0);
+});

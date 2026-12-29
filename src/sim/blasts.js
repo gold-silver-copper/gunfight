@@ -156,15 +156,30 @@ export function explode(world, { x, y, z, charge, fragments = 0, reach = 12, by 
     else swing(world, d, ((mx - x) * -Math.sin(a) + (my - y) * Math.cos(a) >= 0 ? 1 : -1) * 7);
   }
   for (const l of world.lamps) if (l.on && Math.hypot(l.x - x, l.y - y) < 4.5 * size && world.vox.clear(x, y, 0.5, l.x, l.y, l.z - 0.1)) world.breakLamp(l, [0, 0, 2]);
-  // Enough that a frag a metre from plywood clears it to over a man's height.
-  burst(world, x, y, Math.max(z, 0.7), 2.5e6 * charge, 1.95 * size);
-  // Glass goes much further off than walls do.
+  world.waves.push({ x, y, z, charge, size, scars: fragments > 0, age: 0 });
+}
+
+/** Blasts on their way out: walls the step after, glass and scars the next. */
+export function waves(world) {
+  for (const w of world.waves) {
+    w.age++;
+    // Enough that a frag a metre from plywood clears it to over a man's height.
+    if (w.age === 2) burst(world, w.x, w.y, Math.max(w.z, 0.7), 2.5e6 * w.charge, 1.95 * w.size);
+    if (w.age === 3) shatter(world, w);
+  }
+  world.waves = world.waves.filter((w) => w.age < 3);
+}
+
+/** Glass goes much further off than walls do, and fragments pit the rest. */
+function shatter(world, { x, y, z, size, scars }) {
   for (let i = 0; i < 48; i++) {
-    const a = (i / 48) * Math.PI * 2;
+    const a = (i / 48) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
     for (const h of [0.4, 0.9, 1.5]) {
-      const hit = world.vox.hit(x, y, z + h, Math.cos(a), Math.sin(a), 0, 5.2 * size);
-      if (hit && world.isGlass(hit.m)) strike(world, x + Math.cos(a) * (hit.t + 0.01), y + Math.sin(a) * (hit.t + 0.01), z + h, 260, [Math.cos(a) * 5, Math.sin(a) * 5, 1]);
-      else if (hit && i % 3 === 0 && fragments > 0) strike(world, x + Math.cos(a) * (hit.t + 0.01), y + Math.sin(a) * (hit.t + 0.01), z + h, 150, [-Math.cos(a), -Math.sin(a), 0]);
+      const hit = world.vox.hit(x, y, z + h, c, s, 0, 5.2 * size);
+      if (!hit) continue;
+      const at = hit.t + 0.01;
+      if (world.isGlass(hit.m)) strike(world, x + c * at, y + s * at, z + h, 260, [c * 5, s * 5, 1]);
+      else if (i % 3 === 0 && scars) strike(world, x + c * at, y + s * at, z + h, 150, [-c, -s, 0]);
     }
   }
 }
