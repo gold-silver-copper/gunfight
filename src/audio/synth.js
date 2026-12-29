@@ -52,29 +52,60 @@ function level(out, peak = 0.9, drive = 1) {
   return out;
 }
 
+/** Noise whose top end closes from `from` to `to` (Hz) as it dies away. */
+function wash(out, seed, { at = 0, from, to, close, hi = 60, attack = 0.001, decay, gain = 1 }) {
+  const n = rngOf(seed), b = 1 - Math.exp((-2 * Math.PI * hi) / RATE);
+  let l1 = 0, l2 = 0, h = 0;
+  for (let i = Math.floor(at * RATE); i < out.length; i++) {
+    const t = (i - at * RATE) / RATE, cut = to + (from - to) * Math.exp(-t / close);
+    const a = 1 - Math.exp((-2 * Math.PI * cut) / RATE);
+    l1 += (n() - l1) * a;
+    l2 += (l1 - l2) * a;
+    h += (l2 - h) * b;
+    out[i] += (l2 - h) * env(t, attack, decay) * gain * Math.sqrt(9000 / Math.max(300, cut));
+  }
+}
+
+// snap: how long the crack lasts; bite: the middle of the body's band; boom:
+// the low knock under it; roll: how long the air goes on.
 const GUNS = {
-  small: { time: 0.45, crack: 9000, body: 420, thump: 150, decay: 0.05, tail: 0.13 },
-  pistol: { time: 0.55, crack: 7000, body: 330, thump: 120, decay: 0.065, tail: 0.16 },
-  magnum: { time: 0.7, crack: 6500, body: 260, thump: 95, decay: 0.085, tail: 0.21 },
-  rifle: { time: 0.8, crack: 9500, body: 240, thump: 85, decay: 0.08, tail: 0.24 },
-  heavy: { time: 1, crack: 8500, body: 190, thump: 68, decay: 0.1, tail: 0.3 },
-  shotgun: { time: 0.95, crack: 5200, body: 170, thump: 62, decay: 0.12, tail: 0.27 },
+  small: { time: 0.5, snap: 0.0035, bite: 2100, body: 0.026, boom: 190, low: 0.35, roll: 0.09, clack: 0.045 },
+  pistol: { time: 0.62, snap: 0.0045, bite: 1500, body: 0.036, boom: 150, low: 0.5, roll: 0.12, clack: 0.05 },
+  magnum: { time: 0.8, snap: 0.006, bite: 1150, body: 0.052, boom: 118, low: 0.7, roll: 0.17, clack: 0 },
+  rifle: { time: 0.95, snap: 0.0055, bite: 1350, body: 0.05, boom: 112, low: 0.62, roll: 0.2, clack: 0.055 },
+  heavy: { time: 1.2, snap: 0.007, bite: 950, body: 0.068, boom: 92, low: 0.8, roll: 0.26, clack: 0.065 },
+  shotgun: { time: 1.1, snap: 0.008, bite: 760, body: 0.082, boom: 84, low: 0.85, roll: 0.24, clack: 0 },
 };
 
 function shot(name, k) {
   const g = GUNS[name], out = make(g.time);
-  burst(out, k + 1, { lo: g.crack, hi: 900, decay: g.decay * 0.32, gain: 1.5 });
-  burst(out, k + 2, { lo: g.body * 6, hi: 90, decay: g.decay, gain: 1.7 });
-  tone(out, { from: g.thump * 2.6, to: g.thump, decay: g.decay * 1.5, slide: 0.02, gain: 1.4 });
-  burst(out, k + 3, { at: 0.012, lo: 1500, hi: 120, attack: 0.02, decay: g.tail, gain: 0.34 });
-  return level(out, 0.95, 2.6);
+  const v = 1 + (((k * 31) % 7) - 3) * 0.02;
+  // The pressure front: up, down and gone within a millisecond.
+  const front = Math.floor(0.0009 * RATE);
+  for (let i = 0; i < front; i++) out[i] += 2.4 * (1 - (2 * i) / front);
+  burst(out, k + 1, { lo: 15000, hi: 1800, attack: 0.0002, decay: g.snap, gain: 2.6 });
+  // The body, a snarl in the band the ear is keenest in.
+  wash(out, k + 2, { from: g.bite * 5 * v, to: g.bite * 0.9, close: g.body * 0.8, hi: g.bite * 0.22, attack: 0.0004, decay: g.body, gain: 3.1 });
+  burst(out, k + 3, { at: 0.002, lo: g.bite * 1.5 * v, hi: g.bite * 0.55, decay: g.body * 1.5, gain: 1.1 });
+  // A short rough knock underneath, never a held note.
+  wash(out, k + 4, { from: g.boom * 3.2, to: g.boom * 1.2, close: 0.02, hi: 38, attack: 0.001, decay: g.body * 0.95, gain: g.low * 1.5 });
+  tone(out, { from: g.boom * 2.1 * v, to: g.boom * 0.8, decay: g.body * 0.6, slide: 0.016, gain: g.low * 0.8 });
+  // The air after it, darkening, with a few returns off whatever is near.
+  wash(out, k + 5, { at: 0.012, from: 4200, to: 380, close: g.roll * 0.7, hi: 110, attack: 0.012, decay: g.roll, gain: 0.5 });
+  for (const [at, q] of [[0.031, 0.3], [0.058, 0.2], [0.094, 0.13]]) wash(out, k + 60 * at, { at: at * v, from: 3000, to: 700, close: 0.02, hi: 180, attack: 0.002, decay: 0.022, gain: q });
+  if (g.clack > 0) for (const [d, q] of [[0, 1], [0.021, 0.7]]) {
+    burst(out, k + 7, { at: g.clack + d, lo: 7000, hi: 2200, decay: 0.004, gain: 0.2 * q });
+    tone(out, { at: g.clack + d, from: 1750 + k, decay: 0.007, gain: 0.05 * q });
+  }
+  return level(out, 0.97, 2.4);
 }
 
 function quiet(name, k) {
   const g = GUNS[name], out = make(0.32);
-  burst(out, k + 4, { lo: 2600, hi: 240, attack: 0.002, decay: 0.035, gain: 1 });
-  tone(out, { from: g.thump * 2, to: g.thump, decay: 0.05, gain: 0.7 });
-  burst(out, k + 5, { at: 0.03, lo: 6000, hi: 2400, decay: 0.012, gain: 0.35 });
+  // Gas let out slowly, and the action, which is now what is heard most.
+  wash(out, k + 4, { from: 3400, to: 700, close: 0.03, hi: 210, attack: 0.0015, decay: 0.03 + g.body * 0.4, gain: 1.6 });
+  tone(out, { from: g.boom * 1.6, to: g.boom, decay: 0.022, gain: 0.3 });
+  for (const [at, q] of [[0.032, 1], [0.056, 0.75]]) burst(out, k + 5, { at, lo: 8000, hi: 2300, decay: 0.005, gain: 0.5 * q });
   return level(out, 0.6, 1.3);
 }
 
@@ -194,7 +225,7 @@ export function recipes() {
     takes(`shot.${g}`, 3, (k) => shot(g, k));
     takes(`quiet.${g}`, 2, (k) => quiet(g, k));
   }
-  takes('far', 3, (k) => { const o = make(1.4); burst(o, k, { lo: 700, hi: 60, attack: 0.006, decay: 0.22 }); tone(o, { from: 120, to: 60, decay: 0.2, gain: 0.7 }); return level(o, 0.8, 1.5); });
+  takes('far', 3, (k) => { const o = make(1.7); wash(o, k, { from: 1500, to: 320, close: 0.12, hi: 110, attack: 0.004, decay: 0.1, gain: 1.4 }); wash(o, k + 1, { at: 0.05, from: 800, to: 240, close: 0.3, hi: 90, attack: 0.05, decay: 0.42, gain: 0.7 }); for (const at of [0.16, 0.29, 0.47]) wash(o, k + at * 90, { at, from: 900, to: 300, close: 0.05, hi: 120, attack: 0.02, decay: 0.09, gain: 0.35 }); return level(o, 0.8, 1.4); });
   takes('crack', 3, (k) => { const o = make(0.16); burst(o, k, { lo: 14000, hi: 1800, decay: 0.007, gain: 1.5 }); burst(o, k + 1, { at: 0.004, lo: 4000, hi: 500, decay: 0.03, gain: 0.5 }); return level(o, 0.85, 1.6); });
   takes('whizz', 3, (k) => { const o = make(0.3); const n = band(rngOf(k), 5200, 1500); for (let i = 0; i < o.length; i++) { const t = i / RATE; o[i] = n() * Math.exp(-(((t - 0.09) / 0.05) ** 2)); } return level(o, 0.5); });
   takes('ricochet', 4, (k) => { const o = make(0.7); tone(o, { from: 3300 + k * 6, to: 900 + k * 3, decay: 0.2, slide: 0.24, gain: 0.8, wobble: 60 }); burst(o, k, { lo: 8000, hi: 2000, decay: 0.02 }); return level(o, 0.6); });
