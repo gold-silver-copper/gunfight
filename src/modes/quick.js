@@ -115,7 +115,7 @@ export class Sandbox extends Fight {
       const beat = o.preset === 'tracking' ? [[q.x, q.y], ...[far[0], far[1]].filter(Boolean).map((k) => [k.x, k.y])] : null;
       const p = addHostile(w, rng, { x: q.x, y: q.y, kind: o.role, boost: THEMES[o.building].tier, band: 'armband.red', posture: 'guard', beat });
       if (o.preset === 'tracking' && put.length === 1) hurt(w, p, { damage: 35, part: 'thighL', bleed: 1.4 });
-      if (o.preset === 'treatment' && put.length === 1) p.mind.foe = suspect(w, me.id, me.x, me.y);
+      if (o.preset === 'treatment' && put.length === 1) p.mind.foe = { ...suspect(w, me.id, me.x, me.y), lostX: 0, lostY: 0 };
     }
     this.short = o.enemies - put.length;
     w.events = [];

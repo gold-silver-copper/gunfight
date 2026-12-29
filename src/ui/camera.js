@@ -12,6 +12,8 @@ export class Camera {
     this.dpr = 1;
     /** Steps closer or further off than it opens at. */
     this.closer = 0;
+    /** Where on the page was last pointed at, in the fight and not in a page over it. */
+    this.point = { x: innerWidth / 2, y: innerHeight / 2 };
     this.moveTo({ x: 0, y: 0 });
   }
 
@@ -19,6 +21,7 @@ export class Camera {
   moveTo({ x, y }) {
     this.x = x;
     this.y = y;
+    this.aimed = { x, y, z: null };
   }
 
   /** Screen pixels to one of the picture's: always whole, so pixels stay square. */
@@ -44,14 +47,15 @@ export class Camera {
       const [x, y] = this.toScreen(me.x, me.y);
       return { x: x + pad.ax * 260, y: y - pad.ay * 260 };
     }
-    return mouse.inside ? mouse : { x: innerWidth / 2 + 80, y: innerHeight / 2 };
+    return mouse.inside ? { x: mouse.x, y: mouse.y } : { x: innerWidth / 2 + 80, y: innerHeight / 2 };
   }
 
-  /** What is aimed at: a place on the ground, and how high over it. */
+  /** Reads what is aimed at: a place on the ground, and how high over it. */
   aim(world) {
-    const me = world.player, at = this.pointer(me), k = (1 - (me.z + gunHeight(me)) / HIGH) / this.ppc;
+    const me = world.player, at = (this.point = this.pointer(me)), k = (1 - (me.z + gunHeight(me)) / HIGH) / this.ppc;
     const x = this.x + (at.x - innerWidth / 2) * k, y = this.y - (at.y - innerHeight / 2) * k;
-    return { x, y, z: this.personOn(world, x, y) ?? this.tankAt(world, x, y) };
+    this.aimed = { x, y, z: this.personOn(world, x, y) ?? this.tankAt(world, x, y) };
+    return this.aimed;
   }
 
   /**
@@ -90,7 +94,7 @@ export class Camera {
    * a longer look, unless it is `still`; and tells the world what is in view.
    */
   follow(world, at, dt, { still, zooms }) {
-    const { input, ppc } = this, me = world.player, { x, y } = this.pointer(me);
+    const { input, ppc } = this, me = world.player, { x, y } = this.point;
     if (zooms) this.closer = clamp(this.closer - Math.sign(input.wheel), -1, 2);
     input.wheel = 0;
     // A scope carries a longer look further still.

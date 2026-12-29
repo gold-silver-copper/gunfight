@@ -29,10 +29,10 @@ test('every material has its own id and a paint keeps its parent\'s strength', (
 test('voxels keep what is put in them, and boxes agree with single cells', () => {
   const { vox: v } = field();
   v.fill(3, 5, 30, 21, 19, 41, MAT.brick);
-  for (const [x, y, z, want] of [[3, 5, 30, MAT.brick], [20, 18, 40, MAT.brick], [21, 18, 40, 0], [2, 5, 30, 0], [10, 10, 41, 0]]) assert.equal(v.get(x, y, z), want);
+  for (const [x, y, z, want] of [[3, 5, 30, MAT.brick], [20, 18, 40, MAT.brick], [21, 18, 40, 0], [2, 5, 30, 0], [10, 10, 41, 0]]) assert.equal(v.raw(x, y, z) & 127, want);
   v.set(10, 10, 35, 0);
-  assert.equal(v.get(10, 10, 35), 0);
-  assert.equal(v.get(11, 10, 35), MAT.brick);
+  assert.equal(v.raw(10, 10, 35) & 127, 0);
+  assert.equal(v.raw(11, 10, 35) & 127, MAT.brick);
 });
 
 test('a look stops at brick, passes glass, and measures the way to a wall', () => {

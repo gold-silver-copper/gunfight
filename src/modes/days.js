@@ -26,31 +26,31 @@ export class Days extends Journey {
   }
 
   lines() {
-    const j = this, d = j.today, { g } = j;
+    const { g, today: d } = this;
     const down = d.building && BUILDINGS[d.building].down;
     let left = order(d).toUpperCase();
-    if (d.goal === 'clear' && !j.met) left += `   ${this.world.people.filter(fighting).length} LEFT`;
+    if (d.goal === 'clear' && !this.met) left += `   ${this.world.people.filter(fighting).length} LEFT`;
     if (d.building) {
-      const to = j.met ? (j.floor === 0 ? null : g.back) : g.on;
-      if (j.met) left = `${d.goal === 'recover' ? 'YOU HAVE IT' : 'DONE'}   ${j.floor === 0 ? `WAY OUT ${this.bearing(g.exit)}` : `STAIRS ${down ? 'UP' : 'DOWN'} ${this.bearing(to)}`}`;
+      const to = this.met ? (this.floor === 0 ? null : g.back) : g.on;
+      if (this.met) left = `${d.goal === 'recover' ? 'YOU HAVE IT' : 'DONE'}   ${this.floor === 0 ? `WAY OUT ${this.bearing(g.exit)}` : `STAIRS ${down ? 'UP' : 'DOWN'} ${this.bearing(to)}`}`;
       else if (to) left += `   STAIRS ${down ? 'DOWN' : 'UP'} ${this.bearing(to)}`;
-      if (j.met && !j.answered) left += j.waiting > 0 ? `   UP TO ${j.waiting} AT THE STREET DOOR` : '   NOBODY AT THE STREET DOOR';
-    } else if (j.met) left = `${d.goal === 'reach' ? left : d.goal === 'recover' ? 'YOU HAVE IT' : 'DONE'}   WAY OUT ${this.bearing(g.exit)}`;
-    const right = [j.column ? 'COLUMN' : '', j.practice ? 'PRACTICE, ONE DAY' : `DAY ${d.number}/${DAYS}`, d.title.toUpperCase(), d.building ? `STOREY ${j.floor + 1}/${d.floors}` : '', clock(j.clock)].filter(Boolean).join('   ');
+      if (this.met && !this.answered) left += this.waiting > 0 ? `   UP TO ${this.waiting} AT THE STREET DOOR` : '   NOBODY AT THE STREET DOOR';
+    } else if (this.met) left = `${d.goal === 'reach' ? left : d.goal === 'recover' ? 'YOU HAVE IT' : 'DONE'}   WAY OUT ${this.bearing(g.exit)}`;
+    const right = [this.column ? 'COLUMN' : '', this.practice ? 'PRACTICE, ONE DAY' : `DAY ${d.number}/${DAYS}`, d.title.toUpperCase(), d.building ? `STOREY ${this.floor + 1}/${d.floors}` : '', clock(this.clock)].filter(Boolean).join('   ');
     return { left, right };
   }
 
   prompt() {
-    const j = this, { me } = j, at = j.at(), post = j.g.post;
+    const { me } = this, at = this.at(), post = this.g.post;
     if (at === 'out') {
-      if (!j.met) return `NOT YET: ${order(j.today).toUpperCase()}`;
-      const left = j.standing, open = openWounds(me), cost = nightCost(me.hp, open);
+      if (!this.met) return `NOT YET: ${order(this.today).toUpperCase()}`;
+      const left = this.standing, open = openWounds(me), cost = nightCost(me.hp, open);
       return `[F] LEAVE${left > 0 ? `   ${left} LEFT STANDING` : ''}${open > 0 ? `   ${open} OPEN ${open === 1 ? 'WOUND' : 'WOUNDS'}, ${cost} HP BY MORNING` : ''}`;
     }
     if (at) return `[F] STAIRS ${at.startsWith('up') ? 'UP' : 'DOWN'}`;
-    if (post && j.post !== 'saved' && j.post !== 'lost') {
+    if (post && this.post !== 'saved' && this.post !== 'lost') {
       const d = apart(post, me);
-      if (j.post === 'calling') return `HOLD THE POST   ${Math.max(0, 5 - (j.dayClock - j.postAt)).toFixed(1)}`;
+      if (this.post === 'calling') return `HOLD THE POST   ${Math.max(0, 5 - (this.dayClock - this.postAt)).toFixed(1)}`;
       if (d < 2) return '[F6] CALL FROM THE FIELD POST   IT WILL BE HEARD';
       if (d < 9 && this.world.clearLine(me.x, me.y, 1.6, post.x, post.y, 0.8)) return 'FIELD POST';
     }
@@ -59,19 +59,19 @@ export class Days extends Journey {
 
   /** Everything the day's card says. */
   card() {
-    const j = this, d = j.today, { me, world: w } = j;
+    const { me, world: w, today: d } = this;
     const gun = heldGun(me);
     const all = w.items.ownedBy(me);
     const rounds = all.reduce((n, i) => n + (i.rounds ? count(i) : 0) + (i.chamber ? 1 : 0) + (spec(i).kind === 'ammo' ? i.n : 0), 0);
     const kits = all.filter((i) => spec(i).kind === 'medical');
     const leaves = ['east', 'north', 'west', 'south'][d.leaves];
     return {
-      day: d.number, of: DAYS, title: d.title, place: d.place, order: order(d), brief: d.brief, news: j.news, out: j.road.out, seed: j.seed,
-      practice: !!j.practice, column: j.column, choice: d.number === 1 && !j.practice && !j.begun, sky: skyOf(d, 0).name,
+      day: d.number, of: DAYS, title: d.title, place: d.place, order: order(d), brief: d.brief, news: this.news, out: this.road.out, seed: this.seed,
+      practice: !!this.practice, column: this.column, choice: d.number === 1 && !this.practice && !this.begun, sky: skyOf(d, 0).name,
       leaves: d.building ? `${say(d.floors)} storeys, ${BUILDINGS[d.building].down ? 'down' : 'up'}` : `the way on is to the ${leaves}`,
       condition: `${Math.ceil(me.hp)} hit points${openWounds(me) > 0 ? `, ${say(openWounds(me))} open` : ''}`,
       hand: gun ? `${spec(gun).name}, ${loaded(gun)} loaded` : 'nothing in hand', rounds, dressings: kits.map((i) => spec(i).name),
-      canRest: j.canRest, log: j.log, days: j.road.days.map((k) => ({ region: k.region, title: k.title })), search: !!j.g.search, coming: j.coming, post: !!j.g.post,
+      canRest: this.canRest, log: this.log, days: this.road.days.map((k) => ({ region: k.region, title: k.title })), search: !!this.g.search, coming: this.coming, post: !!this.g.post,
     };
   }
 }

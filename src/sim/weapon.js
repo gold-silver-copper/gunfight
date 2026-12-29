@@ -346,7 +346,7 @@ function rack(world, p, gun) {
 function task(world, p, dt) {
   const t = p.task, it = t.item;
   // The thing is gone, or a dressing was let go of: nothing is used up.
-  if ((it && !it.place) || (t.kind === 'treat' && !p.intent.useHeld)) {
+  if ((it && !world.items.get(it.id)) || (t.kind === 'treat' && !p.intent.useHeld)) {
     p.task = null;
     return;
   }
@@ -363,7 +363,7 @@ function task(world, p, dt) {
       break;
     case 'load': {
       const { from } = t;
-      if (!from.place || !canReach(world, p, it)) break;
+      if (!world.items.get(from.id) || !canReach(world, p, it)) break;
       addRound(it, from.def);
       if (--from.n <= 0) world.items.drop(from);
       world.sound(p, 'handled', 1, { what: 'roundIn' });

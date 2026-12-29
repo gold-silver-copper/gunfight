@@ -157,7 +157,7 @@ export class Hud {
 
   /** The crosshair opens to where a shot may go. */
   pointer(w, me, camera, menu) {
-    const { x, y } = camera.pointer(me), aim = camera.aim(w);
+    const { point: { x, y }, aimed: aim } = camera;
     this.cursor.hidden = menu || me.state === 'dead';
     const gun = heldGun(me);
     const d = apart(aim, me);

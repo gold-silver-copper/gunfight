@@ -105,7 +105,7 @@ test('a journey can be walked to its end, carrying what it carries', () => {
       if (d.goal === 'eliminate') { const who = j.world.people.find((p) => p.quarry); assert.ok(who.name); who.state = 'dead'; }
       if (d.goal === 'clear') for (const p of j.world.people) if (p.team === 'hostile') p.state = 'dead';
       while (d.building && j.floor > 0) { walk(j, j.g.back); j.use(); }
-      assert.ok(j.isMet(), `day ${day}, ${d.goal}`);
+      assert.ok(j.met, `day ${day}, ${d.goal}`);
       walk(j, d.building ? j.g.back : j.g.exit);
       assert.equal(j.at(), 'out');
       j.me.state = 'up';

@@ -86,13 +86,13 @@ function pointer(place) {
 /** Puts an item somewhere, out of wherever it was; null is nowhere, as in the air. */
 export function put(item, place) {
   const was = pointer(item.place), now = pointer(place);
-  if (was) {
+  if (was && was[0][was[1]] === item) {
     const [on, key] = was;
     // Worn things and parts are listed only while they are there.
     if (on === item.place.in || Array.isArray(on)) on[key] = null;
     else delete on[key];
+    if (key === 'hands' && on === item.place.in) on.held = null;
   }
-  if (item.place?.at === 'hands') item.place.in.held = null;
   item.place = place;
   if (now) now[0][now[1]] = item;
 }
@@ -182,9 +182,9 @@ export function stow(world, person, item, { packFirst = false } = {}) {
   const list = holders(person);
   if (packFirst) list.reverse();
   for (const h of list) {
-    const place = room(items, item, h);
-    if (place) {
-      put(item, place);
+    const free = room(items, item, h);
+    if (free) {
+      put(item, free);
       return true;
     }
   }
@@ -204,7 +204,8 @@ export function wear(person, item) {
   return OK;
 }
 
-const OK = { ok: true };
+/** Done: put somewhere, or put to another thing. */
+const OK = { ok: true }, JOINED = { ok: true };
 const refuse = (why) => ({ ok: false, why });
 
 /** What a person can get at: their own things, the floor near, open stores. */
@@ -232,15 +233,15 @@ export function near(world, person, x, y, reach = REACH) {
  * goes on the person.
  */
 export function move(world, person, item, to) {
-  const r = person.task ? refuse('hands are busy') : place(world, person, item, to);
+  const r = person.task ? refuse('hands are busy') : attempt(world, person, item, to);
   if (r.ok) {
-    world.sound(person, 'cloth', 1);
+    if (r !== JOINED) world.sound(person, 'cloth', 1);
     refresh(world, person);
   }
   return r;
 }
 
-function place(world, person, item, to) {
+function attempt(world, person, item, to) {
   const d = spec(item);
   if (!canReach(world, person, item) || [to.in, to.item].some((i) => i && !canReach(world, person, i))) return refuse('out of reach');
   switch (to.at) {
@@ -282,11 +283,11 @@ function place(world, person, item, to) {
       const free = !person.hands;
       if (d.kind === 'gun') {
         const n = sling(person, d);
-        if (free && !person.slots.some(Boolean)) return place(world, person, item, { at: 'hands' });
-        if (n !== undefined && (d.long || n === 2)) return place(world, person, item, { at: 'sling', n });
+        if (free && !person.slots.some(Boolean)) return attempt(world, person, item, { at: 'hands' });
+        if (n !== undefined && (d.long || n === 2)) return attempt(world, person, item, { at: 'sling', n });
       }
       if (stow(world, person, item, { packFirst: d.kind !== 'magazine' && d.kind !== 'grenade' })) return OK;
-      return free ? place(world, person, item, { at: 'hands' }) : refuse('no room');
+      return free ? attempt(world, person, item, { at: 'hands' }) : refuse('no room');
     }
   }
 }
@@ -304,41 +305,40 @@ export function combine(world, person, item, on) {
     on.n += n;
     item.n -= n;
     if (item.n <= 0) world.items.drop(item);
-    return OK;
+    return JOINED;
   }
   if (d.kind === 'ammo' && (o.kind === 'magazine' || (o.kind === 'gun' && o.holds))) {
     if (d.cartridge !== o.cartridge) return refuse('wrong cartridge');
     const n = Math.min(item.n, (o.rounds ?? o.holds) - count(on));
     if (n <= 0) return refuse('it is full');
     person.task = { kind: 'load', item: on, from: item, left: n, t: 0, time: 0.35, slow: 0.7 };
-    return OK;
+    return JOINED;
   }
   if (d.kind === 'magazine' && o.kind === 'gun') {
     if (d.family !== o.family || d.cartridge !== o.cartridge) return refuse('it does not fit that gun');
     if (on.mag) return refuse('a magazine is seated');
     put(item, { at: 'mag', in: on });
     world.sound(person, 'handled', 1.2, { what: 'magIn' });
-    return OK;
+    return JOINED;
   }
   if (d.kind === 'part' && o.kind === 'gun') {
     const socket = Object.keys(o.sockets).find((s) => o.sockets[s] === d.fits && !on.parts[s]);
     if (!socket) return refuse(Object.values(o.sockets).includes(d.fits) ? 'that mount is taken' : 'it does not fit that gun');
     put(item, { at: 'part', in: on, socket });
-    refresh(world, person);
-    return OK;
+    return JOINED;
   }
   if ((d.slot === 'plate' || d.slot === 'side') && o.plates) {
     const kept = world.items.where((p) => p.at === 'plate' && p.in === on).map((i) => i.place.n);
     const n = (d.slot === 'plate' ? [0, 1] : [2, 3]).find((k) => k < o.plates && !kept.includes(k));
     if (n === undefined) return refuse('no plate pocket is free');
     put(item, { at: 'plate', in: on, n });
-    return OK;
+    return JOINED;
   }
   if (o.grids) {
     const free = room(world.items, item, on);
     if (!free) return refuse('no room in it');
     put(item, free);
-    return OK;
+    return JOINED;
   }
   return refuse('no room there');
 }
@@ -348,7 +348,7 @@ export function split(world, person, item) {
   if (!spec(item).heap || item.n < 2) return refuse('nothing to split');
   if (!canReach(world, person, item)) return refuse('out of reach');
   const half = world.items.make(item.def, { n: Math.floor(item.n / 2) });
-  const beside = item.place.at === 'grid' ? room(world.items, half, item.place.in) : { ...item.place, x: item.place.x + 0.15 };
+  const { at } = item.place, beside = at === 'grid' ? room(world.items, half, item.place.in) : at === 'floor' ? { ...item.place, x: item.place.x + 0.15 } : null;
   if (!beside) {
     world.items.drop(half);
     return refuse('no room for the other half');

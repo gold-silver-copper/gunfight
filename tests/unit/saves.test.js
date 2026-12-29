@@ -91,7 +91,7 @@ test('a journey begun here opens in the played build and goes on the same', { sk
     adopt(now);
     for (let k = 0; k < 900 && !now.over; k++) now.step();
     const old = keep.openJourney(structuredClone(keepJourney(now)));
-    assert.equal(old.isMet(), now.isMet());
+    assert.equal(old.isMet(), now.met);
     for (let k = 0; k < 600; k++) { now.step(); old.step(); }
     assert.equal(old.world.digest(), now.world.digest(), `day ${practice}`);
   }
@@ -114,7 +114,7 @@ test('every storey of a building kept by the played build comes with it', { skip
   const had = now.world.items.ownedBy(now.me).length;
   const back = keep.openJourney(structuredClone(keepJourney(now)));
   assert.equal(back.storeys.size, 2);
-  assert.equal(back.isMet(), now.isMet());
+  assert.equal(back.isMet(), now.met);
   now.use();
   assert.equal(now.floor, 0);
   assert.equal(now.world.items.ownedBy(now.me).length, had);

@@ -189,6 +189,21 @@ test('an item has one place, and a refused move changes nothing', () => {
   assert.ok(room(w.items, far, pack));
 });
 
+test('a heap in the hands is not split, and what is drawn after it stays in hand', () => {
+  const { w, me } = room1();
+  const pile = w.items.make('ammo.556_fmj', { n: 40 }), gun = w.items.make('gun.maple_m4');
+  hold(w, me, pile);
+  assert.ok(!split(w, me, pile).ok);
+  assert.equal(pile.n, 40);
+  assert.equal(me.hands, pile);
+  put(pile, { at: 'floor', x: 6, y: 10, a: 0 });
+  assert.equal(me.hands, null);
+  hold(w, me, gun);
+  w.items.drop(pile);
+  assert.equal(me.hands, gun);
+  assert.ok(me.held);
+});
+
 test('a blast hurts who it sees and spares who stands behind brick', () => {
   const { w } = room1((q) => q.vox.box(14, 4, 0, 14.4, 16, 2.7, MAT.concrete));
   const near = w.add({ team: 'hostile', x: 12, y: 10 }), safe = w.add({ team: 'hostile', x: 15.6, y: 10 });

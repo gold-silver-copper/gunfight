@@ -4,7 +4,7 @@ import { CONTENT, FORMAT, pack, refused, unpack } from '../sim/save.js';
 import { Days } from '../modes/days.js';
 import { journey } from './journey.js';
 
-const PLAIN = ['seed', 'column', 'practice', 'day', 'floor', 'coming', 'answered', 'hasPass', 'posts', 'post', 'postAt', 'log', 'clock', 'dayClock', 'over', 'met', 'begun', 'woke', 'ending'];
+const PLAIN = ['seed', 'column', 'practice', 'day', 'floor', 'coming', 'answered', 'hasPass', 'posts', 'post', 'postAt', 'log', 'clock', 'dayClock', 'over', 'begun', 'woke', 'ending'];
 const GROUND = ['start', 'exit', 'back', 'on', 'arrived', 'post', 'search', 'band', 'reach'];
 
 function packGround(g, floor) {
@@ -18,6 +18,7 @@ export function keepJourney(j) {
   const out = { format: FORMAT, content: CONTENT, at: Date.now() };
   for (const k of PLAIN) out[k] = structuredClone(j[k]);
   out.lines = structuredClone(j.news);
+  out.met = j.met;
   out.storeys = [...j.storeys].map(([n, g]) => packGround(g, n));
   return out;
 }
@@ -36,7 +37,6 @@ export function openJourney(data) {
     g.world.onInteract = (p) => j.use(p);
     j.storeys.set(s.floor, g);
   }
-  j.g = j.storeys.get(j.floor);
   if (!j.g || !j.g.world.player) throw new Error('the save is damaged');
   return j;
 }

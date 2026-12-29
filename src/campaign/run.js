@@ -44,7 +44,6 @@ export class Journey {
     this.clock = 0;
     this.dayClock = 0;
     this.over = null;
-    this.met = false;
     this.news = [];
     this.begun = false;
     this.enter(null);
@@ -57,6 +56,11 @@ export class Journey {
 
   get today() {
     return this.road.days[this.day - 1];
+  }
+
+  /** The ground being walked. */
+  get g() {
+    return this.storeys.get(this.floor);
   }
 
   get world() {
@@ -215,8 +219,7 @@ export class Journey {
   }
 
   enter(body) {
-    this.g = this.build(this.floor, body);
-    this.storeys.set(this.floor, this.g);
+    this.storeys.set(this.floor, this.build(this.floor, body));
   }
 
   /** Begins the day: the card is put away and the clock runs. */
@@ -253,7 +256,6 @@ export class Journey {
       this.over = 'dead';
       return;
     }
-    this.met = this.isMet();
     if (d.wakes && !this.woke && this.dayClock > WAKE_AFTER) {
       this.woke = true;
       for (const p of w.people) if (p.mind) this.send(p, this.g.arrived);
@@ -262,7 +264,8 @@ export class Journey {
     this.calling();
   }
 
-  isMet() {
+  /** Whether what the day asks is done. */
+  get met() {
     const d = this.today, w = this.world, me = this.me;
     if (d.goal === 'clear') return this.standing === 0;
     if (d.goal === 'reach') return true;
@@ -390,11 +393,9 @@ export class Journey {
     this.floor = to;
     if (!old) this.enter(from);
     else {
-      this.g = old;
       this.carry(from, old.world, back ? old.on : old.back);
       old.world.player.face = Math.atan2(old.world.h / 2 - old.world.player.y, old.world.w / 2 - old.world.player.x);
     }
-    this.met = this.isMet();
     // The building answers once, when what was wanted reaches the street.
     if (to === 0 && this.met && this.today.goal !== 'reach' && !this.answered) {
       this.answered = true;
@@ -410,7 +411,7 @@ export class Journey {
   }
 
   leave() {
-    if (!this.isMet()) {
+    if (!this.met) {
       this.world.say(this.me, `NOT YET: ${order(this.today).toUpperCase()}`);
       return false;
     }
@@ -442,13 +443,11 @@ export class Journey {
     this.enter(body);
     const now = this.me;
     now.hp -= cost;
-    for (const w of now.wounds) w.open = false;
     now.wounds = [];
     now.shock = Math.max(0, now.shock - 0.2);
     now.stamina = 1;
     for (const k of Object.keys(now.limbs)) now.limbs[k] = Math.max(0, now.limbs[k] - 0.12);
     this.coming = saved || this.day === DAYS ? 0 : pursuit(this.column, left);
-    this.met = this.isMet();
     this.news = this.morning({ left, cost, open, saved, down, thing: d.thing });
     return true;
   }
