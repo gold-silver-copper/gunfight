@@ -49,6 +49,7 @@ class App {
   }
 
   async start() {
+    this.input.saves = () => this.session?.kind === 'days';
     this.input.listen(window);
     try {
       this.renderer = new Renderer($('view'));

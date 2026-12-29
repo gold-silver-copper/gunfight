@@ -30,6 +30,8 @@ export class Input {
     this.wheel = 0;
     this.pad = null;
     this.capture = null;
+    /** Whether F5 is the game's: only where there is something to save. */
+    this.saves = () => false;
   }
 
   listen(target) {
@@ -58,7 +60,7 @@ export class Input {
     target.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
       if (e.repeat) return void (e.code === 'Tab' && e.preventDefault());
-      if (down(e.code, e) && (e.code === 'Tab' || e.code.startsWith('F') || e.code === 'Space' || e.ctrlKey)) if (!(e.code === 'Space' && e.target instanceof HTMLButtonElement)) e.preventDefault();
+      if (down(e.code, e) && (e.code !== 'F5' || this.saves()) && (e.code === 'Tab' || e.code.startsWith('F') || e.code === 'Space' || e.ctrlKey)) if (!(e.code === 'Space' && e.target instanceof HTMLButtonElement)) e.preventDefault();
     });
     target.addEventListener('keyup', (e) => up(e.code));
     target.addEventListener('mousedown', (e) => down(`Mouse${e.button}`, e));
