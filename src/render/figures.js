@@ -1,0 +1,206 @@
+// People, guns and small things as boxes of colour, placed over the capsules
+// the simulation poses.
+
+import { spec } from '../data/catalogue.js';
+import { rgb } from './gl.js';
+
+/** Cached colours, since every frame asks for the same few. */
+const memo = new Map();
+export const tint = (hex) => {
+  let c = memo.get(hex);
+  if (!c) memo.set(hex, (c = rgb(hex)));
+  return c;
+};
+const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+
+const norm = (v) => {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+
+/** An upright-ish frame: z along the part, x as near `ahead` as it can be. */
+function frame(a, b, ahead) {
+  let z = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  z = Math.hypot(...z) < 0.02 ? [0, 0, 1] : norm(z);
+  const d = ahead[0] * z[0] + ahead[1] * z[1] + ahead[2] * z[2];
+  let x = [ahead[0] - z[0] * d, ahead[1] - z[1] * d, ahead[2] - z[2] * d];
+  if (Math.hypot(...x) < 0.1) x = Math.abs(z[0]) < 0.9 ? [1 - z[0] * z[0], -z[0] * z[1], -z[0] * z[2]] : [-z[1] * z[0], 1 - z[1] * z[1], -z[1] * z[2]];
+  x = norm(x);
+  return { x, y: [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]], z };
+}
+
+const from = (o, f, x, y, z) => [o[0] + f.x[0] * x + f.y[0] * y + f.z[0] * z, o[1] + f.x[1] * x + f.y[1] * y + f.z[1] * z, o[2] + f.x[2] * x + f.y[2] * y + f.z[2] * z];
+const PATTERNS = { plain: 0, camo: 1, check: 2, hivis: 3, cap: 0, brim: 0, beanie: 0, hard: 0 };
+
+/** What a person looks like from what they wear, worked out when it changes. */
+export function dressed(p) {
+  const key = `${Object.values(p.worn).map((i) => i.id).join()}|${p.state}`;
+  if (p.dress?.key === key) return p.dress;
+  const worn = (slot) => (p.worn[slot] ? spec(p.worn[slot]) : null);
+  const skin = tint(p.look.skin ?? '#c59a6d');
+  const colour = (d, other) => (d ? tint(d.colour) : other);
+  const coat = worn('coat'), top = worn('top'), under = worn('under'), legs = worn('legs');
+  const sleeve = coat && coat.id !== 'clothing.hivis' && coat.id !== 'clothing.vest_tan' ? coat : top ?? null;
+  p.dress = {
+    key, skin, hair: tint(p.look.hair ?? '#33221a'), style: p.look.style ?? 0,
+    chest: colour(coat ?? top ?? under, skin), chestP: PATTERNS[(coat ?? top)?.look] ?? 0,
+    arm: colour(sleeve, skin), armP: PATTERNS[sleeve?.look] ?? 0, bareArm: !sleeve,
+    leg: colour(legs, skin), legP: PATTERNS[legs?.look] ?? 0, foot: colour(worn('feet'), skin), hand: colour(worn('hands'), skin),
+    vest: worn('vest'), carrier: worn('carrier'), rig: worn('rig'), pack: worn('pack'), head: worn('head'), face: worn('face'), hat: worn('hat'), band: worn('band'), ears: worn('ears'), tape: worn('tape'),
+  };
+  return p.dress;
+}
+
+/**
+ * Draws one person: a few bold shapes that read from above. `q` is where each
+ * part is just now, `face` which way they face, `put` adds a box.
+ */
+export function person(p, { q, face }, put, more) {
+  const d = dressed(p);
+  const c = Math.cos(face), s = Math.sin(face), ahead = [c, s, 0];
+  const flat = { x: ahead, y: [-s, c, 0], z: [0, 0, 1] };
+  const m = (pattern = 0) => ({ ...more, pattern });
+  const limb = (i, colour, w, pattern = 0) => {
+    const { a, b } = q[i], f = frame(a, b, ahead);
+    put([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], [w, w, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2 + w * 0.5], f, colour, m(pattern));
+    return f;
+  };
+  for (const k of [9, 12]) {
+    limb(k, d.leg, 0.085, d.legP);
+    limb(k + 1, shade(d.leg, 0.86), 0.07, d.legP);
+    const t = q[k + 2];
+    put([(t.a[0] + t.b[0]) / 2, (t.a[1] + t.b[1]) / 2, (t.a[2] + t.b[2]) / 2], [0.13, 0.06, 0.05], flat, shade(d.foot, 0.9), m());
+  }
+  const tor = q[1], spine = frame(tor.b, q[2].a, ahead);
+  const mid = [(tor.a[0] + tor.b[0]) / 2, (tor.a[1] + tor.b[1]) / 2, (tor.a[2] + tor.b[2]) / 2];
+  // The trunk: rounded shoulders, then the one thing worn over it that shows.
+  put(q[2].a, [0.12, 0.16, 0.12], spine, d.leg, m(d.legP));
+  put(mid, [0.13, 0.19, 0.22], spine, d.chest, m(d.chestP));
+  put(from(mid, spine, 0, 0, 0.08), [0.095, 0.245, 0.13], spine, d.chest, m(d.chestP));
+  const over = d.carrier ?? d.vest ?? d.rig;
+  if (over) put(from(mid, spine, 0.02, 0, 0.05), [0.15, 0.13, 0.185], spine, tint(over.colour), m());
+  if (d.pack) put(from(mid, spine, -0.2, 0, 0.02), [0.1, 0.15, 0.18], spine, tint(d.pack.colour), m());
+  for (const k of [3, 6]) {
+    limb(k, d.arm, 0.065, d.armP);
+    const f = limb(k + 1, d.bareArm ? d.skin : shade(d.arm, 0.9), 0.055, d.armP);
+    if (d.band && k === 3) put(q[k].b, [0.072, 0.072, 0.05], f, tint(d.band.colour), { ...more, glow: 0.35 });
+    put(q[k + 2].a, [0.05, 0.05, 0.05], f, d.hand, m());
+  }
+  // The head: an eight-sided blot, its front edge skin so it shows a facing.
+  const h = q[0].b, f = p.ragdoll ? frame(h, tor.b, ahead) : flat;
+  const cap = d.head ?? d.hat, top = cap ? tint(cap.colour) : d.style > 0 ? d.hair : d.skin;
+  put(from(h, f, 0.05, 0, 0), [0.085, 0.075, 0.09], f, d.face ? tint(d.face.colour) : d.skin, m());
+  put(from(h, f, -0.02, 0, 0.05), [0.12, 0.085, 0.075], f, top, m());
+  put(from(h, f, -0.02, 0, 0.05), [0.085, 0.12, 0.075], f, top, m());
+  if (cap && cap.look !== 'beanie') put(from(h, f, -0.02, 0, 0.12), [0.05, 0.05, 0.02], f, shade(top, 1.25), m());
+  if (d.hat?.look === 'cap') put(from(h, f, 0.13, 0, 0.05), [0.045, 0.065, 0.02], f, shade(top, 0.8), m());
+}
+
+const STEEL = [0.17, 0.18, 0.19], DARK = [0.1, 0.105, 0.11], WOOD = [0.42, 0.28, 0.17], TAN = [0.45, 0.4, 0.3];
+
+/**
+ * Draws a gun with its grip at `at`, bore along `f.x`. Lengths come from the
+ * gun's own figures, so a carbine is drawn shorter than a rifle.
+ */
+export function gun(item, at, f, put, more) {
+  const d = spec(item), L = d.length;
+  const old = d.tags.includes('old') || (d.tags.includes('civ') && d.long);
+  const furniture = old ? WOOD : d.tier > 3 ? TAN : DARK;
+  const box = (x, y, z, hx, hy, hz, colour) => put(from(at, f, x, y, z), [hx, hy, hz], f, colour, more);
+  const { muzzle, top, under, side } = item.parts;
+  let tip;
+  if (d.cls === 'pistol' || d.cls === 'revolver') {
+    tip = L * 0.8;
+    box(tip * 0.5 - 0.02, 0, 0.045, tip * 0.5 + 0.02, 0.014, 0.018, STEEL);
+    box(-0.015, 0, -0.02, 0.022, 0.014, 0.05, furniture);
+    box(tip * 0.4, 0, 0.018, tip * 0.36, 0.012, 0.01, DARK);
+    if (d.cls === 'revolver') box(0.045, 0, 0.035, 0.026, 0.026, 0.026, STEEL);
+  } else {
+    const bull = d.shape === 'bullpup', stock = bull ? L * 0.28 : L * 0.34;
+    tip = L - stock;
+    const body = Math.min(0.17, L * 0.18);
+    box(0.02, 0, 0.03, body, 0.021, 0.032, STEEL);
+    if (d.shape !== 'sawn') {
+      box(-stock * 0.62, 0, 0.012, stock * 0.42, 0.018, bull ? 0.05 : 0.026, furniture);
+      box(-stock * 0.94, 0, -0.01, 0.022, 0.02, 0.052, shade(furniture, 0.8));
+    }
+    box(body + (tip - body) * 0.32, 0, 0.03, (tip - body) * 0.34, 0.022, 0.026, furniture);
+    box(body + (tip - body) * 0.72, 0, 0.034, (tip - body) * 0.32, 0.01, 0.01, STEEL);
+    box(-0.02, 0, -0.035, 0.018, 0.015, 0.04, DARK);
+    if (d.cls === 'shotgun') box(body + (tip - body) * 0.5, 0, 0.008, (tip - body) * 0.48, 0.011, 0.011, STEEL);
+    const { mag } = item;
+    if (mag) {
+      const md = spec(mag), wide = md.cells[0] > 1, x = bull ? -0.13 : 0.085;
+      if (wide) box(x, 0, -0.06, 0.055, 0.05, 0.055, DARK);
+      else box(x + 0.008, 0, -0.05 - md.rounds * 0.0006, 0.022, 0.012, 0.045 + md.rounds * 0.0008, old ? shade(WOOD, 0.7) : DARK);
+    }
+    if (d.shape === 'scoped' && !top) scope(box, 0.15);
+    if (d.shape === 'belt') box(tip * 0.8, 0, -0.02, 0.09, 0.05, 0.008, STEEL);
+  }
+  if (d.quiet) box(tip * 0.8, 0, 0.034, tip * 0.24, 0.02, 0.02, DARK);
+  if (muzzle) {
+    const quiet = spec(muzzle).does.quiet;
+    box(tip + (quiet ? 0.08 : 0.02), 0, d.long ? 0.034 : 0.045, quiet ? 0.085 : 0.025, quiet ? 0.019 : 0.014, quiet ? 0.019 : 0.014, DARK);
+  }
+  if (top) {
+    if (spec(top).does.zoom) scope(box, 0.1);
+    else {
+      box(0.02, 0, d.long ? 0.082 : 0.075, 0.028, 0.017, 0.02, DARK);
+      box(0.048, 0, d.long ? 0.086 : 0.079, 0.002, 0.01, 0.01, [0.75, 0.12, 0.1]);
+    }
+  }
+  if (under) box(tip * 0.55, 0, -0.03, 0.013, 0.013, 0.04, DARK);
+  if (side) box(tip * 0.62, -0.032, 0.03, 0.035, 0.012, 0.012, DARK);
+}
+
+function scope(box, x) {
+  box(x - 0.08, 0, 0.09, 0.1, 0.014, 0.014, DARK);
+  box(x + 0.02, 0, 0.09, 0.02, 0.022, 0.022, DARK);
+  box(x + 0.042, 0, 0.09, 0.002, 0.017, 0.017, [0.3, 0.5, 0.62]);
+}
+
+const KIND_COLOURS = { medical: '#dcdad2', ammo: '#b98a3e', magazine: '#24282b', part: '#2c3033', food: '#6d93a8', phone: '#1b2024', salvage: '#8b8f92', goal: '#d9a93c' };
+
+/** Anything but a gun, lying or held: a small box or two that says what it is. */
+export function thing(item, at, f, put, more) {
+  const d = spec(item);
+  const box = (x, y, z, hx, hy, hz, colour, extra) => put(from(at, f, x, y, z), [hx, hy, hz], f, colour, extra ? { ...more, ...extra } : more);
+  const c = tint(d.colour ?? KIND_COLOURS[d.kind] ?? '#7a7f83');
+  switch (d.kind) {
+    case 'medical':
+      box(0, 0, 0.03, d.cells[0] * 0.055, d.cells[1] * 0.045, 0.03, d.treats === 'kit' ? [0.62, 0.13, 0.13] : c);
+      box(0, 0, 0.062, 0.03, 0.009, 0.003, d.treats === 'kit' ? [0.93, 0.92, 0.88] : [0.7, 0.12, 0.12]);
+      box(0, 0, 0.062, 0.009, 0.03, 0.003, d.treats === 'kit' ? [0.93, 0.92, 0.88] : [0.7, 0.12, 0.12]);
+      break;
+    case 'grenade':
+      box(0, 0, 0.035, 0.032, 0.03, 0.032, c);
+      box(0.03, 0, 0.05, 0.012, 0.01, 0.012, STEEL);
+      break;
+    case 'magazine':
+      if (d.cells[0] > 1) box(0, 0, 0.05, 0.07, 0.07, 0.05, c);
+      else box(0, 0, 0.015, 0.075, 0.022, 0.014, c);
+      break;
+    case 'ammo':
+      box(0, 0, 0.025, 0.05, 0.035, 0.024, [0.45, 0.38, 0.24]);
+      box(0, 0, 0.052, 0.035, 0.022, 0.005, c);
+      break;
+    case 'armour':
+    case 'carry':
+    case 'clothing':
+      box(0, 0, 0.06, 0.04 + d.cells[0] * 0.045, 0.04 + d.cells[1] * 0.04, d.kind === 'clothing' ? 0.025 : 0.06, c);
+      if (d.kind === 'carry') box(0, 0.02, 0.125, 0.05, 0.05, 0.01, shade(c, 0.75));
+      break;
+    case 'melee':
+      box(d.length / 2 - 0.1, 0, 0.02, d.length / 2, 0.02, 0.02, d.id.includes('bat') ? [0.62, 0.45, 0.28] : STEEL);
+      break;
+    case 'goal':
+      box(0, 0, 0.09, 0.17, 0.12, 0.09, c, { glow: 0.12 });
+      box(-0.08, 0, 0.183, 0.02, 0.122, 0.004, [0.93, 0.89, 0.76], { glow: 0.12 });
+      box(0.08, 0, 0.183, 0.02, 0.122, 0.004, [0.93, 0.89, 0.76], { glow: 0.12 });
+      break;
+    default:
+      box(0, 0, 0.03, 0.05, 0.035, 0.03, c);
+  }
+}
+
+export { frame, from, shade };

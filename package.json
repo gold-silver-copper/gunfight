@@ -1,0 +1,16 @@
+{
+  "name": "gunfight",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A top-down voxel shooter for the browser, written from scratch in JavaScript",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "check": "node tools/check.mjs",
+    "test": "node --test \"tests/unit/*.test.js\"",
+    "browser": "playwright test",
+    "sim": "node tools/sim.mjs"
+  },
+  "engines": { "node": ">=22" },
+  "devDependencies": { "@playwright/test": "1.57.0" }
+}

@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source:
+    name: Source rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: node tools/check.mjs
+
+  simulation:
+    name: Simulation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: The build people have played, whose journeys must still open
+        uses: actions/checkout@v5
+        with: { ref: 2fdbb4c268c5581a1980bce98c72a5e42b1dcaf6, path: played }
+      - run: node --test --test-reporter=spec 'tests/unit/*.test.js'
+
+  fights:
+    name: Fights, measured
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
+        with: { ref: "${{ github.event.pull_request.base.sha }}", path: base }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: Bot fights in every quick-play theme, here and on the base
+        run: |
+          mkdir -p artifacts
+          for tree in . base; do
+            [ -d $tree/tools ] || continue
+            out=artifacts/fights${tree#.}.jsonl
+            for theme in open cqb office home warehouse compound market; do
+              for seed in 1 2 3; do node $tree/tools/sim.mjs quick --seed $seed --theme $theme --seconds 90 >> $out; done
+            done
+            for day in 1 5 9; do node $tree/tools/sim.mjs days --seed 4 --day $day --seconds 90 >> $out; done
+            node $tree/tools/bank.mjs artifacts/sounds${tree#.} && (cd artifacts/sounds${tree#.} && sha256sum * > ../sounds${tree#.}.txt); rm -r artifacts/sounds${tree#.}
+          done
+          node tools/compare.mjs artifacts/fights.jsonl artifacts/fightsbase.jsonl
+          for tree in . base; do [ ! -d $tree/tools ] || { echo "== slow steps, $tree"; node tools/spikes.mjs $tree cold; for fight in '2 office' '3 cqb' '2 warehouse' '1 open'; do for ms in 0 60000; do node tools/spikes.mjs $tree rehearsed $ms $fight; done; done; node tools/spikes.mjs $tree; }; done | tee artifacts/spikes.txt
+          [ ! -f artifacts/soundsbase.txt ] || diff -q artifacts/sounds.txt artifacts/soundsbase.txt || echo "sounds differ"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: fights, path: artifacts/ }
+
+  browser:
+    name: Browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: pictures, path: artifacts/ }

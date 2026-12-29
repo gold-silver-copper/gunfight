@@ -1,0 +1,250 @@
+// The page in a real browser, played with real keys and a real mouse.
+
+import { mkdirSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+
+mkdirSync('artifacts', { recursive: true });
+const status = (page) => page.evaluate(() => globalThis.gunfight.status());
+const shot = (page, name) => page.screenshot({ path: `artifacts/${name}.png` });
+const steps = async (page, n) => {
+  const from = (await status(page)).steps;
+  await expect.poll(async () => (await status(page)).steps, { timeout: 60_000 }).toBeGreaterThan(from + n);
+};
+
+/** Fails a test on any error the page throws or logs. */
+function watch(page) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  return errors;
+}
+
+/** Past the first-time hint. */
+const light = (page) => page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ seenHelp: true })));
+
+test('the title opens a journey, and its first day is walked and shot in', async ({ page }) => {
+  const errors = watch(page);
+  await light(page);
+  await page.goto('./');
+  await expect(page.locator('#new-journey')).toContainText('New journey');
+  await shot(page, 'title');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#go')).toBeVisible({ timeout: 60_000 });
+  await shot(page, 'day-card');
+  await page.keyboard.press('Enter');
+  await steps(page, 10);
+  const a = await status(page);
+  expect(a.day).toBe(1);
+  await page.mouse.move(900, 400);
+  // The road is a new one each time, and something may stand on any one side.
+  let far = 0;
+  for (const key of ['KeyD', 'KeyW', 'KeyA', 'KeyS']) {
+    const from = (await status(page)).me;
+    await page.keyboard.down(key);
+    await steps(page, 30);
+    await page.keyboard.up(key);
+    const to = (await status(page)).me;
+    far = Math.max(far, Math.hypot(to.x - from.x, to.y - from.y));
+  }
+  expect(far).toBeGreaterThan(0.3);
+  await page.mouse.down();
+  await steps(page, 20);
+  await page.mouse.up();
+  const c = await status(page);
+  expect(c.shots).toBeGreaterThan(0);
+  expect(c.sounds).toBeGreaterThan(0);
+  await shot(page, 'day-one');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.inv')).toBeVisible();
+  await shot(page, 'kit');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#resume')).toBeVisible();
+  const held = (await status(page)).steps;
+  await page.waitForTimeout(400);
+  expect((await status(page)).steps).toBe(held);
+  expect(errors).toEqual([]);
+});
+
+test('a journey is saved, and comes back after the page is opened again', async ({ page }) => {
+  const errors = watch(page);
+  await light(page);
+  await page.goto('./?seed=12');
+  await page.locator('#go').click({ timeout: 60_000 });
+  await steps(page, 30);
+  await page.keyboard.press('F5');
+  await expect(page.locator('.notes')).toContainText('JOURNEY SAVED');
+  const was = await status(page);
+  page.on('dialog', (d) => d.accept());
+  await page.goto('./');
+  await page.locator('#continue').click();
+  await expect.poll(async () => (await status(page)).kind).toBe('days');
+  const now = await status(page);
+  expect(Math.abs(now.me.x - was.me.x)).toBeLessThan(2);
+  expect(now.gun).toBe(was.gun);
+  expect(errors).toEqual([]);
+});
+
+test('a save that cannot be opened is set aside, not written over', async ({ page }) => {
+  await page.goto('./');
+  const kept = await page.evaluate(async () => {
+    const { get, put } = await import(new URL('src/ui/store.js', document.baseURI).href);
+    const { refused } = await import(new URL('src/sim/save.js', document.baseURI).href);
+    const opens = (old) => !refused(old);
+    const stranger = { format: 1, mine: 'yes' };
+    await put('trial', stranger, opens);
+    await put('trial', { format: 1, mine: 'again' }, opens);
+    await put('trial', { format: 1, mine: 'last' }, () => { throw new Error('stopped'); }).catch(() => {});
+    const all = await new Promise((done) => {
+      const r = indexedDB.open('gunfight', 1);
+      r.onsuccess = () => { const q = r.result.transaction('saves').objectStore('saves').getAllKeys(); q.onsuccess = () => done(q.result); };
+    });
+    const aside = all.find((k) => k.startsWith('trial.unopened.'));
+    return { now: await get('trial'), aside: await get(aside) };
+  });
+  expect(kept.aside.mine).toBe('yes');
+  // A write that fails leaves the save as it was.
+  expect(kept.now.mine).toBe('again');
+});
+
+test('a journey that cannot be opened is told of, and kept', async ({ page }) => {
+  await light(page);
+  await page.goto('./');
+  await page.evaluate(async () => {
+    const { put } = await import(new URL('src/ui/store.js', document.baseURI).href);
+    await put('journey', { format: 1, mine: 'yes' });
+  });
+  await page.reload();
+  await expect(page.locator('.message')).toContainText('cannot be opened');
+  await expect(page.locator('#continue')).toHaveCount(0);
+  expect(await page.evaluate(async () => (await (await import(new URL('src/ui/store.js', document.baseURI).href)).get('journey')).mine)).toBe('yes');
+});
+
+test('a place on the screen and a place on the ground agree, lean and all', async ({ page }) => {
+  await light(page);
+  await page.goto('./?theme=cqb&seed=3');
+  await steps(page, 5);
+  for (const [x, y] of [[200, 150], [1100, 700], [640, 400]]) {
+    await page.mouse.move(x, y);
+    await page.waitForTimeout(300);
+    const off = await page.evaluate(([mx, my]) => {
+      const { app } = globalThis.gunfight, a = app.camera.aim(app.session.world), z = app.session.me.parts[8].a[2];
+      const [sx, sy] = app.camera.toScreen(a.x, a.y, 1.38);
+      return { off: Math.hypot(sx - mx, sy - my), z };
+    }, [x, y]);
+    expect(off.off).toBeLessThan(4);
+  }
+});
+
+test('things are dragged from one place to another', async ({ page }) => {
+  const errors = watch(page);
+  await light(page);
+  await page.goto('./?theme=home&seed=3');
+  await steps(page, 10);
+  await page.keyboard.press('Tab');
+  const from = page.locator('.inv-carried .tile').first();
+  const id = await from.getAttribute('data-item');
+  const a = await from.boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(1150, 560, { steps: 6 });
+  await page.mouse.move(1150, 600, { steps: 3 });
+  await page.mouse.up();
+  await expect(page.locator(`.inv-around [data-item="${id}"]`)).toBeVisible();
+  await page.locator(`.inv-around [data-item="${id}"]`).click({ button: 'right' });
+  await expect(page.locator(`.inv-carried [data-item="${id}"]`)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the pages are reached, a key is bound afresh, and it works', async ({ page }) => {
+  const errors = watch(page);
+  await light(page);
+  await page.goto('./');
+  await page.locator('#sandbox').click();
+  await shot(page, 'sandbox');
+  await page.locator('#box-enemies').selectOption('0');
+  await page.locator('#start-sandbox').click();
+  await steps(page, 5);
+  await page.keyboard.press('F1');
+  await page.getByRole('button', { name: /^crouch:/ }).click();
+  await page.keyboard.press('KeyO');
+  await shot(page, 'controls');
+  await page.keyboard.press('Escape');
+  await steps(page, 5);
+  await page.keyboard.press('KeyO');
+  await steps(page, 10);
+  expect((await status(page)).me.stance).toBe('crouch');
+  expect(errors).toEqual([]);
+});
+
+test('the game opens with no connection once it has been seen', async ({ page, context }) => {
+  await light(page);
+  // Another app at the same address, whose shelf is there first.
+  await page.addInitScript(() => caches.open('neighbour-1').then((c) => c.put('/neighbour', new Response('theirs'))));
+  await page.goto('./');
+  await page.evaluate(() => navigator.serviceWorker.ready.then((r) => new Promise((done) => {
+    if (r.active?.state === 'activated') return done();
+    (r.active ?? r.installing).addEventListener('statechange', (e) => { if (e.target.state === 'activated') done(); });
+  })));
+  expect(await page.evaluate(async () => [(await navigator.serviceWorker.ready).scope, (await caches.keys()).sort()])).toEqual(['http://localhost:8080/gunfight/', ['gunfight-1', 'neighbour-1']]);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('#new-journey')).toBeVisible();
+  await page.locator('#quick').click();
+  await page.locator('#fight').click();
+  await steps(page, 5);
+});
+
+for (const theme of ['open', 'cqb', 'office', 'home', 'warehouse', 'compound', 'market', 'base', 'woods', 'railyard', 'bridge']) {
+  test(`${theme}, as it looks`, async ({ page }) => {
+    const errors = watch(page);
+    await page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ seenHelp: true })));
+    await page.goto(`./?here&theme=${theme}&seed=4&room=1`);
+    await expect.poll(async () => (await status(page)).kind, { timeout: 60_000 }).toBe('quick');
+    // Stand in the middle of the first site, everything shown.
+    await page.evaluate(() => {
+      const s = globalThis.gunfight.app.far.host.session, r = s.g.rooms[0];
+      const mid = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
+      const at = [...r.open].sort((a, b) => Math.hypot(a.x - mid[0], a.y - mid[1]) - Math.hypot(b.x - mid[0], b.y - mid[1]))[0];
+      s.me.x = at.x;
+      s.me.y = at.y;
+    });
+    await page.mouse.move(820, 330);
+    await steps(page, 6);
+    await shot(page, `site-${theme}`);
+    await page.evaluate(() => { globalThis.gunfight.app.renderer.seeAll = true; });
+    await steps(page, 2);
+    await shot(page, `site-${theme}-all`);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('shots leave holes in the walls that show in the picture', async ({ page }) => {
+  test.setTimeout(200_000);
+  const errors = watch(page);
+  await light(page);
+  await page.goto('./?here&theme=home&seed=2&weather=sun');
+  await steps(page, 5);
+  await page.evaluate(() => {
+    const s = globalThis.gunfight.app.far.host.session, z = s.g.rooms[0].zones.find((q) => q.name === 'living').r;
+    s.me.hp = 1e5;
+    s.me.x = (z[0] + z[2]) / 2 - 0.8;
+    s.me.y = (z[1] + z[3]) / 2;
+    s.world.people.filter((p) => p !== s.me).slice(0, 2).forEach((p, i) => { p.mind = null; p.x = s.me.x + 1.5 - i * 2.6; p.y = s.me.y + 1.3 - i * 0.4; });
+  });
+  await page.mouse.move(640, 60);
+  await steps(page, 30);
+  const whole = (await status(page)).edits;
+  // Holes in the walls round about, by real shots.
+  for (const [x, y] of [[620, 40], [700, 40], [1240, 420], [1240, 300], [560, 770]]) {
+    await page.mouse.move(x, y);
+    await steps(page, 14);
+    await page.mouse.down();
+    await steps(page, 3);
+    await page.mouse.up();
+  }
+  await steps(page, 20);
+  expect((await status(page)).edits).toBeGreaterThan(whole + 20);
+  await shot(page, 'holes');
+  expect(errors).toEqual([]);
+});

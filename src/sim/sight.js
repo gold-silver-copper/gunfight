@@ -1,0 +1,115 @@
+// One rule for every pair of eyes: a near circle all round and a cone ahead, as
+// far as the light allows, stopped by matter, leaves and smoke.
+
+import { clamp, turn } from '../core/math.js';
+import { smoky } from './blasts.js';
+import { rayDoor } from './doors.js';
+import { OPAQUE } from './materials.js';
+import { eye, eyeHeight, gunHeight } from './people.js';
+
+const HALF_CONE = 1.05, FAR = 170;
+
+/** How bright it is at a place, 0 dark to 1 a clear day. */
+export function lightAt(world, x, y) {
+  const s = world.sky;
+  const under = s.indoors || world.roofed(x, y);
+  let l = clamp(s.daylight * (1 - 0.35 * s.cloud), 0, 1) * (under ? 0.2 : 1);
+  for (const p of world.lamps) {
+    if (!p.on) continue;
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < 6.5 && 0.26 * p.power * (1 - d / 8) > l && world.vox.clear(x, y, 1.6, p.x, p.y, p.z - 0.12)) l = Math.max(l, 0.26 * p.power * (1 - d / 8));
+  }
+  return l;
+}
+
+/** { range, near }: how far a person sees ahead and all round (m). */
+export function sightOf(world, p) {
+  const l = lightAt(world, p.x, p.y);
+  const bare = Math.max(5, FAR * l ** 0.75);
+  const haze = Math.max(world.sky.fog, world.sky.rain * 0.12, world.sky.snow * 0.3);
+  const horizon = FAR / (1 + 14 * haze);
+  return { range: Math.min(horizon, Math.max(bare, p.torch ? 19 : 0)), near: Math.min(12, 0.48 * bare, 0.48 * horizon), light: l };
+}
+
+/** The share of a body another's eyes can see, 0 to 1. */
+export function shows(world, viewer, target, sight = sightOf(world, viewer)) {
+  const dx = target.x - viewer.x, dy = target.y - viewer.y, d = Math.hypot(dx, dy);
+  if (d > sight.range) return 0;
+  if (d > sight.near) {
+    const look = Math.atan2(viewer.aimY - viewer.y, viewer.aimX - viewer.x);
+    const head = viewer.face + clamp(turn(viewer.face, look), -1.2, 1.2);
+    if (Math.abs(turn(head, Math.atan2(dy, dx))) > HALF_CONE) return 0;
+  }
+  if (smoky(world, viewer.x, viewer.y, target.x, target.y)) return 0;
+  const [ex, ey, ez] = eye(viewer);
+  let seen = 0;
+  // Head, chest, hips, and either shoulder: a corner shows a part of a man.
+  const top = target.z + eyeHeight(target), nx = -dy / Math.max(0.1, d) * 0.2, ny = dx / Math.max(0.1, d) * 0.2;
+  const [tx, ty] = eye(target);
+  if (world.clearLine(ex, ey, ez, tx, ty, top)) seen += 0.3;
+  if (world.clearLine(ex, ey, ez, target.x + nx, target.y + ny, target.z + (top - target.z) * 0.75)) seen += 0.25;
+  if (world.clearLine(ex, ey, ez, target.x - nx, target.y - ny, target.z + (top - target.z) * 0.75)) seen += 0.25;
+  if (world.clearLine(ex, ey, ez, target.x, target.y, target.z + (top - target.z) * 0.5)) seen += 0.2;
+  // A hole shot at the gun's height is looked through by stooping to it.
+  if (seen === 0 && d < 30) {
+    const z = viewer.z + gunHeight(viewer);
+    if (world.clearLine(ex, ey, z, target.x, target.y, Math.min(z, target.z + eyeHeight(target) * 0.85))) seen = 0.3;
+  }
+  return seen;
+}
+
+/** Keeps how much of each person the player sees, for the picture and fairness. */
+export function sense(world, dt) {
+  const me = world.player;
+  if (!me) return;
+  if (world.steps % 3 === 0) {
+    world.mySight = sightOf(world, me);
+    for (const p of world.people) if (p !== me) p.shown = me.state === 'dead' ? 1 : shows(world, me, p, world.mySight);
+  }
+  for (const p of world.people) {
+    if (p === me) continue;
+    const to = (p.shown ?? 0) > 0.05 ? 1 : 0;
+    p.vis += clamp(to - p.vis, -dt * 4, dt * 9);
+    if (p.shown > 0.05) p.seenAt = world.time;
+  }
+}
+
+/**
+ * The outline of what an eye sees: `n` distances round the compass, into
+ * `out`, each to the first opaque matter or leaf.
+ */
+export function outline(world, x, y, z, reach, out) {
+  const n = out.length;
+  const leaves = world.doors.filter((d) => !d.gone && OPAQUE[d.m] && Math.hypot(d.x - x, d.y - y) < reach + d.length);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
+    let t = world.vox.see(x, y, z, dx, dy, 0, reach);
+    for (const d of leaves) {
+      const h = rayDoor(d, x, y, z, dx, dy, 0, t);
+      if (h) t = h.t;
+    }
+    out[i] = t;
+  }
+  return out;
+}
+
+/** Other heights (m) an eye may be put to, to look through a hole. */
+const STOOPS = [1.46, 1.39, 1.3];
+
+/**
+ * What an eye sees, holes counted: where the look at `z` is stopped, it is
+ * tried on from there through the same wall a little lower.
+ */
+export function outlook(world, x, y, z, reach, out) {
+  outline(world, x, y, z, reach, out);
+  if (z < 1.5) return out;
+  const n = out.length;
+  for (let i = 0; i < n; i++) {
+    if (out[i] >= reach) continue;
+    const a = (i / n) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a), from = Math.max(0, out[i] - 0.03);
+    let best = out[i];
+    for (const s of STOOPS) best = Math.max(best, from + world.seeFar(x + dx * from, y + dy * from, s, dx, dy, 0, reach - from));
+    out[i] = best;
+  }
+  return out;
+}
