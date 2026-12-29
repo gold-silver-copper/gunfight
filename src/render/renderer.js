@@ -5,7 +5,7 @@ import { clamp, lerp } from '../core/math.js';
 import { ITEMS } from '../data/catalogue.js';
 import { COUNT, GROUND_COLOURS, MATERIALS } from '../sim/materials.js';
 import { RES, TOP } from '../sim/voxels.js';
-import { rotate } from '../sim/bodies.js';
+import { boxes, rotate } from '../sim/bodies.js';
 import { leafAngle } from '../sim/doors.js';
 import { eyeHeight } from '../sim/people.js';
 import { outline } from '../sim/sight.js';
@@ -269,7 +269,7 @@ export class Renderer {
     for (const p of world.pieces) {
       if (!near(p.x, p.y, 3)) continue;
       const f = { x: rotate(p.q, [1, 0, 0]), y: rotate(p.q, [0, 1, 0]), z: rotate(p.q, [0, 0, 1]) };
-      for (const b of p.boxes) {
+      for (const b of (p.boxes ??= boxes(p.cells))) {
         const r = rotate(p.q, [b.x, b.y, b.z]);
         this.put([p.x + r[0], p.y + r[1], p.z + r[2]], [b.sx / 2, b.sy / 2, b.sz / 2], f, tint(MATERIALS[b.m & 127].colours[(Math.round(b.y * RES) & 3) === 0 ? 1 : 0]), { alone: -1 });
       }

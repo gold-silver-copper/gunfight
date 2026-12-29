@@ -159,15 +159,24 @@ export function explode(world, { x, y, z, charge, fragments = 0, reach = 12, by 
   world.waves.push({ x, y, z, charge, size, scars: fragments > 0, age: 0 });
 }
 
-/** Blasts on their way out: walls the step after, glass and scars the next. */
+/**
+ * Blasts on their way out: the near walls the step after, the far ones the
+ * next, then glass and scars. Returns whether walls were struck.
+ */
 export function waves(world) {
+  let struck = false;
   for (const w of world.waves) {
     w.age++;
     // Enough that a frag a metre from plywood clears it to over a man's height.
-    if (w.age === 2) burst(world, w.x, w.y, Math.max(w.z, 0.7), 2.5e6 * w.charge, 1.95 * w.size);
-    if (w.age === 3) shatter(world, w);
+    if (w.age === 2 || w.age === 3) {
+      const middle = 1.2 * w.size, near = w.age === 2;
+      burst(world, w.x, w.y, Math.max(w.z, 0.7), 2.5e6 * w.charge, near ? 0 : middle, near ? middle : 1.95 * w.size);
+      struck = true;
+    }
+    if (w.age === 4) shatter(world, w);
   }
-  world.waves = world.waves.filter((w) => w.age < 3);
+  world.waves = world.waves.filter((w) => w.age < 4);
+  return struck;
 }
 
 /** Glass goes much further off than walls do, and fragments pit the rest. */

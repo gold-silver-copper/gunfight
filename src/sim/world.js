@@ -225,6 +225,14 @@ export class World {
     this.stain(x + this.rng.range(-0.2, 0.2), y + this.rng.range(-0.2, 0.2), this.rng.range(0.2, 0.45), 'rubble', { m });
   }
 
+  /** Blood spreading under someone who lies dead. */
+  pool(p) {
+    if (this.steps % 24 !== p.id % 24 || !p.wounds.length || (p.pooled ?? 0) >= 14 || this.time - p.diedAt < 0.8) return;
+    p.pooled = (p.pooled ?? 0) + 1;
+    const at = p.parts[1].a, r = 0.05 + p.pooled * 0.016;
+    this.stain(at[0] + this.rng.normal() * r * 0.5, at[1] + this.rng.normal() * r * 0.5, r, 'blood');
+  }
+
   /** Blood thrown on past a body by what went through it. */
   spray(x, y, z, dx, dy, damage) {
     const n = Math.min(7, 2 + Math.floor(damage / 8));
@@ -328,15 +336,22 @@ export class World {
     rounds(this, DT);
     this.probe?.('rounds');
     this.ruptures();
-    waves(this);
-    collapse(this);
-    letGo(this);
+    // A step that breaks walls leaves asking what still stands to the next.
+    const struck = waves(this);
+    this.probe?.('shock');
+    if (!struck) {
+      collapse(this);
+      this.probe?.('collapse');
+      letGo(this);
+      this.probe?.('letting go');
+    }
     this.probe?.('collapse');
     pieces(this, DT);
     this.probe?.('pieces');
     for (const p of this.people) {
       vitals(this, p, DT);
       settleBody(this, p, DT);
+      if (p.state === 'dead') this.pool(p);
       if (p.ragdoll) ragdoll(this, p, DT);
       else pose(this, p);
     }

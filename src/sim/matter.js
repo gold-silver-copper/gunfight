@@ -74,11 +74,11 @@ export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36) 
 }
 
 /**
- * A blast: every voxel within `radius` metres gets what reaches its face there,
+ * A blast: every voxel `from` to `radius` metres off (reckoned by bricks) gets what reaches its face there,
  * thinning by the square of the way, and goes if that is more than its
  * material's price. What stands in front shelters what is behind it.
  */
-export function burst(world, x, y, z, energy, radius) {
+export function burst(world, x, y, z, energy, from, radius) {
   const v = world.vox, g = v.ground;
   const cx = x * RES, cy = y * RES, cz = z * RES + g, r = radius * RES;
   const face = energy / (4 * Math.PI);
@@ -90,7 +90,7 @@ export function burst(world, x, y, z, energy, radius) {
         const slot = v.index[v.brickAt(bx, by, bz)];
         if (slot === 0) continue;
         const mx = bx * 8 + 4 - cx, my = by * 8 + 4 - cy, mz = bz * 8 + 4 - cz, far = Math.max(1, Math.hypot(mx, my, mz));
-        if (far > r + 7) continue;
+        if (far > r + 7 || far < from * RES || (from === 0 && far >= r)) continue;
         // The most any voxel here can get; matter it cannot mark is passed over.
         const most = (face / Math.max(4, (far - 7) ** 2)) * 1.28;
         if (far > 7 && slot < 0 && most < KNOCK[-slot] * 0.35) continue;
@@ -131,7 +131,7 @@ export function burst(world, x, y, z, energy, radius) {
 }
 
 /** Voxels looked at in one step while asking what still stands. */
-const LOOKS = 9000;
+const LOOKS = 5000;
 
 /**
  * Drops whatever breaking left without footing. A big break is worked through

@@ -15,7 +15,7 @@ const SUB = 3;
 /** A piece no bigger than this stays whole: a chair falls as a chair. */
 const WHOLE = 9000;
 /** Voxels turned into falling pieces in one step; the rest hang a moment. */
-const A_STEP = 5000;
+const A_STEP = 2500;
 
 /** Lifts voxels out of the still matter, to fall as one or more pieces. */
 export function looseFrom(world, voxels) {
@@ -88,7 +88,7 @@ function addPiece(world, part) {
     q: [0, 0, 0, 1], w: [rng.range(-0.6, 0.6), rng.range(-0.6, 0.6), rng.range(-0.2, 0.2)],
     mass, cells, size,
     inertia: Math.max(1e-4, (mass * (size[0] ** 2 + size[1] ** 2 + size[2] ** 2)) / 18),
-    contacts: outer(cells), still: 0, age: 0, boxes: boxes(cells), version: 0, struck: 0,
+    contacts: outer(cells), still: 0, age: 0, boxes: null, version: 0, struck: 0,
   };
   blow(world, piece);
   world.pieces.push(piece);
@@ -127,10 +127,19 @@ function outer(cells) {
 
 /** Runs of like cells along x, so a piece is drawn with fewer boxes. */
 export function boxes(cells) {
-  const rows = [...cells].sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
+  // Ordered by one number each, which is far quicker than comparing cells.
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity;
+  for (const c of cells) { x0 = Math.min(x0, c[0]); y0 = Math.min(y0, c[1]); z0 = Math.min(z0, c[2]); }
+  const order = new Float64Array(cells.length);
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i];
+    order[i] = ((Math.round(c[2] - z0) * 1024 + Math.round(c[1] - y0)) * 1024 + Math.round(c[0] - x0)) * 65536 + i;
+  }
+  order.sort();
   const out = [];
   let run = null;
-  for (const c of rows) {
+  for (const key of order) {
+    const c = cells[key % 65536];
     if (run && run.y === c[1] && run.z === c[2] && run.m === c[3] && Math.abs(c[0] - run.x1 - 1) < 1e-3) run.x1 = c[0];
     else out.push((run = { x0: c[0], x1: c[0], y: c[1], z: c[2], m: c[3] }));
   }
