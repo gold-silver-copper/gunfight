@@ -177,11 +177,11 @@ for (const theme of ['open', 'cqb', 'office', 'home', 'warehouse', 'compound', '
   test(`${theme}, as it looks`, async ({ page }) => {
     const errors = watch(page);
     await page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ seenHelp: true })));
-    await page.goto(`/?theme=${theme}&seed=4&room=1`);
+    await page.goto(`/?here&theme=${theme}&seed=4&room=1`);
     await expect.poll(async () => (await status(page)).kind, { timeout: 60_000 }).toBe('quick');
     // Stand in the middle of the first site, everything shown.
     await page.evaluate(() => {
-      const { app } = globalThis.gunfight, s = app.session, r = s.g.rooms[0];
+      const s = globalThis.gunfight.app.far.host.session, r = s.g.rooms[0];
       const mid = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
       const at = [...r.open].sort((a, b) => Math.hypot(a.x - mid[0], a.y - mid[1]) - Math.hypot(b.x - mid[0], b.y - mid[1]))[0];
       s.me.x = at.x;
@@ -201,10 +201,10 @@ test('shots leave holes in the walls that show in the picture', async ({ page })
   test.setTimeout(200_000);
   const errors = watch(page);
   await light(page);
-  await page.goto('/?theme=home&seed=2&weather=sun');
+  await page.goto('/?here&theme=home&seed=2&weather=sun');
   await steps(page, 5);
   await page.evaluate(() => {
-    const s = globalThis.gunfight.app.session, z = s.g.rooms[0].zones.find((q) => q.name === 'living').r;
+    const s = globalThis.gunfight.app.far.host.session, z = s.g.rooms[0].zones.find((q) => q.name === 'living').r;
     s.me.hp = 1e5;
     s.me.x = (z[0] + z[2]) / 2 - 0.8;
     s.me.y = (z[1] + z[3]) / 2;

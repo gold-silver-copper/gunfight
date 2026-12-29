@@ -100,3 +100,33 @@ row('  routes in them', routes);
 row('  one route', single);
 const sum = (list, k) => list.reduce((n, q) => n + q[k], 0);
 console.log(`steps of thinking over 2 ms: ${slow.length}, ${((100 * sum(slow, 'spent')) / Math.max(1e-9, sum(slow, 'mind'))).toFixed(0)}% of their time is routes, ${(sum(slow, 'asked') / Math.max(1, slow.length)).toFixed(1)} routes each`);
+
+// What a page is told of each step costs, for a tree whose host plays apart.
+const link = await load('src/link/host.js').catch(() => null);
+if (link) {
+  const { Mirror } = await load('src/link/mirror.js');
+  let heard;
+  const host = new link.Host((a) => { heard = a; });
+  const ask = (ask, more = {}) => { host.hear({ id: 1, ask, ...more }); if (heard.error) throw new Error(heard.error); return heard.out; };
+  const telling = [], copying = [], taking = [];
+  for (const theme of ['home', 'market', 'office']) {
+    const m = new Mirror(structuredClone(ask('begin', { kind: 'quick', options: { seed: 2, theme } })));
+    const { teller } = host, tell = teller.tell.bind(teller);
+    let told = 0;
+    teller.tell = () => { const t = performance.now(), out = tell(); told = performance.now() - t; return out; };
+    for (let k = 0; k < 3000 && !m.over; k++) {
+      const { news } = ask('go', { intents: [null], view: { x: m.me.x, y: m.me.y, hw: 16, hh: 10 }, fallback: { hw: 16, hh: 10 }, watched: true });
+      let t = performance.now();
+      const copy = structuredClone(news);
+      copying.push(performance.now() - t);
+      telling.push(told);
+      t = performance.now();
+      m.take(copy[0]);
+      taking.push(performance.now() - t);
+    }
+  }
+  const mean = (list) => (list.reduce((a, b) => a + b, 0) / list.length).toFixed(3);
+  row('telling a step (host)', telling, `  mean ${mean(telling)}`);
+  row('copying it (both ends)', copying, `  mean ${mean(copying)}`);
+  row('taking it in (page)', taking, `  mean ${mean(taking)}`);
+}

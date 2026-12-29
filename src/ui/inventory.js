@@ -4,7 +4,7 @@
 import { ITEMS, spec } from '../data/catalogue.js';
 import { ARMOUR } from '../data/gear.js';
 import { CARTRIDGES, LOADS } from '../data/guns.js';
-import { canReach, cellsOf, count, figures, fits, has, near, split, unload } from '../sim/items.js';
+import { canReach, cellsOf, count, figures, fits, has, near } from '../sim/items.js';
 import { loaded } from '../sim/weapon.js';
 import { h, fill } from './dom.js';
 import { icon } from './icons.js';
@@ -14,9 +14,11 @@ const SLOT_NAMES = { head: 'Head', face: 'Face', ears: 'Ears', hat: 'Hat', under
 const HOLDS = ['rig', 'carrier', 'legs', 'coat', 'top', 'pack'];
 
 export class Inventory {
-  constructor(root, act) {
+  /** `act` is given what the hands are to do; `ask` does a thing at once and promises why not. */
+  constructor(root, act, ask) {
     this.root = root;
     this.act = act;
+    this.ask = ask;
     this.open = false;
     this.drag = null;
     this.note = h('div.inv-note');
@@ -241,9 +243,6 @@ export class Inventory {
     const w = this.world;
     if (code === 'turn') return this.turn();
     if (!this.over || !canReach(w, w.player, this.over)) return;
-    const r = code === 'unload' ? unload(w, w.player, this.over) : split(w, w.player, this.over);
-    fill(this.note, r.ok ? '' : `${r.why[0].toUpperCase()}${r.why.slice(1)}`);
-    this.key = '';
-    this.draw();
+    this.ask(code, this.over).then((why) => fill(this.note, why && `${why[0].toUpperCase()}${why.slice(1)}`));
   }
 }
