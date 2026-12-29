@@ -1,0 +1,175 @@
+// Damage, armour, bleeding, shock, and the treatment of all three.
+
+import { clamp } from '../core/math.js';
+import { ARMOUR } from '../data/gear.js';
+import { ITEMS } from '../data/catalogue.js';
+import { DOWN_HP, ZONES, ZONE_OF, PARTS } from './people.js';
+import { dropAt } from './items.js';
+import { fallen } from './ragdoll.js';
+
+const WOUND_MOST = 2.5, DOWN_BLEED = 0.6, PLAYER_TAKES = 0.7;
+const LIMB = { upperArmL: 'armL', forearmL: 'armL', handL: 'armL', upperArmR: 'armR', forearmR: 'armR', handR: 'armR', thighL: 'legL', shinL: 'legL', footL: 'legL', thighR: 'legR', shinR: 'legR', footR: 'legR' };
+export const limbOf = (part) => LIMB[part] ?? null;
+
+/** What a person wears over a part, outermost first, facing the way hit. */
+function cover(world, p, part, fromFront) {
+  const out = [];
+  const add = (id) => {
+    const i = id && world.items.get(id);
+    if (i && ITEMS.get(i.def).armour) out.push(i);
+  };
+  if (part === 'head') {
+    if (fromFront) add(p.worn.face);
+    add(p.worn.head);
+  }
+  if (part === 'torso') {
+    const carrier = p.worn.carrier;
+    if (carrier) {
+      for (const i of world.items.where((q) => q.at === 'plate' && q.in === carrier)) if (i.place.n === (fromFront === null ? 2 : fromFront ? 0 : 1) || (fromFront === null && i.place.n === 3)) add(i.id);
+    }
+    add(p.worn.vest);
+  }
+  if (part === 'pelvis') add(p.worn.vest);
+  return out;
+}
+
+/**
+ * A round or fragment meets a body. Returns { damage, through } with armour's
+ * share taken; worn pieces lose a hit each time they are struck.
+ */
+export function armourMeets(world, p, part, dx, dy, threat, damage) {
+  const front = Math.cos(p.face) * -dx + Math.sin(p.face) * -dy;
+  const side = front > 0.45 ? true : front < -0.45 ? false : null;
+  let left = damage, stopped = false;
+  for (const i of cover(world, p, part, side)) {
+    const a = ARMOUR[ITEMS.get(i.def).armour];
+    if (i.wear >= a.hits) continue;
+    i.wear++;
+    world.emit({ kind: 'plate', x: p.x, y: p.y, z: p.z + 1.2, by: p.id, hard: a.stops >= 2 });
+    if (threat <= a.stops) {
+      left *= a.blunt;
+      stopped = true;
+      threat = -1;
+    } else left *= a.through;
+  }
+  return { damage: left, stopped };
+}
+
+/** Takes a hit: { damage, part, x, y, z, dx, dy, by, gun, cause, bleed }. */
+export function hurt(world, p, hit) {
+  if (p.state === 'dead') return;
+  const part = hit.part ?? 'torso';
+  const zone = ZONES[ZONE_OF[PARTS.indexOf(part)]] ?? ZONES.torso;
+  let damage = hit.damage * (hit.flat ? 1 : zone.damage);
+  if (p === world.player) damage *= PLAYER_TAKES;
+  if (!(damage > 0.05)) return;
+  p.hp -= damage;
+  const rate = hit.stopped ? 0 : Math.min(WOUND_MOST, damage * zone.bleed * (hit.bleed ?? 1));
+  if (rate > 0.03) p.wounds.push({ part, rate, damage, tied: false, open: true, at: world.time });
+  const limb = LIMB[part];
+  if (limb && !hit.stopped) p.limbs[limb] = Math.min(1, p.limbs[limb] + damage / 45);
+  if (part === 'torso' && !hit.stopped && damage > 12) p.limbs.lung = Math.min(1, p.limbs.lung + damage / 90);
+  p.shock = Math.min(1, p.shock + damage / 260);
+  p.flinch = 0.3;
+  p.flinchA = Math.atan2(hit.dy ?? 0, hit.dx ?? 0);
+  p.recoil.vp += world.rng.range(0.3, 0.9) * Math.min(1, damage / 20);
+  p.recoil.vy += world.rng.range(-0.9, 0.9) * Math.min(1, damage / 20);
+  p.lastHit = { by: hit.by ?? null, gun: hit.gun ?? null, cause: hit.cause ?? 'a round', part, damage, far: hit.far ?? 0, at: world.time };
+  p.struckAt = world.time;
+  world.emit({ kind: 'wounded', x: hit.x ?? p.x, y: hit.y ?? p.y, z: hit.z ?? p.z + 1, person: p.id, by: hit.by ?? null, damage, dx: hit.dx ?? 0, dy: hit.dy ?? 0, stopped: !!hit.stopped });
+  // A hit breaks off what the hands were doing to a wound.
+  if (p.task?.kind === 'treat') p.task = null;
+  if (p.hp <= 0) return die(world, p, hit);
+  if (p.hp <= DOWN_HP && p.state === 'up') goDown(world, p);
+}
+
+function goDown(world, p) {
+  p.state = 'down';
+  p.vault = null;
+  p.downFor = 0;
+  if (p.task) p.task = null;
+  world.emit({ kind: 'down', x: p.x, y: p.y, z: 0.4, person: p.id });
+}
+
+export function die(world, p, hit = {}) {
+  if (p.state === 'dead') return;
+  p.state = 'dead';
+  p.hp = 0;
+  p.task = null;
+  p.torch = false;
+  p.killedBy = p.lastHit ?? { cause: hit.cause ?? 'blood loss', part: null, at: world.time };
+  p.diedAt = world.time;
+  if (p.hands) {
+    const gun = world.items.get(p.hands);
+    if (gun) dropAt(world, gun, p.x + Math.cos(p.face) * 0.4, p.y + Math.sin(p.face) * 0.4);
+  }
+  fallen(world, p, hit);
+  world.emit({ kind: 'died', x: p.x, y: p.y, z: 0.5, person: p.id, by: hit.by ?? p.lastHit?.by ?? null });
+}
+
+export const bleeding = (p) => p.wounds.reduce((s, w) => s + (w.open ? w.rate * (w.tied ? 0 : 1) : 0), 0);
+export const openWounds = (p) => p.wounds.filter((w) => w.open && !w.tied).length;
+
+/** Bleeding, shock and recovery for one step. */
+export function vitals(world, p, dt) {
+  if (p.state === 'dead') return;
+  const rate = bleeding(p);
+  let loss = rate;
+  if (p.state === 'down' && p.team !== 'player') {
+    p.downFor += dt;
+    // Someone down who is bleeding goes on bleeding hard until dressed.
+    if (rate > 0) loss = Math.max(DOWN_BLEED, rate);
+  }
+  p.hp -= loss * dt;
+  p.blood = clamp(p.blood - loss * dt * 0.006 + (rate === 0 ? dt * 0.002 : 0), 0, 1);
+  p.shock = clamp(p.shock + (rate > 0 ? rate * dt * 0.012 : -dt * 0.03), 0, 1);
+  if (rate > 0) {
+    p.dripped = (p.dripped ?? 0) + dt * (0.6 + rate * 1.6);
+    if (p.dripped > 1) {
+      p.dripped = 0;
+      world.stain(p.x, p.y, 0.05 + Math.min(0.12, rate * 0.05), 'blood', p.state === 'down' ? { smear: p.face } : {});
+      world.trail(p);
+    }
+  }
+  if (p.hp <= 0) return die(world, p, { cause: 'blood loss' });
+  if (p.state === 'down' && rate === 0) {
+    p.hp = Math.min(DOWN_HP + 6, p.hp + dt * 0.9);
+    if (p.hp > DOWN_HP + 4 && p.shock < 0.75 && !p.surrendered) {
+      p.state = 'up';
+      p.stagger = 0.8;
+      world.emit({ kind: 'rose', x: p.x, y: p.y, z: 0.6, person: p.id });
+    }
+  }
+}
+
+/** What a medical item would treat next, or null. */
+export function treats(p, d) {
+  const open = p.wounds.filter((w) => w.open && !w.tied).sort((a, b) => b.rate - a.rate);
+  if (d.treats === 'dress') return open[0] ?? null;
+  if (d.treats === 'tourniquet') return open.find((w) => LIMB[w.part]) ?? null;
+  if (open[0]) return open[0];
+  const worst = Object.entries(p.limbs).sort((a, b) => b[1] - a[1])[0];
+  if (worst[1] > 0.05) return { limb: worst[0] };
+  return p.hp < 60 ? { hp: true } : null;
+}
+
+/** One finished use of a medical item on a person. */
+export function apply(world, p, item, wound) {
+  const d = ITEMS.get(item.def);
+  if (wound.limb) {
+    p.limbs[wound.limb] = Math.max(0, p.limbs[wound.limb] - 0.45);
+    item.uses -= 15;
+  } else if (wound.hp) {
+    p.hp = Math.min(60, p.hp + 8);
+    item.uses -= 15;
+  } else if (d.treats === 'tourniquet') {
+    const limb = LIMB[wound.part];
+    for (const w of p.wounds) if (LIMB[w.part] === limb) w.tied = true;
+    item.uses -= 1;
+  } else {
+    wound.open = false;
+    item.uses -= d.treats === 'kit' ? 20 : 1;
+  }
+  world.emit({ kind: 'handled', what: 'bandage', x: p.x, y: p.y, z: 1, by: p.id });
+  if (item.uses <= 0) world.useUp(item);
+}
