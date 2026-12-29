@@ -10,7 +10,7 @@ import { Nav } from './nav.js';
 import { eye, eyeHeight, makePerson, pose, settleBody, walk } from './people.js';
 import { Items, dropAt, lift, near } from './items.js';
 import { collapse } from './matter.js';
-import { pieces } from './bodies.js';
+import { letGo, pieces } from './bodies.js';
 import { doors, handle, leafAngle, leafEnd, nearestDoor, slideDoors } from './doors.js';
 import { rounds } from './rounds.js';
 import { explode, smoky, smokeAt, thrown } from './blasts.js';
@@ -51,6 +51,7 @@ export class World {
     this.smokes = [];
     this.strain = new Map();
     this.loosened = [];
+    this.falling = [];
     this.events = [];
     this.sounds = [];
     this.stains = [];
@@ -324,6 +325,7 @@ export class World {
     this.probe?.('rounds');
     this.ruptures();
     collapse(this);
+    letGo(this);
     this.probe?.('collapse');
     pieces(this, DT);
     this.probe?.('pieces');

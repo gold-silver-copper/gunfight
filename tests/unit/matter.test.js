@@ -5,6 +5,10 @@ import { MAT, MATERIALS } from '../../src/sim/materials.js';
 import { VOX } from '../../src/sim/voxels.js';
 import { strike } from '../../src/sim/matter.js';
 import { after, launch } from '../../src/sim/rounds.js';
+import { Rng } from '../../src/core/rng.js';
+import { PROPS } from '../../src/data/props.js';
+import { Lay } from '../../src/map/lay.js';
+import { explode } from '../../src/sim/blasts.js';
 import { def } from '../../src/data/catalogue.js';
 import { CARTRIDGES, LOADS } from '../../src/data/guns.js';
 
@@ -101,4 +105,38 @@ test('a rifle round goes through plasterboard and leaves a hole to see through',
   w.step();
   assert.ok(w.rounds.length === 0 || w.rounds[0].x > 10.1);
   assert.ok(w.vox.clear(9, 8, 1.4, 11, 8, 1.4));
+});
+
+test('nothing is laid hanging in the air: every prop and every site stands by itself', () => {
+  for (const name of Object.keys(PROPS)) {
+    const L = new Lay(24, 16), w = new World({ w: 24, h: 16, seed: 3 });
+    L.world = w;
+    L.prop(name, 12, 8, 0, new Rng(5));
+    w.ready();
+    const g = w.vox.ground;
+    for (let z = g; z < w.vox.nz; z += 2) for (let y = 128; y < 384; y += 3) for (let x = 250; x < 520; x += 3) if (w.vox.raw(x, y, z)) w.loosened.push([x, y, z - 1]);
+    for (let k = 0; k < 200 && w.loosened.length > 0; k++) w.step();
+    assert.equal(w.pieces.length, 0, `${name} falls when touched`);
+  }
+});
+
+test('a grenade by a thin wall opens a way through; brick keeps standing', () => {
+  for (const [m, thick, open] of [['drywall', 0.03, true], ['plywood', 0.03, true], ['concrete', 0.2, false]]) {
+    const w = field(m, thick);
+    explode(w, { x: 9, y: 8, z: 0.2, charge: 0.25, fragments: 800, reach: 15 });
+    for (let k = 0; k < 240; k++) w.step();
+    const way = w.nav.route(8.5, 8, 11.5, 8, { most: 600 });
+    assert.equal(!!way, open, m);
+  }
+});
+
+test('a wall cut off at its foot comes down in more than one step, and all of it', () => {
+  const w = field('brick');
+  w.vox.box(9.9, 1.9, 0.3, 10.4, 14.1, 0.5, 0);
+  for (let y = 70; y < 440; y += 8) w.loosened.push([322, y, w.vox.ground + 15]);
+  let most = 0;
+  for (let k = 0; k < 900; k++) { w.step(); most = Math.max(most, w.pieces.length); }
+  assert.ok(most > 5, `${most} pieces`);
+  assert.equal(w.vox.at(10.1, 8, 2.4), 0);
+  assert.ok(w.finite());
 });

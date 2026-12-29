@@ -12,25 +12,53 @@ const LIVE = 64;
 const WIDEST = 26;
 const SUB = 3;
 
-/** Lifts voxels out of the still matter as one or more falling pieces. */
+/** A piece no bigger than this stays whole: a chair falls as a chair. */
+const WHOLE = 9000;
+/** Voxels turned into falling pieces in one step; the rest hang a moment. */
+const A_STEP = 5000;
+
+/** Lifts voxels out of the still matter, to fall as one or more pieces. */
 export function looseFrom(world, voxels) {
-  const v = world.vox;
-  const parts = new Map();
+  if (voxels.length <= WHOLE) {
+    world.falling.push(voxels);
+    return;
+  }
+  // Big things come apart along ragged lines, not on a grid.
+  const parts = new Map(), salt = world.rng.int(0, 1e6);
+  const rough = (x, y, z) => {
+    const h = Math.imul((x >> 2) * 73856093 ^ (y >> 2) * 19349663 ^ (z >> 2) * 83492791 ^ salt, 1274126177);
+    return ((h ^ (h >>> 15)) & 15) - 8;
+  };
   for (const p of voxels) {
-    const key = `${Math.floor(p[0] / WIDEST)},${Math.floor(p[1] / WIDEST)},${Math.floor(p[2] / WIDEST)}`;
+    const j = rough(p[0], p[1], p[2]);
+    const key = Math.floor((p[0] + j) / WIDEST) + 512 * (Math.floor((p[1] - j) / WIDEST) + 512 * Math.floor((p[2] + j) / WIDEST));
     let part = parts.get(key);
     if (!part) parts.set(key, (part = []));
-    part.push([p[0], p[1], p[2], v.raw(p[0], p[1], p[2])]);
+    part.push(p);
   }
-  for (const p of voxels) v.set(p[0], p[1], p[2], 0);
-  for (const part of parts.values()) {
+  // From the bottom up, so it is seen to give way.
+  world.falling.push(...[...parts.values()].sort((m, n) => m[0][2] - n[0][2]));
+}
+
+/** Lets go of what has been found hanging, a few thousand voxels a step. */
+export function letGo(world) {
+  const v = world.vox;
+  let done = 0;
+  while (world.falling.length > 0 && done < A_STEP) {
+    const part = [];
+    for (const [x, y, z] of world.falling.shift()) {
+      const m = v.raw(x, y, z);
+      if (m === 0) continue;
+      part.push([x, y, z, m]);
+      v.set(x, y, z, 0);
+    }
+    done += part.length;
+    if (part.length === 0) continue;
     // A few crumbs are dust, not a body.
     if (part.length < 6) {
       const [x, y, z, m] = part[0];
       world.emit({ kind: 'crumbs', x: x * VOX, y: y * VOX, z: (z - v.ground) * VOX, m: m & 127, count: part.length });
-      continue;
-    }
-    addPiece(world, part);
+    } else addPiece(world, part);
   }
   while (world.pieces.length > LIVE) settle(world, world.pieces.shift());
 }
