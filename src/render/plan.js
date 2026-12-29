@@ -21,6 +21,13 @@ const roll = (x, y, s = 0) => {
   return ((h ^ (h >>> 15)) >>> 3) & 255;
 };
 
+/** Slow rolls run together: patches with ragged, unsquare edges. */
+function patch(x, y) {
+  const u = x / 40, v = y / 40, a = Math.floor(u), b = Math.floor(v), s = u - a, t = v - b;
+  const top = roll(a, b, 2) * (1 - s) + roll(a + 1, b, 2) * s, low = roll(a, b + 1, 2) * (1 - s) + roll(a + 1, b + 1, 2) * s;
+  return top * (1 - t) + low * t + (roll(x >> 1, y >> 1, 4) - 128) * 0.12;
+}
+
 /** Which of a material's three tones a pixel has: mostly the first. */
 function tone(pattern, x, y) {
   switch (pattern) {
@@ -37,7 +44,7 @@ function tone(pattern, x, y) {
 /** The same for what the ground is surfaced with, by GROUND id. */
 function floorTone(g, x, y) {
   switch (g) {
-    case 0: { const n = roll(x >> 1, y >> 2); return n > 246 ? 2 : n < 12 || roll(x >> 5, y >> 5, 2) > 200 ? 1 : 0; }
+    case 0: { const n = roll(x >> 1, y >> 2); return n > 246 ? 2 : n < 12 || patch(x, y) > 166 ? 1 : 0; }
     case 1: case 3: { const n = roll(x >> 1, y >> 1); return n > 238 ? 2 : n < 22 ? 1 : 0; }
     case 2: return roll(x >> 1, y >> 1) > 247 ? 2 : 0;
     case 4: return x % 96 === 0 || y % 96 === 0 ? 1 : roll(x >> 1, y >> 1) > 250 ? 1 : 0;

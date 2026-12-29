@@ -64,12 +64,12 @@ vec3 lamps(vec2 p) {
 /* Light in a few steps, woven where two meet. */
 vec3 steps(vec3 l, ivec2 p) {
   float m = max(l.r, max(l.g, l.b));
-  if (m < 0.001) return l;
+  if (m < 0.02) return vec3(0.0);
   float q = floor(m * 7.0 + 0.5 + (weave(p) - 0.5) * 0.4) / 7.0;
-  return l * (max(q, 0.09) / m);
+  return l * (q / m);
 }
 vec3 shown(vec3 c, vec3 light, vec2 at, ivec2 p, bool s) {
-  vec3 o = c * steps(light, p);
+  vec3 o = c * light;
   if (!s) o = mix(vec3(dot(o, vec3(0.3, 0.55, 0.15))), o, 0.35) * vec3(0.36, 0.4, 0.47);
   float f = 1.0 - exp(-(length(at - uEye) + 2.2) * uFog.w);
   f = floor(f * 6.0 + weave(p)) / 6.0;
@@ -129,7 +129,7 @@ void main() {
     }
     light += uSun * lit;
   }
-  light += lamps(at);
+  light += steps(lamps(at), p);
   oColour = vec4(shown(c, light, at, p, seen(at, h > 30.0 ? 0.36 : 0.1)), 0.0);
   gl_FragDepth = depthOf(h / 32.0);
 }`;
@@ -184,7 +184,7 @@ void main() {
   else if (pattern > 1.5 && pattern < 2.5) c *= ((v.x / 2 + v.y / 2) & 1) == 0 ? 0.75 : 1.1;
   else if (pattern > 2.5 && (v.y / 2) % 4 == 1) c = vec3(0.9, 0.92, 0.84);
   c *= vUp > 0.6 ? 1.0 : 0.74;
-  vec3 light = (roofed(vWorld.xy) ? uIndoor : uSky + uSun) + lamps(vWorld.xy);
+  vec3 light = (roofed(vWorld.xy) ? uIndoor : uSky + uSun) + steps(lamps(vWorld.xy), p);
   oColour = vec4(max(shown(c, light, vWorld.xy, p, s), c * min(glow, 1.0)), vColour.a);
 }`;
 
@@ -229,8 +229,8 @@ void main() {
   }
   // Thin smoke is fewer pixels, not paler ones.
   if (weave(p) >= a) discard;
-  vec3 light = (roofed(vWorld.xy) ? uIndoor : uSky + uSun) + lamps(vWorld.xy);
-  oColour = vec4(vColour.rgb * mix(steps(light, p), vec3(1.0), vMore.x), 0.0);
+  vec3 light = (roofed(vWorld.xy) ? uIndoor : uSky + uSun) + steps(lamps(vWorld.xy), p);
+  oColour = vec4(vColour.rgb * mix(light, vec3(1.0), vMore.x), 0.0);
 }`;
 
 export const LIGHT_V = `${HEAD}
