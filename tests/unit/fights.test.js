@@ -71,6 +71,23 @@ test('one who sees tells the squad, half pin and half come round the side', () =
   assert.ok(quarters.size >= 2, `from ${quarters.size} sides`);
 });
 
+test('squads that cannot press give up their turn to those who can', () => {
+  const { w, me, squad, run } = field(), rng = new Rng(4);
+  // Two more squads close by, attacking when all of them go down for good.
+  const fallen = [[26, 30], [34, 30]].map(([x, y]) => {
+    const two = [0, 1].map((k) => addHostile(w, rng, { x, y: y + k * 2, kind: 'rifleman', posture: 'free' }));
+    muster(w, two, { reach: 99 });
+    w.squads[w.squads.length - 1].plan = 'assault';
+    return two;
+  }).flat();
+  for (const p of fallen) Object.assign(p, { state: 'down', hp: 15, wounds: [{ part: 'thighL', rate: 0.0001, damage: 1, tied: false, open: true, at: 0 }] });
+  const news = () => ({ id: me.id, x: me.x, y: me.y, at: w.time });
+  w.sky.fog = 1;
+  const orders = new Set();
+  run(4, () => { for (const p of fallen) p.hp = 15; for (const q of w.squads) q.news = news(); for (const p of squad) if (p.mind.order) orders.add(p.mind.order.do); });
+  assert.ok(orders.has('flank') || orders.has('assault'), `only ${[...orders]}`);
+});
+
 test('a squad that has lost someone looks in different places', () => {
   const { w, me, squad, run } = field();
   me.x = 55;

@@ -12,7 +12,7 @@ const EVERY = 12;
 const REMEMBER = 25, FRESH = 4;
 /** How long flankers are waited for, and a fight goes on before help is called (s). */
 const PATIENCE = 12, ALONE = 5;
-/** At most this many squads press at once; the rest keep their distance. */
+/** This many squads press at once, those nearest; the rest keep their distance. */
 const PRESSING = 2;
 const HELP_FROM = 60;
 
@@ -20,7 +20,7 @@ const HELP_FROM = 60;
 export function muster(world, people, { reach = 40, walks = false } = {}) {
   if (people.length === 0) return;
   const home = { x: people.reduce((s, p) => s + p.x, 0) / people.length, y: people.reduce((s, p) => s + p.y, 0) / people.length };
-  world.squads.push({ id: world.nextId++, of: people.map((p) => p.id), began: people.length, home, reach, walks, plan: 'calm', news: null, at: null, since: 0, called: false, turn: 0 });
+  world.squads.push({ id: world.nextId++, of: people.map((p) => p.id), began: people.length, home, reach, walks, plan: 'calm', news: null, at: null, since: 0, called: false, turn: 0, up: people.length, where: home });
 }
 
 /** Every squad's turn to decide, a few at a time. */
@@ -36,7 +36,9 @@ function decide(world, q) {
   const of = q.of.map((id) => world.person(id)).filter((p) => p?.mind && p.state !== 'dead' && !p.surrendered && !p.escaped);
   q.of = of.map((p) => p.id);
   const up = of.filter((p) => p.state === 'up'), now = world.time;
-  if (up.length === 0) return;
+  q.up = up.length;
+  if (up.length > 0) q.where = { x: up[0].x, y: up[0].y };
+  else return void (q.plan = 'down');
   for (const { mind: { foe } } of up) if (foe && (!q.news || foe.at > q.news.at)) q.news = { id: foe.id, x: foe.x, y: foe.y, at: foe.at };
   if (q.news && now - q.news.at > REMEMBER) q.news = null;
   if (!q.news) return calm(world, q, up);
@@ -45,7 +47,9 @@ function decide(world, q) {
   tell(world, q, up);
   if (q.began > 2 && up.length * 2 <= q.began && fallBack(world, q, up)) return;
   if (age > FRESH) return search(world, q, up);
-  if (!attacking(q) && world.squads.filter((o) => o !== q && attacking(o)).length >= PRESSING) return plan(q, 'wait', up, now);
+  // Asked afresh each time of who is nearer, so no squad can keep a turn it does not use.
+  const nearer = world.squads.filter((o) => o !== q && o.up > 0 && o.news && now - o.news.at < FRESH && apart(o.where, q.news) < apart(q.where, q.news));
+  if (nearer.length >= PRESSING) return plan(q, 'wait', up, now);
   if (!attacking(q) || apart(q.news, q.at) > 9) return attack(world, q, up);
   if (!q.called && now - q.since > ALONE) callHelp(world, q, up[0]);
   const flank = up.filter((p) => p.mind.order?.do === 'flank');
@@ -68,8 +72,8 @@ function calm(world, q, up) {
   if (q.plan !== 'calm') {
     q.plan = 'calm';
     q.called = false;
-    for (const p of up) p.mind.order = null;
   }
+  for (const p of up) p.mind.order = null;
   if (!q.walks) return;
   const [first, ...rest] = up;
   q.home = { x: first.x, y: first.y };
