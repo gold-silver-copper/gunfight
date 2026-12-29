@@ -31,9 +31,12 @@ export class Teller {
   ground() {
     const w = this.world, v = w.vox, n = w.nav;
     v.dirty.clear();
+    // With room for more, so the first hole does not make the page copy it all.
+    const store = new Uint8Array(Math.ceil(v.used * 1.25 + 1024) * 512);
+    store.set(v.store.subarray(0, v.used * 512));
     return {
       w: w.w, h: w.h, ground: w.ground.slice(), roof: w.roof.slice(), sky: w.sky, stains: w.stains, stores: w.stores.map((i) => i.id),
-      vox: { index: v.index.slice(), store: v.store.slice(0, v.used * 512), used: v.used, free: v.free }, nav: { fine: n.fine.slice(), level: n.level.slice(), way: n.way.slice() },
+      vox: { index: v.index.slice(), store, used: v.used, free: v.free }, nav: { fine: n.fine.slice(), level: n.level.slice(), way: n.way.slice() },
     };
   }
 

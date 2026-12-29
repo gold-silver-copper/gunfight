@@ -11,8 +11,8 @@ import { bindQuick } from '../sim/loadout.js';
 import { Teller } from './tell.js';
 
 const SESSIONS = { quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o), days: ({ seed, ...o }) => new Days(seed, o) };
-/** Steps of the fight played to nobody, and the longest (ms) a page waits for them. */
-const REHEARSAL = 900, WAIT = 300;
+/** Steps of the fight played to nobody. */
+const REHEARSAL = 900;
 
 export class Host {
   /** `answer` is called with every answer and what of it may be handed over. */
@@ -34,7 +34,6 @@ export class Host {
   }
 
   begin({ kind, options }) {
-    this.rehearse(WAIT);
     return this.take(SESSIONS[kind](options));
   }
 

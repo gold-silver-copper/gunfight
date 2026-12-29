@@ -55,8 +55,7 @@ if (process.argv[3] === 'rehearsed') {
   let heard;
   const host = new link.Host((a) => { heard = a; });
   const began = performance.now();
-  if (ms === 0) host.practice = null;
-  else if (ms > 1000) host.rehearse(ms);
+  if (ms > 0) host.rehearse(ms);
   host.hear({ id: 1, ask: 'begin', kind: 'quick', options: { seed: +process.argv[5], theme: process.argv[6] } });
   const waited = performance.now() - began, times = [];
   for (let k = 0; k < 2000 && !heard.error && !host.session.over; k++) {
@@ -64,7 +63,7 @@ if (process.argv[3] === 'rehearsed') {
     host.hear({ id: 1, ask: 'go', intents: [null], view: { x: me.x, y: me.y, hw: 16, hh: 10 }, fallback: { hw: 16, hh: 10 }, watched: true });
     times.push(heard.out.news[0].cost);
   }
-  row(`${process.argv[6]} ${process.argv[5]}, ${ms === 0 ? 'none' : ms > 1000 ? 'all of it' : 'as on a link'}`, times, `  ready in ${waited.toFixed(0)} ms`);
+  row(`${process.argv[6]} ${process.argv[5]}, ${ms === 0 ? 'unrehearsed' : 'rehearsed'}`, times, `  ready in ${waited.toFixed(0)} ms`);
   process.exit(0);
 }
 
