@@ -1,0 +1,377 @@
+// The world: every fact of a fight in one object, moved on in fixed steps of a
+// sixtieth of a second. The same seed and the same intents give the same fight.
+
+import { clamp } from '../core/math.js';
+import { Rng } from '../core/rng.js';
+import { ITEMS } from '../data/catalogue.js';
+import { GROUND, MAT, OPAQUE } from './materials.js';
+import { Voxels } from './voxels.js';
+import { Nav } from './nav.js';
+import { eye, eyeHeight, makePerson, pose, settleBody, walk } from './people.js';
+import { Items, dropAt, lift, near } from './items.js';
+import { collapse } from './matter.js';
+import { pieces } from './bodies.js';
+import { doors, handle, leafAngle, leafEnd, nearestDoor, slideDoors } from './doors.js';
+import { rounds } from './rounds.js';
+import { explode, smoky, smokeAt, thrown } from './blasts.js';
+import { armourMeets, hurt, vitals } from './health.js';
+import { ragdoll } from './ragdoll.js';
+import { hands } from './weapon.js';
+import { hear } from './hearing.js';
+import { sense, sightOf } from './sight.js';
+import { think } from './bots.js';
+
+export const HZ = 60;
+export const DT = 1 / HZ;
+const CELL = 8;
+
+export class World {
+  constructor({ w, h, seed }) {
+    this.seed = seed;
+    this.rng = new Rng(seed ^ 0x5bd1e995);
+    this.vox = new Voxels(w, h, MAT.earth);
+    this.w = this.vox.w;
+    this.h = this.vox.h;
+    /** What the ground is surfaced with, eight cells a metre. */
+    this.gw = Math.round(this.w * CELL);
+    this.gh = Math.round(this.h * CELL);
+    this.ground = new Uint8Array(this.gw * this.gh).fill(GROUND.turf);
+    /** Which floor is under a roof (rain, echo and daylight ask). */
+    this.roof = new Uint8Array(this.gw * this.gh);
+    this.groundVersion = 1;
+    this.nav = null;
+    this.people = [];
+    this.player = null;
+    this.items = new Items();
+    this.doors = [];
+    this.lamps = [];
+    this.rounds = [];
+    this.thrown = [];
+    this.pieces = [];
+    this.smokes = [];
+    this.strain = new Map();
+    this.loosened = [];
+    this.events = [];
+    this.sounds = [];
+    this.stains = [];
+    this.casings = [];
+    this.trails = [];
+    this.glass = new Set();
+    this.rooms = [];
+    this.notes = [];
+    this.fuel = new Map();
+    this.nextId = 1;
+    this.steps = 0;
+    this.time = 0;
+    this.shots = 0;
+    this.sightVersion = 0;
+    this.sky = { name: 'noon', daylight: 0.9, cloud: 0.3, warmth: 0, green: 0, fog: 0, rain: 0, snow: 0, indoors: false };
+    /** What the player's picture shows, for the fairness rule (half extents). */
+    this.view = { x: 0, y: 0, hw: 16, hh: 10 };
+    this.fallback = { hw: 16, hh: 10 };
+    this.flankers = 0;
+    /** Set by a mode to answer F where there is no item or door. */
+    this.onInteract = null;
+    this.onEat = null;
+  }
+
+  /** Reads the walking grid once the matter is laid. */
+  ready() {
+    this.nav = new Nav(this.vox);
+    for (let i = 0; i < this.roof.length; i++) if (this.roof[i]) this.hasRoof = true;
+  }
+
+  emit(event) {
+    event.step = this.steps;
+    this.events.push(event);
+  }
+
+  person(id) {
+    for (const p of this.people) if (p.id === id) return p;
+    return null;
+  }
+
+  add(options) {
+    const p = makePerson(this, options);
+    this.people.push(p);
+    if (options.player) this.player = p;
+    return p;
+  }
+
+  hurt(p, hit) {
+    hurt(this, p, hit);
+  }
+
+  armourMeets(p, part, dx, dy, threat, damage) {
+    return armourMeets(this, p, part, dx, dy, threat, damage);
+  }
+
+  /** A line to the person at the keyboard. */
+  say(p, text) {
+    if (p === this.player) this.notes.push({ text, at: this.time });
+  }
+
+  groundAt(x, y) {
+    const a = Math.floor(x * CELL), b = Math.floor(y * CELL);
+    return a < 0 || b < 0 || a >= this.gw || b >= this.gh ? 0 : this.ground[a + this.gw * b];
+  }
+
+  roofed(x, y) {
+    const a = Math.floor(x * CELL), b = Math.floor(y * CELL);
+    return a >= 0 && b >= 0 && a < this.gw && b < this.gh && this.roof[a + this.gw * b] === 1;
+  }
+
+  surface(x0, y0, x1, y1, ground, roof = null) {
+    for (let b = Math.max(0, Math.round(y0 * CELL)); b < Math.min(this.gh, Math.round(y1 * CELL)); b++) {
+      for (let a = Math.max(0, Math.round(x0 * CELL)); a < Math.min(this.gw, Math.round(x1 * CELL)); a++) {
+        if (ground !== null) this.ground[a + this.gw * b] = ground;
+        if (roof !== null) this.roof[a + this.gw * b] = roof;
+      }
+    }
+    this.groundVersion++;
+  }
+
+  isGlass(m) {
+    return m === MAT.glass;
+  }
+
+  glassAt(x, y) {
+    return this.glass.has(Math.floor(x * 2) + 10000 * Math.floor(y * 2));
+  }
+
+  doorSlide(x, y, r, p) {
+    return slideDoors(this, x, y, r, p);
+  }
+
+  doorHit(ox, oy, oz, dx, dy, dz, most) {
+    return nearestDoor(this, ox, oy, oz, dx, dy, dz, most);
+  }
+
+  /** Whether a leaf crosses the way between two points at chest height. */
+  doorBetween(ax, ay, bx, by, z = 1.2) {
+    const l = Math.hypot(bx - ax, by - ay);
+    if (l < 1e-4 || this.doors.length === 0) return false;
+    return nearestDoor(this, ax, ay, z, (bx - ax) / l, (by - ay) / l, 0, l) !== null;
+  }
+
+  /** How far a look or a barrel reaches before matter or a leaf (m). */
+  seeFar(ox, oy, oz, dx, dy, dz, most) {
+    let t = this.vox.see(ox, oy, oz, dx, dy, dz, most);
+    const d = nearestDoor(this, ox, oy, oz, dx, dy, dz, t);
+    if (d && OPAQUE[d.m]) t = d.t;
+    return t;
+  }
+
+  /** Whether one point sees another past matter and leaves (smoke apart). */
+  clearLine(ax, ay, az, bx, by, bz) {
+    const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz);
+    return l < 1e-4 || this.seeFar(ax, ay, az, dx / l, dy / l, dz / l, l) >= l - 0.02;
+  }
+
+  smoky(ax, ay, bx, by) {
+    return smoky(this, ax, ay, bx, by);
+  }
+
+  smokeAt(x, y) {
+    return smokeAt(this, x, y);
+  }
+
+  /** What an eye at a person's place makes of the light. */
+  sightOf(p) {
+    return sightOf(this, p);
+  }
+
+  addLamp(x, y, { kind = 'warm', z = 2.25, on = true, power = 1 } = {}) {
+    this.lamps.push({ id: this.nextId++, x, y, z, kind, on, power });
+  }
+
+  lampHit(ox, oy, oz, dx, dy, dz, most) {
+    for (const l of this.lamps) {
+      if (!l.on && l.broken) continue;
+      const t = clamp((l.x - ox) * dx + (l.y - oy) * dy + (l.z - oz) * dz, 0, most);
+      if (Math.hypot(ox + dx * t - l.x, oy + dy * t - l.y, oz + dz * t - l.z) < 0.28) return l;
+    }
+    return null;
+  }
+
+  breakLamp(l, push) {
+    if (l.broken) return;
+    l.broken = true;
+    l.on = false;
+    this.sightVersion++;
+    this.emit({ kind: 'broke', x: l.x, y: l.y, z: l.z, m: MAT.glass, count: 8, push });
+  }
+
+  /** A mark on the ground; the picture paints it once and keeps it. */
+  stain(x, y, r, kind, more = {}) {
+    const mark = { x, y, r, kind, seed: this.rng.next(), ...more };
+    this.stains.push(mark);
+    this.emit({ kind: 'stain', ...mark, mark: kind });
+    if (this.stains.length > 3000) this.stains.splice(0, 500);
+  }
+
+  scorch(x, y, r) {
+    this.stain(x, y, r, 'soot');
+  }
+
+  rubble(x, y, breaks) {
+    this.stain(x + this.rng.range(-0.2, 0.2), y + this.rng.range(-0.2, 0.2), this.rng.range(0.2, 0.45), 'rubble', { breaks });
+  }
+
+  /** Blood thrown on past a body by what went through it. */
+  spray(x, y, z, dx, dy, damage) {
+    const n = Math.min(7, 2 + Math.floor(damage / 8));
+    for (let i = 0; i < n; i++) {
+      const d = this.rng.range(0.15, 0.5 + damage * 0.03), off = this.rng.normal() * 0.12 * d;
+      this.stain(x + dx * d - dy * off, y + dy * d + dx * off, this.rng.range(0.03, 0.1), 'blood', { smear: Math.atan2(dy, dx) });
+    }
+  }
+
+  /** Remembers fresh blood for those who track by it. */
+  trail(p) {
+    this.trails.push({ x: p.x, y: p.y, at: this.time, of: p.id, team: p.team });
+    if (this.trails.length > 160) this.trails.shift();
+  }
+
+  casing(p, d, ammo) {
+    const a = p.face - Math.PI / 2 + this.rng.range(-0.4, 0.4), v = this.rng.range(1.5, 3.2);
+    this.emit({ kind: 'case', x: p.hold.at[0], y: p.hold.at[1], z: p.hold.at[2], vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: this.rng.range(1, 2.4), shell: ammo.cartridge.endsWith('ga'), long: ammo.kg > 0.011 });
+  }
+
+  /** Fuel in a drum or a tank: holed, it leaks fire. */
+  ruptures() {
+    for (const e of this.events) {
+      if (e.kind !== 'broke' || e.m !== MAT.fuel) continue;
+      const tank = [...this.fuel.values()].find((f) => !f.gone && Math.hypot(f.x - e.x, f.y - e.y) < f.r + 0.4);
+      if (!tank) continue;
+      tank.gone = true;
+      tank.lit = this.time + 0.12 + this.rng.next() * 0.25;
+      tank.by = e.by ?? this.lastShooter ?? null;
+    }
+    for (const [key, f] of this.fuel) {
+      if (!f.gone || f.lit > this.time) continue;
+      this.fuel.delete(key);
+      explode(this, { x: f.x, y: f.y, z: 0.5, charge: 0.3, by: f.by, name: 'burning fuel', heat: 78 });
+      this.smokes.push({ x: f.x, y: f.y, r: 2.8, born: this.time, life: 7, seed: this.rng.next(), dark: true });
+    }
+  }
+
+  useUp(item) {
+    lift(this, item);
+    this.items.drop(item);
+  }
+
+  eat(p, item) {
+    if (this.onEat) this.onEat(p, item);
+  }
+
+  /** F: what lies under the hand, a door, or whatever the mode answers. */
+  interact(p, a) {
+    const it = a.item ? this.items.get(a.item) : this.underHand(p);
+    if (it) {
+      p.task = { kind: 'carry', item: it.id, to: { at: 'any' }, t: 0, time: 0.45, slow: 0.7 };
+      return;
+    }
+    const d = this.doorNear(p);
+    if (d) return handle(this, p, d);
+    if (this.onInteract) this.onInteract(p);
+  }
+
+  /** The item on the floor nearest the point looked at, within reach. */
+  underHand(p) {
+    let best = null, score = Infinity;
+    for (const i of this.items.list.values()) {
+      const q = i.place;
+      if (!q || q.at !== 'floor') continue;
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d > 1.35) continue;
+      const s = d + 0.8 * Math.min(1.5, Math.hypot(q.x - p.aimX, q.y - p.aimY));
+      if (s < score && near(this, p, q.x, q.y, 1.35)) { score = s; best = i; }
+    }
+    return best;
+  }
+
+  doorNear(p) {
+    let best = null, score = 1.35;
+    for (const d of this.doors) {
+      if (d.gone) continue;
+      const a = leafAngle(d);
+      const mx = d.x + Math.cos(a) * d.length * 0.6, my = d.y + Math.sin(a) * d.length * 0.6;
+      const s = Math.hypot(mx - p.x, my - p.y);
+      const ahead = (mx - p.x) * Math.cos(p.face) + (my - p.y) * Math.sin(p.face);
+      if (s < score && ahead > -0.2) { score = s; best = d; }
+    }
+    return best;
+  }
+
+  /** One step: every stage in order. */
+  step() {
+    this.events = [];
+    this.smokes = this.smokes.filter((s) => this.time - s.born < s.life);
+    think(this, DT);
+    for (const p of this.people) hands(this, p, DT);
+    for (const p of this.people) walk(this, p, DT);
+    doors(this, DT);
+    thrown(this, DT);
+    rounds(this, DT);
+    this.ruptures();
+    collapse(this);
+    pieces(this, DT);
+    for (const p of this.people) {
+      vitals(this, p, DT);
+      settleBody(this, p, DT);
+      if (p.ragdoll) ragdoll(this, p, DT);
+      else pose(this, p);
+    }
+    for (const e of this.events) {
+      if (e.kind === 'broke' && e.m === MAT.glass) this.glass.add(Math.floor(e.x * 2) + 10000 * Math.floor(e.y * 2));
+      if (e.kind === 'broke' && e.m !== MAT.glass && e.count > 3 && e.z < 2.6) this.rubble(e.x, e.y, e.m);
+      if (e.kind === 'shot') this.lastShooter = e.by;
+    }
+    if (this.vox.columns.size > 0) {
+      this.nav.follow();
+      this.sightVersion++;
+    }
+    sense(this, DT);
+    hear(this);
+    this.judge();
+    this.steps++;
+    this.time = this.steps * DT;
+  }
+
+  /** Marks rooms clear, nearest first, once nobody in them can fight. */
+  judge() {
+    if (this.steps % 6 !== 0) return;
+    for (const r of this.rooms) {
+      if (r.clear) continue;
+      const left = this.people.filter((p) => p.room === r.n && fighting(p)).length;
+      if (left > 0) return;
+      r.clear = true;
+      r.at = this.time;
+      this.emit({ kind: 'roomClear', x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, z: 1, n: r.n });
+    }
+  }
+
+  /** Every place still a number: what the soak tests ask. */
+  finite() {
+    const ok = (...v) => v.every(Number.isFinite);
+    return this.people.every((p) => ok(p.x, p.y, p.z, p.hp, p.face) && p.parts.every((c) => ok(...c.a, ...c.b)))
+      && this.rounds.every((r) => ok(r.x, r.y, r.z, r.vx, r.vy, r.vz)) && this.pieces.every((p) => ok(p.x, p.y, p.z, ...p.q));
+  }
+
+  /** A short digest of the fight's state, to compare two runs by. */
+  digest() {
+    let h = 2166136261;
+    const add = (v) => {
+      h = Math.imul(h ^ (Math.round(v * 1e4) | 0), 16777619);
+    };
+    for (const p of this.people) for (const v of [p.x, p.y, p.hp, p.face, p.stamina]) add(v);
+    add(this.vox.edits); add(this.shots); add(this.items.list.size); add(this.rng.s / 1e5);
+    return h >>> 0;
+  }
+}
+
+/** Whether a hostile still counts against clearing a place. */
+export const fighting = (p) => p.team === 'hostile' && p.state !== 'dead' && !p.surrendered && !p.escaped;
+
+export { dropAt, eye, eyeHeight, leafEnd, ITEMS };
