@@ -111,6 +111,8 @@ function finish(g) {
   };
   g.start = at(g.start);
   g.exit = at(g.exit);
+  if (g.back) g.back = at(g.back);
+  if (g.on) g.on = at(g.on);
   if (!g.start || !g.exit) return 'start or way out blocked';
   g.reach = world.nav.flood(g.start.x, g.start.y);
   if (!world.nav.reached(g.reach, g.exit.x, g.exit.y)) return 'the way out cannot be walked to';
