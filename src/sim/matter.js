@@ -28,9 +28,10 @@ const STRAINED = 60000;
 
 /**
  * Leaves `energy` (J) in the matter at a point in metres. Voxels go nearest
- * first, each for its material's price. Returns what broke.
+ * first, each for its material's price; `wide` stretches how far a material
+ * lets a blow spread. Returns what broke.
  */
-export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36) {
+export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36, wide = 1) {
   const v = world.vox;
   const cx = Math.floor(x * RES), cy = Math.floor(y * RES), cz = Math.floor(z * RES) + v.ground;
   let left = energy, count = 0, main = 0;
@@ -41,7 +42,7 @@ export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36) 
     const raw = v.raw(vx, vy, vz);
     if (raw === 0) continue;
     const m = raw & 127;
-    if (d * VOX > MATERIALS[m].reach && d > 1) continue;
+    if (d * VOX > MATERIALS[m].reach * wide && d > 1) continue;
     const key = vx + v.nx * (vy + v.ny * vz);
     const had = world.strain.get(key) || 0;
     const price = KNOCK[m] - had;
@@ -89,7 +90,7 @@ export function burst(world, x, y, z, energy, radius) {
     if (!hit) continue;
     const fade = 1 / (1 + (hit.t / (radius * 0.35)) ** 2);
     const ex = (hit.x + 0.5) * VOX, ey = (hit.y + 0.5) * VOX, ez = (hit.z + 0.5 - v.ground) * VOX;
-    broken += strike(world, ex, ey, ez, share * fade, [dx * 6, dy * 6, dz * 6 + 2], 0.38).count;
+    broken += strike(world, ex, ey, ez, share * fade, [dx * 6, dy * 6, dz * 6 + 2], 0.38, 3).count;
   }
   return broken;
 }
