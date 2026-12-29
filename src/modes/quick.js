@@ -68,7 +68,7 @@ export class QuickFight extends Fight {
       if (r.hold.held < TAKING) continue;
       r.hold.taken = true;
       const left = holds.filter((q) => !q.hold.taken).length;
-      this.world.say(me, left > 0 ? `${r.name.toUpperCase()} TAKEN   ${left} TO GO` : 'THEIR HOLD IS BROKEN');
+      this.world.say(me, left > 0 ? `${r.title.toUpperCase()} TAKEN   ${left} TO GO` : 'THEIR HOLD IS BROKEN');
     }
     return holds.every((r) => r.hold.taken);
   }
@@ -94,7 +94,7 @@ export class QuickFight extends Fight {
     const { holds } = this.g, sky = this.world.sky.name.toUpperCase();
     if (holds) {
       const next = holds.filter((r) => !r.hold.taken).sort((a, b) => apart(a.hold, this.me) - apart(b.hold, this.me))[0];
-      const to = !next ? 'ALL TAKEN' : next.hold.held > 0 ? `TAKING THE ${next.name.toUpperCase()}   ${(TAKING - next.hold.held).toFixed(1)}` : `TAKE THE ${next.name.toUpperCase()}   ${bearing(this.me, next.hold)}`;
+      const to = !next ? 'ALL TAKEN' : next.hold.held > 0 ? `TAKING THE ${next.title.toUpperCase()}   ${(TAKING - next.hold.held).toFixed(1)}` : `TAKE THE ${next.title.toUpperCase()}   ${bearing(this.me, next.hold)}`;
       return { left: `HOLDS ${holds.filter((r) => r.hold.taken).length}/${holds.length}   ${to}`, right: `${down} DOWN   ${sky}   ${clock(this.clock)}   SEED ${this.options.seed}` };
     }
     return { left: `ROOM ${now < 0 ? rooms.length : now + 1}/${rooms.length}   ${left} LEFT   ${down} DOWN`, right: `${(rooms[Math.max(0, now)] ?? rooms[0]).name.toUpperCase()}   ${sky}   ${clock(this.clock)}   SEED ${this.options.seed}` };

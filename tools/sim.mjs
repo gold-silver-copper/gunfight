@@ -8,6 +8,6 @@ import { autoplay } from './autoplay.mjs';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { seed: { type: 'string', default: '1' }, theme: { type: 'string' }, day: { type: 'string', default: '1' }, seconds: { type: 'string', default: '60' }, column: { type: 'boolean', default: false } },
+  options: { seed: { type: 'string', default: '1' }, theme: { type: 'string' }, day: { type: 'string', default: '1' }, seconds: { type: 'string', default: '60' }, column: { type: 'boolean', default: false }, alone: { type: 'boolean', default: false } },
 });
-console.log(JSON.stringify(autoplay({ mode: positionals[0] ?? 'quick', seed: +values.seed, theme: values.theme ?? null, day: +values.day, seconds: +values.seconds, column: values.column })));
+console.log(JSON.stringify(autoplay({ mode: positionals[0] ?? 'quick', seed: +values.seed, theme: values.theme ?? null, day: +values.day, seconds: +values.seconds, column: values.column, alone: values.alone })));

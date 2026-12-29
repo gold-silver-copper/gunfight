@@ -2,10 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { THEMES } from '../../src/data/themes.js';
 import { district } from '../../src/map/district.js';
-import { quickFight } from '../../src/map/ground.js';
+import { addHostile, quickFight } from '../../src/map/ground.js';
 import { QuickFight, PRESETS, Sandbox } from '../../src/modes/quick.js';
 import { fair } from '../../src/sim/bots.js';
-import { fighting } from '../../src/sim/world.js';
+import { muster } from '../../src/sim/squads.js';
+import { MAT } from '../../src/sim/materials.js';
+import { Rng } from '../../src/core/rng.js';
+import { apart } from '../../src/core/math.js';
+import { World, fighting } from '../../src/sim/world.js';
 import { autoplay } from '../../tools/autoplay.mjs';
 
 test('every theme lays a ground that can be crossed, with nobody in sight at the start', () => {
@@ -38,6 +42,60 @@ test('a district is one place: every block is reached, by streets, and its holds
     for (const a of g.holds) for (const b of g.holds) if (a !== b) assert.ok(Math.hypot(a.hold.x - b.hold.x, a.hold.y - b.hold.y) > 25, `${seed}: holds side by side`);
     assert.ok(g.streets.length >= 4);
   }
+});
+
+/** Open ground, a player who only stands there, and a squad of four who can see them. */
+function field(more = () => {}) {
+  const w = new World({ w: 60, h: 60, seed: 5 });
+  more(w);
+  w.ready();
+  const me = w.add({ team: 'player', x: 30, y: 30, player: true }), rng = new Rng(3);
+  me.hp = 1e6;
+  const squad = [[12, 28], [12, 30], [12, 32], [10, 30]].map(([x, y]) => addHostile(w, rng, { x, y, kind: 'rifleman', posture: 'free' }));
+  for (const p of squad) p.face = 0;
+  muster(w, squad, { reach: 99 });
+  return { w, me, squad, run: (s, each = () => {}) => { for (let k = 0; k < s * 60; k++) { w.view = { x: me.x, y: me.y, hw: 30, hh: 30 }; w.fallback = { hw: 30, hh: 30 }; w.step(); each(); } } };
+}
+
+test('one who sees tells the squad, half pin and half come round the side', () => {
+  const { w, me, squad, run } = field((q) => q.vox.box(20, 20, 0, 20.3, 40, 2.7, MAT.concrete));
+  const [a] = squad;
+  a.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false };
+  run(0.5);
+  assert.ok(squad.every((p) => p.mind.foe), 'all of them know');
+  const orders = squad.map((p) => p.mind.order.do).sort();
+  assert.deepEqual(orders, ['flank', 'flank', 'pin', 'pin']);
+  // The two who go round stand apart as seen from the player.
+  const quarters = new Set();
+  run(14, () => { a.mind.foe ??= null; for (const p of squad) if (p.state === 'up' && apart(p, me) < 14) quarters.add(Math.floor(((Math.atan2(p.y - me.y, p.x - me.x) + Math.PI) / Math.PI) * 2) % 4); });
+  assert.ok(quarters.size >= 2, `from ${quarters.size} sides`);
+});
+
+test('a squad that has lost someone looks in different places', () => {
+  const { w, me, squad, run } = field();
+  me.x = 55;
+  me.y = 55;
+  w.sky.fog = 1;
+  w.squads[0].news = { id: me.id, x: 30, y: 30, at: w.time - 5 };
+  run(1);
+  const at = squad.map((p) => p.mind.order);
+  assert.ok(at.every((o) => o.do === 'search'));
+  for (const p of at) for (const q of at) if (p !== q) assert.ok(apart(p, q) > 0.5, 'two sent to one place');
+});
+
+test('what is left of a squad falls back on another and joins it', () => {
+  const { w, me, squad, run } = field();
+  const rng = new Rng(8), others = [[8, 8], [9, 8]].map(([x, y]) => addHostile(w, rng, { x, y, kind: 'guard', posture: 'guard' }));
+  muster(w, others, { reach: 5 });
+  w.sky.fog = 1;
+  me.x = 40;
+  for (const p of squad.slice(1)) { p.state = 'dead'; p.hp = 0; }
+  squad[0].mind.foe = { id: me.id, x: 30, y: 30, vx: 0, vy: 0, at: w.time, seen: false };
+  run(0.5);
+  assert.equal(squad[0].mind.order.do, 'fall');
+  run(12, () => { if (w.squads.length > 1 && squad[0].mind.foe) squad[0].mind.foe.at = w.time; });
+  assert.equal(w.squads.length, 1);
+  assert.ok(w.squads[0].of.includes(squad[0].id));
 });
 
 test('a hold is taken by standing in it with nobody left there, in any order', () => {

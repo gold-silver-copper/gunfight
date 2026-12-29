@@ -8,6 +8,7 @@ import { THEMES } from '../data/themes.js';
 import { World } from '../sim/world.js';
 import { giveMind } from '../sim/bots.js';
 import { issue } from '../sim/loadout.js';
+import { muster } from '../sim/squads.js';
 import { CELL } from '../sim/nav.js';
 import { Lay } from './lay.js';
 import { scatter, site } from './sites.js';
@@ -119,7 +120,7 @@ function finish(g) {
   g.rooms = g.sites.map((s, n) => {
     const [x0, y0, x1, y1] = L.rect(s.x, s.y, s.x + s.w, s.y + s.h);
     const zones = s.zones.map((z) => ({ ...z, r: L.rect(...z.r) }));
-    return { n, name: s.name, x0, y0, x1, y1, zones, clear: false };
+    return { n, name: s.name, title: s.title ?? s.name, x0, y0, x1, y1, zones, clear: false };
   });
   for (const r of g.rooms) {
     r.open = places(g, r);
@@ -155,17 +156,17 @@ export function garrison(g, { rng, counts, boost = 0, start = g.start, minimum =
     const t = THEMES[r.name];
     const hidden = (q) => !world.clearLine(start.x, start.y, 1.6, q.x, q.y, 1.6) || !world.clearLine(start.x, start.y, 1.6, q.x, q.y, 1);
     const spots = rng.shuffle(r.open.filter((q) => apart(q, start) > minimum && hidden(q)));
-    let put = 0;
+    const here = [];
     const inside = spots.filter((q) => q.inside), outside = spots.filter((q) => !q.inside);
-    while (put < counts[n] && (inside.length > 0 || outside.length > 0)) {
+    while (here.length < counts[n] && (inside.length > 0 || outside.length > 0)) {
       const from = (rng.chance(0.62) && inside.length > 0) || outside.length === 0 ? inside : outside;
       const q = from.pop();
       if (taken.some((o) => apart(o, q) < 1.2)) continue;
       taken.push(q);
       const kind = rng.weighted(t.who);
-      addHostile(world, rng, { x: q.x, y: q.y, kind, boost: boost + t.tier, band, room: n, posture: rng.weighted(t.postures), beat: rng.chance(t.patrols) ? beat(rng, r) : null });
-      put++;
+      here.push(addHostile(world, rng, { x: q.x, y: q.y, kind, boost: boost + t.tier, band, room: n, posture: rng.weighted(t.postures), beat: rng.chance(t.patrols) ? beat(rng, r) : null }));
     }
+    for (let k = 0; k < here.length; k += 4) muster(world, here.slice(k, k + 4));
   });
   return taken.length;
 }

@@ -7,6 +7,7 @@ import { hash, Rng } from '../core/rng.js';
 import { THEMES } from '../data/themes.js';
 import { World } from '../sim/world.js';
 import { issue } from '../sim/loadout.js';
+import { muster } from '../sim/squads.js';
 import { addHostile, edge, garrison, makeGround, skyFor } from './ground.js';
 import { Lay } from './lay.js';
 import { scatter, site } from './sites.js';
@@ -16,7 +17,9 @@ import { stock } from './stock.js';
 const WIDE = [118, 130], HIGH = [90, 100], ROUND = 6;
 /** The least and most a block may be. */
 const LEAST = [26, 20], MOST = [42, 31];
-const PAVEMENT = 1, HOLDS = 3, MOST_PEOPLE = 46, PATROLS = 9;
+const PAVEMENT = 1, HOLDS = 3, MOST_PEOPLE = 46, PATROLS = 3, PATROL = 3;
+/** What a kind of site is called by those who fight over it, where its name will not do. */
+const TITLES = { home: 'houses', office: 'offices', ward: 'clinic', cqb: 'training house', cells: 'police cells', ruin: 'ruins', base: 'barracks' };
 /** What a block may hold, and how likely where it fits. */
 const BLOCKS = { home: 2, farmhouse: 0.8, office: 1.6, ward: 0.7, cqb: 1, cells: 0.6, ruin: 1, warehouse: 1.4, shelter: 0.6, works: 0.8, compound: 1, base: 0.4 };
 
@@ -71,6 +74,7 @@ function lay(rng, { seed, quarter, mirrored }) {
   for (const b of sites) {
     b.name = b === heart ? 'market' : themeFor(rng, b, used);
     used.push(b.name);
+    b.title = TITLES[b.name];
     Object.assign(b, { x: b.x + PAVEMENT, y: b.y + PAVEMENT, w: b.w - PAVEMENT * 2, h: b.h - PAVEMENT * 2 });
     const first = L.zones.length;
     site(L, b, THEMES[b.name], rng);
@@ -108,7 +112,7 @@ export function district({ seed, kit = 'operator', weather = null }) {
   g.holds = holds(g);
   const me = world.add({ team: 'player', x: g.start.x, y: g.start.y, player: true, face: Math.atan2(g.exit.y - g.start.y, g.exit.x - g.start.x) });
   issue(world, me, kit, { rng, band: 'armband.blue' });
-  let left = MOST_PEOPLE - PATROLS;
+  let left = MOST_PEOPLE - PATROLS * PATROL;
   const counts = g.rooms.map((r) => {
     const n = Math.min(left, r.hold ? 6 : rng.int(1, 4));
     left -= n;
@@ -121,7 +125,7 @@ export function district({ seed, kit = 'operator', weather = null }) {
   return g;
 }
 
-/** People who walk the streets, from crossing to crossing. */
+/** Squads that walk the streets, from crossing to crossing. */
 function patrol(g, rng) {
   const { world, L } = g, spots = [];
   for (const [x0, y0, x1, y1] of g.streets) {
@@ -135,6 +139,12 @@ function patrol(g, rng) {
   for (let k = 0; k < PATROLS && open.length > 0; k++) {
     const at = open.pop(), round = [...spots].sort((a, b) => apart(a, at) - apart(b, at)).slice(2, 14);
     const beat = [at, ...Array.from({ length: 3 }, () => rng.pick(round))].map((q) => [q.x, q.y]);
-    addHostile(world, rng, { ...at, kind: rng.weighted([['rifleman', 3], ['militia', 2], ['smg_rusher', 1.5]]), boost: 0.4, band: g.band, room: -1, beat });
+    const squad = Array.from({ length: PATROL }, () => {
+      const [x, y] = world.nav.near(at.x + rng.range(-2, 2), at.y + rng.range(-2, 2), 4) ?? [at.x, at.y];
+      return addHostile(world, rng, { x, y, kind: rng.weighted([['rifleman', 3], ['militia', 2], ['smg_rusher', 1.5]]), boost: 0.4, band: g.band, room: -1, beat });
+    });
+    // One leads; the others go where that one goes.
+    for (const p of squad.slice(1)) p.mind.beat = null;
+    muster(world, squad, { reach: 75, walks: true });
   }
 }

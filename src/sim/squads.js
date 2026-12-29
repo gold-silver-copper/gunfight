@@ -1,0 +1,153 @@
+// Squads: a few people who share what they know and are given parts to play.
+// A squad knows only what one of its own has seen or heard. It gives orders;
+// how each is carried out is for the mind that gets it (`bots.js`).
+
+import { apart } from '../core/math.js';
+import { CLASSES } from '../data/guns.js';
+import { spec } from '../data/catalogue.js';
+
+/** Steps between a squad's decisions. */
+const EVERY = 12;
+/** How long news is acted on, and is fresh enough to attack on (s). */
+const REMEMBER = 25, FRESH = 4;
+/** How long flankers are waited for, and a fight goes on before help is called (s). */
+const PATIENCE = 12, ALONE = 5;
+/** At most this many squads press at once; the rest keep their distance. */
+const PRESSING = 2;
+const HELP_FROM = 60;
+
+/** Makes a squad. It answers news within `reach` metres of where it stands. */
+export function muster(world, people, { reach = 40, walks = false } = {}) {
+  if (people.length === 0) return;
+  const home = { x: people.reduce((s, p) => s + p.x, 0) / people.length, y: people.reduce((s, p) => s + p.y, 0) / people.length };
+  world.squads.push({ id: world.nextId++, of: people.map((p) => p.id), began: people.length, home, reach, walks, plan: 'calm', news: null, at: null, since: 0, called: false, turn: 0 });
+}
+
+/** Every squad's turn to decide, a few at a time. */
+export function command(world) {
+  world.squads.forEach((q, n) => { if ((world.steps + n * 5) % EVERY === 0) decide(world, q); });
+  if (world.steps % EVERY === 0) world.squads = world.squads.filter((q) => q.of.length > 0);
+}
+
+const order = (p, what, at = p) => { p.mind.order = { do: what, x: at.x, y: at.y, done: false }; };
+const attacking = (q) => q.plan === 'flank' || q.plan === 'assault';
+
+function decide(world, q) {
+  const of = q.of.map((id) => world.person(id)).filter((p) => p?.mind && p.state !== 'dead' && !p.surrendered && !p.escaped);
+  q.of = of.map((p) => p.id);
+  const up = of.filter((p) => p.state === 'up'), now = world.time;
+  if (up.length === 0) return;
+  for (const { mind: { foe } } of up) if (foe && (!q.news || foe.at > q.news.at)) q.news = { id: foe.id, x: foe.x, y: foe.y, at: foe.at };
+  if (q.news && now - q.news.at > REMEMBER) q.news = null;
+  if (!q.news) return calm(world, q, up);
+  const age = now - q.news.at;
+  if (apart(q.news, q.home) > q.reach) return plan(q, 'hold', up, now);
+  tell(world, q, up);
+  if (q.began > 2 && up.length * 2 <= q.began && fallBack(world, q, up)) return;
+  if (age > FRESH) return search(world, q, up);
+  if (!attacking(q) && world.squads.filter((o) => o !== q && attacking(o)).length >= PRESSING) return plan(q, 'wait', up, now);
+  if (!attacking(q) || apart(q.news, q.at) > 9) return attack(world, q, up);
+  if (!q.called && now - q.since > ALONE) callHelp(world, q, up[0]);
+  const flank = up.filter((p) => p.mind.order?.do === 'flank');
+  if (q.plan === 'flank' && (now - q.since > PATIENCE || flank.every((p) => p.mind.foe?.seen || apart(p, p.mind.order) < 3.5))) {
+    q.plan = 'assault';
+    for (const p of flank) order(p, 'assault', q.news);
+  }
+}
+
+/** The same order to all, given once. */
+function plan(q, what, people, now) {
+  if (q.plan === what && people.every((p) => p.mind.order)) return;
+  q.plan = what;
+  q.since = now;
+  for (const p of people) order(p, what);
+}
+
+/** Nothing known: orders are over, and those who walk keep together. */
+function calm(world, q, up) {
+  if (q.plan !== 'calm') {
+    q.plan = 'calm';
+    q.called = false;
+    for (const p of up) p.mind.order = null;
+  }
+  if (!q.walks) return;
+  const [first, ...rest] = up;
+  q.home = { x: first.x, y: first.y };
+  for (const p of rest) {
+    p.mind.home = [first.x, first.y];
+    if (p.mind.goal && Math.hypot(p.mind.goal[0] - first.x, p.mind.goal[1] - first.y) > 8) {
+      p.mind.goal = null;
+      p.mind.waitAt = 0;
+    }
+  }
+}
+
+/** Passes news on to those of the squad who have none so fresh. */
+function tell(world, q, up) {
+  const { id, x, y, at } = q.news;
+  for (const { mind: m } of up) {
+    if (m.told >= at || (m.foe && m.foe.at >= at - 1)) continue;
+    m.told = at;
+    m.alertUntil = Math.max(m.alertUntil, world.time + 20);
+    m.foe = { id, x: x + world.rng.range(-1, 1), y: y + world.rng.range(-1, 1), vx: 0, vy: 0, at, seen: false, far: false };
+  }
+}
+
+/** Half keep them down from where they are, half go round to the sides. */
+function attack(world, q, up) {
+  const reach = (p) => (p.hands && spec(p.hands).kind === 'gun' ? CLASSES[spec(p.hands).cls].engage : 0);
+  const sorted = [...up].sort((a, b) => reach(b) - reach(a) || apart(a, q.news) - apart(b, q.news));
+  const pin = sorted.slice(0, Math.ceil(up.length / 2)), flank = sorted.slice(pin.length);
+  const mid = { x: pin.reduce((s, p) => s + p.x, 0) / pin.length, y: pin.reduce((s, p) => s + p.y, 0) / pin.length };
+  const from = Math.atan2(mid.y - q.news.y, mid.x - q.news.x);
+  Object.assign(q, { plan: flank.length > 0 ? 'flank' : 'assault', since: world.time, at: { x: q.news.x, y: q.news.y } });
+  for (const p of pin) order(p, flank.length > 0 ? 'pin' : 'assault', q.news);
+  flank.forEach((p, k) => {
+    // The side each is already on, the second of two the other.
+    const own = (p.x - q.news.x) * -Math.sin(from) + (p.y - q.news.y) * Math.cos(from) >= 0 ? 1 : -1, side = k % 2 ? -own : own;
+    const spot = [1.7, 1.2, -1.7, 2.6].map((a) => world.nav.near(q.news.x + Math.cos(from + side * a) * 8, q.news.y + Math.sin(from + side * a) * 8, 2.5)).find(Boolean);
+    if (spot) order(p, 'flank', { x: spot[0], y: spot[1] });
+    else order(p, 'assault', q.news);
+  });
+}
+
+/** Lost: each looks in a different place round where they were, further out as time goes. */
+function search(world, q, up) {
+  q.plan = 'search';
+  const out = Math.min(18, 3 + (world.time - q.news.at) * 0.9);
+  for (const p of up) {
+    const o = p.mind.order;
+    if (o?.do === 'search' && !o.done) continue;
+    q.turn += 2.399963;
+    const r = out * Math.sqrt(world.rng.range(0.15, 1)), at = world.nav.near(q.news.x + Math.cos(q.turn) * r, q.news.y + Math.sin(q.turn) * r, 3);
+    order(p, 'search', at ? { x: at[0], y: at[1] } : q.news);
+  }
+}
+
+/** What is left of a squad makes for the next, and becomes part of it. */
+function fallBack(world, q, up) {
+  const at = (o) => world.person(o.of[0]) ?? o.home;
+  const to = world.squads.filter((o) => o !== q && o.of.length > 0 && !attacking(o) && apart(at(o), up[0]) < 70 && apart(at(o), q.news) > 12)
+    .sort((a, b) => apart(at(a), up[0]) - apart(at(b), up[0]))[0];
+  if (!to) return false;
+  const goal = at(to);
+  q.plan = 'fall';
+  for (const p of up) order(p, 'fall', goal);
+  if (apart(up[0], goal) > 7) return true;
+  to.of.push(...q.of);
+  to.began += q.of.length;
+  to.reach = Math.max(to.reach, HELP_FROM);
+  if (!to.news || to.news.at < q.news.at) to.news = q.news;
+  q.of = [];
+  return true;
+}
+
+/** The nearest squad with nothing to do is told, over a set that can be heard. */
+function callHelp(world, q, by) {
+  q.called = true;
+  const near = world.squads.filter((o) => o !== q && o.plan === 'calm' && apart(o.home, q.news) < HELP_FROM).sort((a, b) => apart(a.home, q.news) - apart(b.home, q.news))[0];
+  if (!near) return;
+  near.news = { ...q.news };
+  near.reach = Math.max(near.reach, HELP_FROM + 10);
+  world.sound(by, 'radio', 1.4, { db: 66 });
+}

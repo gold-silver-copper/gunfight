@@ -10,6 +10,7 @@ import { CELL, LOW, OPEN } from './nav.js';
 import { eyeHeight, gunHeight, use } from './people.js';
 import { canReload, heldGun, loaded } from './weapon.js';
 import { chamberless, dropAt } from './items.js';
+import { command } from './squads.js';
 import { bleeding, treats } from './health.js';
 import { lightAt, shows, sightOf } from './sight.js';
 import { along } from './doors.js';
@@ -22,12 +23,13 @@ export function giveMind(world, p, kind, { posture = 'free', post = null, beat =
     kind, a: ARCHETYPES[kind], posture, post: post ?? p.face, beat, home: home ?? [p.x, p.y], foe: null, notice: 0, alertUntil: -1, aimedAt: 0, poor: 1, lastSaw: -99,
     path: null, goal: null, pathAt: -9, leg: 0, plan: 'idle', cover: null, coverAt: -9, side: world.rng.chance(0.5) ? 1 : -1, sideAt: 0, shakenUntil: 0, nerve: 1,
     nextShot: 0, holdUntil: 0, sawFriend: world.time, bereavedUntil: 0, lookUntil: 0, sweep: world.rng.next() * 6, stuck: 0, backOff: 0, shoutAt: -9,
-    threwAt: -9, blockedFor: 0, flank: null, fleeing: null, dive: -1, suppressing: 0, wound: 0, blood: null, sniffAt: 0, waitAt: 0, turnAt: 0, spotted: false,
+    threwAt: -9, blockedFor: 0, flank: null, fleeing: null, dive: -1, suppressing: 0, wound: 0, blood: null, sniffAt: 0, waitAt: 0, turnAt: 0, spotted: false, order: null, told: -99,
   };
 }
 
 /** Every bot's thinking for this step: a quarter of them each time. */
 export function think(world) {
+  command(world);
   for (let k = 0; k < world.people.length; k++) {
     const p = world.people[k];
     const m = p.mind;
@@ -72,8 +74,10 @@ function mind(world, p, m) {
   const shaken = world.time < m.shakenUntil;
   const pinned = p.suppressed > 0.1;
   if (p.state === 'down') return crawl(world, p, m);
+  if (m.order?.do === 'fall' && m.foe) return withdraw(world, p, m, m.order);
   if (m.foe && (!armed || shaken || (pinned && m.plan !== 'peek') || p.task?.kind === 'treat')) return fallBack(world, p, m, pinned);
   if (m.foe?.seen) return fight(world, p, m);
+  if (m.order?.do === 'search' && !m.order.done) return seek(world, p, m, m.order);
   if (m.foe) return hunt(world, p, m);
   if (m.blood) return followBlood(world, p, m);
   if (world.time < m.lookUntil) return lookRound(world, p, m);
@@ -439,6 +443,7 @@ function hunt(world, p, m) {
   face(p, f.x, f.y);
   torch(world, p, m, m.posture !== 'ambush');
   if (throwAt(world, p, m, d, age)) return;
+  if (m.order && d > 1.6 && obey(world, p, m, m.order, d)) return;
   // Suppress what was seen a moment ago, through what a round will pass.
   if (f.lostX !== undefined && age < 2.5 && suppress(world, p, m, d)) return;
   if (f.far && d > 25) {
@@ -475,10 +480,65 @@ function hunt(world, p, m) {
   go(world, p, m, gx, gy, m.a.pace === 'run' && d > 5 ? 'run' : d < 5 ? 'creep' : m.a.pace, m.flank ? f : null);
 }
 
-function suppress(world, p, m, d) {
+/** Does a squad's bidding toward a foe out of sight. Returns whether there was any. */
+function obey(world, p, m, o, d) {
+  const f = m.foe, i = p.intent;
+  switch (o.do) {
+    case 'pin':
+    case 'wait': {
+      // From behind something, rounds at where they were last seen.
+      const spot = coverSpot(world, p, m, false), away = spot ? apart(spot, p) : 0;
+      if (away > 0.4) go(world, p, m, spot.x, spot.y, away > 5 ? 'run' : 'walk');
+      else i.stance = spot?.kind === 'low' || !spot ? 'crouch' : 'stand';
+      if (o.do === 'pin' && away < 3) suppress(world, p, m, d, 3);
+      return true;
+    }
+    case 'flank':
+      if (apart(p, o) < 1.5) i.stance = 'crouch';
+      else go(world, p, m, o.x, o.y, d > 9 ? 'run' : 'walk', f);
+      return true;
+    case 'assault':
+      i.stance = 'stand';
+      go(world, p, m, f.x, f.y, d > 6 ? 'run' : 'walk');
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** Looks in the place it was given, then says it has. */
+function seek(world, p, m, o) {
+  m.plan = 'hunt';
+  p.intent.stance = 'stand';
+  torch(world, p, m, true);
+  if (apart(p, o) < 1.2) {
+    m.lookUntil = Math.max(m.lookUntil, world.time + 0.1);
+    o.since ??= world.time;
+    o.done = world.time - o.since > 1.6;
+    return lookRound(world, p, m);
+  }
+  go(world, p, m, o.x, o.y, apart(p, o) > 9 ? 'run' : 'walk');
+  // Not found on the way: it is done with a place it cannot get to.
+  if (!m.path && world.time > m.pathAt) o.done = true;
+  const w = m.path?.[m.leg];
+  if (w) face(p, p.x + (w[0] - p.x) * 6, p.y + (w[1] - p.y) * 6);
+}
+
+/** Back to the next squad, a shot over the shoulder when there is one. */
+function withdraw(world, p, m, o) {
+  const f = m.foe, d = Math.max(0.1, apart(f, p));
+  m.plan = 'back';
+  go(world, p, m, o.x, o.y, 'run');
+  if (!f.seen) return void face(p, f.x, f.y);
+  aimAt(world, p, m, d);
+  p.intent.trigger = shoot(world, p, m, d);
+}
+
+/** Fires at a place without seeing who is there; `often` for those told to. */
+function suppress(world, p, m, d, often = 1) {
   const g = heldGun(p);
   if (!g || p.task || loaded(g) < 3) return false;
-  if (m.suppressing < world.time && !world.rng.chance(m.a.suppress * 2.5 * STEP)) return false;
+  if (m.suppressing < world.time && !world.rng.chance(Math.max(m.a.suppress, often > 1 ? 0.15 : 0) * 2.5 * often * STEP)) return false;
   const f = m.foe, ux = (f.x - p.x) / d, uy = (f.y - p.y) / d;
   // Two thin layers at most, never masonry.
   let layers = 0, solid = 0, last = -1;

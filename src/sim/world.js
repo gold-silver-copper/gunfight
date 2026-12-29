@@ -38,6 +38,7 @@ export class World {
     this.roof = new Uint8Array(this.gw * this.gh);
     this.nav = null;
     this.people = [];
+    this.squads = [];
     this.player = null;
     this.items = new Items();
     /** Lockers and crates that hold things. */
