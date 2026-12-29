@@ -234,8 +234,6 @@ export class Renderer {
       if (fade < 0.02) continue;
       // The dead lie in the world, so sight decides pixel by pixel.
       const more = { alone: dead ? -1 : p === me ? 1 : 0, fade, glow: p.quarry && !dead ? 0.1 : 0 };
-      // A soft dark under the feet sets a body off from what it stands on.
-      if (!dead) for (const [r, z] of [[0.3, 0.012], [0.22, 0.016]]) this.put([p.x, p.y, p.z + z], [r, r * 0.8, 0.002], flat(p.face), [0.05, 0.055, 0.05], { ...more, glow: 0 });
       person(world, p, this.put, more);
       if (p.held && p.hold && !dead) {
         const item = world.items.get(p.held.item);
@@ -378,6 +376,14 @@ export class Renderer {
       }
     }
     for (const p of fx.puffs) add(p.x, p.y, p.z, p.size, p.colour, p.alpha * (1 - p.age / p.life), p.glow, p.seed);
+    // A laser: a thread of light, and a dot where it lands.
+    for (const p of world.people) {
+      if (!p.held?.f?.laser || !p.hold || p.state === 'dead' || (p !== world.player && p.vis < 0.5)) continue;
+      const m = p.hold.muzzle, a = p.hold.yaw, dx = Math.cos(a), dy = Math.sin(a);
+      const far = world.seeFar(m[0], m[1], m[2], dx, dy, 0, 26);
+      add(m[0] + (dx * far) / 2, m[1] + (dy * far) / 2, m[2], 0.012, [1, 0.1, 0.08], 0.2, 1, 0, far / 2, a);
+      add(m[0] + dx * (far - 0.02), m[1] + dy * (far - 0.02), m[2], 0.05, [1, 0.16, 0.1], 0.95, 1, 0.5);
+    }
     for (const s of fx.streaks) add(s.x, s.y, s.z, s.w, s.colour, 1 - s.age / s.life, 1, 0, s.l, s.a);
     for (const t of world.rounds) {
       const [x, y, z] = t.trail;
