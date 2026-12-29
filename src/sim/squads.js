@@ -15,18 +15,37 @@ const PATIENCE = 12, ALONE = 5;
 /** This many squads press at once, those nearest; the rest keep their distance. */
 const PRESSING = 2;
 const HELP_FROM = 60;
+/** Someone is always coming for whoever is known of: how many squads, and how long between sending two (s). */
+const COMING = 2, SENDING = 7;
 
-/** Makes a squad. It answers news within `reach` metres of where it stands. */
-export function muster(world, people, { reach = 40, walks = false } = {}) {
+/**
+ * Makes a squad. It answers news within `reach` metres of where it stands, and
+ * further off when it is sent, which one that `stays` never is.
+ */
+export function muster(world, people, { reach = 40, walks = false, stays = false } = {}) {
   if (people.length === 0) return;
   const home = { x: people.reduce((s, p) => s + p.x, 0) / people.length, y: people.reduce((s, p) => s + p.y, 0) / people.length };
-  world.squads.push({ id: world.nextId++, of: people.map((p) => p.id), began: people.length, home, reach, walks, plan: 'calm', news: null, at: null, since: 0, called: false, turn: 0, up: people.length, where: home });
+  world.squads.push({ id: world.nextId++, of: people.map((p) => p.id), began: people.length, home, reach, walks, stays, plan: 'calm', news: null, at: null, since: 0, called: false, turn: 0, up: people.length, where: home });
 }
 
 /** Every squad's turn to decide, a few at a time. */
 export function command(world) {
   world.squads.forEach((q, n) => { if ((world.steps + n * 5) % EVERY === 0) decide(world, q); });
-  if (world.steps % EVERY === 0) world.squads = world.squads.filter((q) => q.of.length > 0);
+  if (world.steps % EVERY !== 0) return;
+  world.squads = world.squads.filter((q) => q.of.length > 0);
+  send(world);
+}
+
+/** Sends the nearest squad that knows where to go, when too few are on their way. */
+function send(world) {
+  const now = world.time, knows = world.squads.filter((q) => q.up > 0 && q.news);
+  if (knows.length === 0 || now < (world.sentAt ?? 0) + SENDING) return;
+  const idle = knows.filter((q) => q.plan === 'hold');
+  if (knows.length - idle.length >= COMING) return;
+  const [next] = idle.filter((q) => !q.stays).sort((a, b) => apart(a.where, a.news) - apart(b.where, b.news));
+  if (!next) return;
+  next.reach = Infinity;
+  world.sentAt = now;
 }
 
 const order = (p, what, at = p) => { p.mind.order = { do: what, x: at.x, y: at.y, done: false }; };
@@ -135,9 +154,11 @@ function fallBack(world, q, up) {
     .sort((a, b) => apart(at(a), up[0]) - apart(at(b), up[0]))[0];
   if (!to) return false;
   const goal = at(to);
+  if (q.plan !== 'fall') q.since = world.time;
   q.plan = 'fall';
   for (const p of up) order(p, 'fall', goal);
-  if (apart(up[0], goal) > 7) return true;
+  // There, or as near as they will get.
+  if (apart(up[0], goal) > 9 && world.time - q.since < 12) return true;
   to.of.push(...q.of);
   to.began += q.of.length;
   to.reach = Math.max(to.reach, HELP_FROM);

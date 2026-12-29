@@ -32,10 +32,11 @@ for (const seed of seeds.split(',').map(Number)) {
     const plans = {};
     for (const q of w.squads ?? []) plans[q.plan] = (plans[q.plan] ?? 0) + 1;
     all++;
-    const dead = near.length >= 2 && theirs === 0 && near.every((p) => { const o = was.get(p.id); return o && Math.hypot(p.x - o[0], p.y - o[1]) < 2; });
+    // Known of by several, and hardly anyone stirs or fires.
+    const dead = was.size > 0 && knows.length >= 5 && moved * 4 <= knows.length && theirs < 5;
     if (dead) still++;
     console.log(`seed ${seed}  ${String(k / 60).padStart(3)} s  left ${String(foes.length).padStart(2)}  know ${String(knows.length).padStart(2)}  near ${String(near.length).padStart(2)}  moved ${String(moved).padStart(2)}  shots ${String(theirs).padStart(3)}  ${Object.entries(plans).map(([p, n]) => `${p} ${n}`).join(', ')}${dead ? '   STILL' : ''}`);
-    if (dead) for (const p of near.sort((a, b) => far(a) - far(b)).slice(0, 5)) {
+    if (dead) for (const p of knows.sort((a, b) => far(a) - far(b)).slice(0, 5)) {
       const m = p.mind, q = (w.squads ?? []).find((o) => o.of.includes(p.id));
       console.log(`      ${p.kind} at ${far(p).toFixed(0)} m, ${m.plan}, squad ${q?.plan ?? 'none'}, order ${m.order?.do ?? 'none'}, foe heard of ${(w.time - m.foe.at).toFixed(1)} s ago, seen ${m.foe.seen}, path ${m.path ? m.path.length - m.leg : 'none'}, posture ${m.posture}, stance ${p.intent.stance}, task ${p.task?.kind ?? 'none'}, gun ${p.hands?.def ?? 'none'}`);
     }
@@ -44,3 +45,4 @@ for (const seed of seeds.split(',').map(Number)) {
   }
 }
 console.log(`STILL in ${still} of ${all} half minutes`);
+if (still > 0) process.exitCode = 1;

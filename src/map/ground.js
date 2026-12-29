@@ -166,7 +166,7 @@ export function garrison(g, { rng, counts, boost = 0, start = g.start, minimum =
       const kind = rng.weighted(t.who);
       here.push(addHostile(world, rng, { x: q.x, y: q.y, kind, boost: boost + t.tier, band, room: n, posture: rng.weighted(t.postures), beat: rng.chance(t.patrols) ? beat(rng, r) : null }));
     }
-    for (let k = 0; k < here.length; k += 4) muster(world, here.slice(k, k + 4));
+    for (let k = 0; k < here.length; k += 4) muster(world, here.slice(k, k + 4), { stays: !!r.hold && k === 0 });
   });
   return taken.length;
 }

@@ -79,6 +79,7 @@ function mind(world, p, m) {
   if (m.order?.do === 'fall' && m.foe) return withdraw(world, p, m, m.order);
   if (m.foe && (!armed || shaken || (pinned && m.plan !== 'peek') || p.task?.kind === 'treat')) return fallBack(world, p, m, pinned);
   if (m.foe?.seen) return fight(world, p, m);
+  if (m.order?.do === 'hold' && m.foe && apart(m.foe, p) > 25) return keepWatch(world, p, m);
   if (m.order?.do === 'search' && !m.order.done) return seek(world, p, m, m.order);
   if (m.foe) return hunt(world, p, m);
   if (m.blood) return followBlood(world, p, m);
@@ -506,6 +507,27 @@ function obey(world, p, m, o, d) {
     default:
       return false;
   }
+}
+
+/** Holds a place against someone known to be about: from post to post in it, watching their way. */
+function keepWatch(world, p, m) {
+  const i = p.intent, f = m.foe;
+  m.plan = 'watch';
+  torch(world, p, m, true);
+  if (!m.watch || (world.time > m.watch.until && apart(p, m.watch) < 1)) {
+    const a = world.rng.range(-Math.PI, Math.PI), r = world.rng.range(2, 9), at = world.nav.near(m.home[0] + Math.cos(a) * r, m.home[1] + Math.sin(a) * r, 2) ?? m.home;
+    m.watch = { x: at[0], y: at[1], until: 0 };
+  }
+  face(p, f.x, f.y);
+  if (apart(p, m.watch) >= 1) {
+    i.stance = 'stand';
+    go(world, p, m, m.watch.x, m.watch.y, 'walk');
+    // Not to be got to: another.
+    if (!m.path) m.watch = null;
+    return;
+  }
+  if (m.watch.until === 0) m.watch.until = world.time + world.rng.range(3, 8);
+  i.stance = p.id % 2 ? 'crouch' : 'stand';
 }
 
 /** Looks in the place it was given, then says it has. */

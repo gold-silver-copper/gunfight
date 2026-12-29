@@ -72,6 +72,29 @@ test('one who sees tells the squad, half pin and half come round the side', () =
   assert.ok(quarters.size >= 2, `from ${quarters.size} sides`);
 });
 
+test('when those near are gone the rest come, and those who stay do not stand frozen', () => {
+  const w = new World({ w: 160, h: 30, seed: 5 }), rng = new Rng(3);
+  w.ready();
+  const me = w.add({ team: 'player', x: 6, y: 15, player: true });
+  me.hp = 1e6;
+  w.sky.fog = 1;
+  const three = (x) => [10, 14, 18].map((y) => addHostile(w, rng, { x, y, kind: 'rifleman', posture: 'guard' }));
+  const far = three(80), stay = three(110);
+  muster(w, far);
+  muster(w, stay, { stays: true });
+  const from = new Map([...far, ...stay].map((p) => [p, [p.x, p.y]])), most = new Map();
+  for (let k = 0; k < 25 * 60; k++) {
+    for (const p of [...far, ...stay]) if (!p.mind.foe?.seen) p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: true };
+    w.step();
+    for (const [p, [x, y]] of from) most.set(p, Math.max(most.get(p) ?? 0, Math.hypot(p.x - x, p.y - y)));
+  }
+  assert.ok(far.some((p) => apart(p, me) < 45), `the nearest is ${Math.min(...far.map((p) => apart(p, me))).toFixed(0)} m off`);
+  for (const p of stay) {
+    assert.ok(apart(p, me) > 80, 'one that stays has left');
+    assert.ok(most.get(p) > 1.5, 'one that stays stood frozen');
+  }
+});
+
 test('a crowd keeps walking while walls break and few may ask the way', () => {
   const w = new World({ w: 60, h: 60, seed: 5 }), rng = new Rng(3);
   for (let k = 0; k < 6; k++) w.vox.box(8 + k * 8, 6, 0, 8.2 + k * 8, 50, 2.7, MAT.drywall);

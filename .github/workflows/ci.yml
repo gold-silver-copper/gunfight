@@ -50,9 +50,6 @@ jobs:
       - uses: actions/checkout@v5
         if: github.event_name == 'pull_request'
         with: { ref: "${{ github.event.pull_request.base.sha }}", path: base }
-      - name: The build whose minds stopped half way
-        uses: actions/checkout@v5
-        with: { ref: b9906d75bf906e2114357aa0ff561b69ce786433, path: stopped }
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - name: Bot fights in every quick-play theme, here and on the base
@@ -75,12 +72,24 @@ jobs:
           for tree in . base; do [ ! -d $tree/tools ] || { echo "== slow steps, $tree"; node tools/spikes.mjs $tree cold; for fight in '2 office' '3 cqb' '2 warehouse' '1 open'; do for ms in 0 60000; do node tools/spikes.mjs $tree rehearsed $ms $fight; done; done; node tools/spikes.mjs $tree; }; done | tee artifacts/spikes.txt
           node tools/compare.mjs artifacts/district.jsonl
           node tools/squads.mjs artifacts/district.jsonl artifacts/alone.jsonl
-          for tree in stopped .; do echo "== soak, $tree"; node tools/soak.mjs $tree; done | tee artifacts/soak.txt
           node tools/crowd.mjs | tee artifacts/crowd.txt
           [ ! -f artifacts/soundsbase.txt ] || diff -q artifacts/sounds.txt artifacts/soundsbase.txt || echo "sounds differ"
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: fights, path: artifacts/ }
+
+  soak:
+    name: Long fights
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { seeds: ["1,2,3", "4,5,6", "7,8,9"] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: node tools/soak.mjs . 420 ${{ matrix.seeds }}
 
   browser:
     name: Browser
