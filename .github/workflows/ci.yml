@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -32,7 +36,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
-      - run: node --test --test-reporter=spec tests/unit/
+      - run: node --test --test-reporter=spec 'tests/unit/*.test.js'
 
   fights:
     name: Fights, measured
@@ -49,13 +53,13 @@ jobs:
             for seed in 1 2 3; do node tools/sim.mjs quick --seed $seed --theme $theme --seconds 90 | tee -a artifacts/fights.jsonl; done
           done
           for day in 1 5 9; do node tools/sim.mjs days --seed 4 --day $day --seconds 90 | tee -a artifacts/fights.jsonl; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with: { name: fights, path: artifacts/ }
 
   browser:
     name: Browser
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -64,6 +68,6 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with: { name: pictures, path: artifacts/ }

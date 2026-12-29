@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node tools/serve.mjs",
     "check": "node tools/check.mjs",
-    "test": "node --test tests/unit/",
+    "test": "node --test \"tests/unit/*.test.js\"",
     "browser": "playwright test",
     "sim": "node tools/sim.mjs"
   },

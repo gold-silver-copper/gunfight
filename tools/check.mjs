@@ -38,7 +38,7 @@ for (const f of all) {
     const rest = code.replace(m[0], '');
     for (const n of names) {
       const [theirs, ours = theirs] = n.split(/\s+as\s+/);
-      if (!new RegExp(`(?<![\\w$.])${ours.replace('$', '\\$')}(?![\\w$])`).test(rest)) wrong.push(`${at}: ${ours} is imported and not used`);
+      if (!new RegExp(`(?<![\\w$]|(?<!\\.\\.)\\.)${ours.replace('$', '\\$')}(?![\\w$])`).test(rest)) wrong.push(`${at}: ${ours} is imported and not used`);
       if (!m[2].startsWith('.')) continue;
       const from = exportsOf.get(join(dirname(f), m[2]));
       if (!from) wrong.push(`${at}: no file ${m[2]}`);

@@ -323,7 +323,8 @@ class App {
     const s = this.session, me = s.me;
     if (this.input.wheel !== 0 && !this.pages.open && !this.kit.open) this.zoom = clamp(this.zoom * (this.input.wheel > 0 ? 0.88 : 1.14), 0.72, 2.6);
     this.input.wheel = 0;
-    const far = this.kit.open ? 0 : this.input.down('look') ? 0.62 : 0.3;
+    // A scope carries a longer look further still.
+    const far = this.kit.open ? 0 : this.input.down('look') ? 0.62 * (me.held?.f?.zoom ?? 1) : 0.3;
     const mx = (this.pointer?.x ?? innerWidth / 2) - innerWidth / 2, my = (this.pointer?.y ?? innerHeight / 2) - innerHeight / 2;
     const tx = me.x + (mx / (40 * this.zoom)) * far, ty = me.y - (my / (40 * this.zoom)) * far;
     const k = 1 - Math.exp(-10 * dt);

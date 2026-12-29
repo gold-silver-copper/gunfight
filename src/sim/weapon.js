@@ -10,7 +10,7 @@ import { eyeHeight, gunHeight, use } from './people.js';
 import { launch } from './rounds.js';
 import { release } from './blasts.js';
 import { strike } from './matter.js';
-import { handle, hitDoor, leafAngle, swing } from './doors.js';
+import { hitDoor, leafAngle, swing } from './doors.js';
 
 const HANDGUN = (d) => d.cls === 'pistol' || d.cls === 'revolver';
 /** Actions that fire straight from the feed, with no chambered round. */
