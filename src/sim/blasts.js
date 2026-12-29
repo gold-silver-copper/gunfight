@@ -4,13 +4,15 @@ import { G, apart, clamp } from '../core/math.js';
 import { spec } from '../data/catalogue.js';
 import { dropAt, put } from './items.js';
 import { blow } from './bodies.js';
-import { burst, strike } from './matter.js';
+import { burst, inReach, strike } from './matter.js';
 import { MAT } from './materials.js';
 import { along, nearestDoor, sideOf, swing, tear } from './doors.js';
 import { armourMeets, hurt } from './health.js';
 import { eyeHeight } from './people.js';
 
 const FASTEST = 17;
+/** Bricks all blasts together strike in one step: what is further off goes a step or two later. */
+const A_STEP = 150;
 
 /** The launch that carries a throw from the hand to a point: { v, up }. */
 export function lob(reach, low = false) {
@@ -156,22 +158,28 @@ export function explode(world, { x, y, z, charge, fragments = 0, reach = 12, by 
 }
 
 /**
- * Blasts on their way out: the near walls the step after, the far ones the
- * next, then glass and scars. Returns whether walls were struck.
+ * Blasts on their way out: walls from the step after next, the nearest first
+ * and so many a step, then glass and scars. Returns whether walls were struck.
  */
 export function waves(world) {
-  let struck = false;
+  let left = A_STEP, struck = false;
   for (const w of world.waves) {
-    w.age++;
+    if (w.age < 2) w.age++;
+    if (w.age < 2) continue;
     // Enough that a frag a metre from plywood clears it to over a man's height.
-    if (w.age === 2 || w.age === 3) {
-      const middle = 1.2 * w.size, near = w.age === 2;
-      burst(world, w.x, w.y, Math.max(w.z, 0.7), 2.5e6 * w.charge, near ? 0 : middle, near ? middle : 1.95 * w.size);
+    const from = { x: w.x, y: w.y, z: Math.max(w.z, 0.7) };
+    w.todo ??= inReach(world, from, 1.95 * w.size);
+    if (w.todo.length === 0) {
+      shatter(world, w);
+      w.done = true;
+    } else if (left > 0) {
+      const had = w.todo.length;
+      burst(world, { ...from, todo: w.todo }, 2.5e6 * w.charge, left);
+      left -= had - w.todo.length;
       struck = true;
     }
-    if (w.age === 4) shatter(world, w);
   }
-  world.waves = world.waves.filter((w) => w.age < 4);
+  world.waves = world.waves.filter((w) => !w.done);
   return struck;
 }
 
