@@ -85,3 +85,45 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: pictures, path: artifacts/ }
+
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: Stage the game under /gunfight/
+        run: |
+          mkdir -p _site/gunfight
+          cp -R index.html style.css icon.svg manifest.webmanifest sw.js src _site/gunfight/
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Save and reopen a journey, then play offline
+        env:
+          PAGES_BROWSER: ${{ matrix.browser }}
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: xvfb-run -a npx playwright test --headed --browser="$PAGES_BROWSER" --grep 'a journey is saved|opens with no connection'
+      - uses: actions/upload-pages-artifact@v5
+        if: matrix.browser == 'firefox' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.has_pages
+        with:
+          path: _site/gunfight
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.has_pages
+    needs: [source, simulation, fights, browser, site]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: pages
