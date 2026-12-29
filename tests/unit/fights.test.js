@@ -5,6 +5,7 @@ import { district } from '../../src/map/district.js';
 import { addHostile, quickFight } from '../../src/map/ground.js';
 import { QuickFight, PRESETS, Sandbox } from '../../src/modes/quick.js';
 import { fair } from '../../src/sim/bots.js';
+import { strike } from '../../src/sim/matter.js';
 import { muster } from '../../src/sim/squads.js';
 import { MAT } from '../../src/sim/materials.js';
 import { Rng } from '../../src/core/rng.js';
@@ -69,6 +70,33 @@ test('one who sees tells the squad, half pin and half come round the side', () =
   const quarters = new Set();
   run(14, () => { a.mind.foe ??= null; for (const p of squad) if (p.state === 'up' && apart(p, me) < 14) quarters.add(Math.floor(((Math.atan2(p.y - me.y, p.x - me.x) + Math.PI) / Math.PI) * 2) % 4); });
   assert.ok(quarters.size >= 2, `from ${quarters.size} sides`);
+});
+
+test('a crowd keeps walking while walls break and few may ask the way', () => {
+  const w = new World({ w: 60, h: 60, seed: 5 }), rng = new Rng(3);
+  for (let k = 0; k < 6; k++) w.vox.box(8 + k * 8, 6, 0, 8.2 + k * 8, 50, 2.7, MAT.drywall);
+  for (let k = 0; k < 6; k++) for (let y = 10; y < 50; y += 8) w.vox.box(8 + k * 8, y, 0, 8.2 + k * 8, y + 1.4, 2.1, 0);
+  w.ready();
+  const me = w.add({ team: 'player', x: 56, y: 56, player: true });
+  me.hp = 1e6;
+  w.sky.fog = 1;
+  const crowd = Array.from({ length: 44 }, (_, k) => addHostile(w, rng, { x: 2 + (k % 3) * 1.5, y: 4 + Math.floor(k / 3) * 3, kind: 'rifleman', posture: 'free' }));
+  const still = new Map(crowd.map((p) => [p, 0])), at = new Map();
+  let worst = 0;
+  for (let k = 0; k < 20 * 60; k++) {
+    for (const p of crowd) p.mind.foe = { id: me.id, x: 52, y: 5 + (p.id % 9) * 5, vx: 0, vy: 0, at: w.time, seen: false, far: false };
+    // Something breaks every few steps, far from most of them.
+    if (k % 5 === 0) strike(w, 8.1 + (k % 6) * 8, 7 + (k % 41), 1.5, 40);
+    w.step();
+    if (k % 60 !== 59) continue;
+    for (const p of crowd) {
+      const o = at.get(p) ?? [p.x, p.y], going = Math.hypot(p.x - 52, p.y - p.mind.foe.y) > 8;
+      still.set(p, going && Math.hypot(p.x - o[0], p.y - o[1]) < 0.3 ? still.get(p) + 1 : 0);
+      at.set(p, [p.x, p.y]);
+      worst = Math.max(worst, still.get(p));
+    }
+  }
+  assert.ok(worst <= 4, `someone stood for ${worst} s with somewhere to go`);
 });
 
 test('squads that cannot press give up their turn to those who can', () => {

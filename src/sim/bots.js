@@ -30,8 +30,10 @@ export function giveMind(world, p, kind, { posture = 'free', post = null, beat =
 /** Every bot's thinking for this step: a quarter of them each time. */
 export function think(world) {
   command(world);
-  for (let k = 0; k < world.people.length; k++) {
-    const p = world.people[k];
+  // Someone else first each step, so all come to their turn at the few searches there are.
+  const n = world.people.length;
+  for (let j = 0; j < n; j++) {
+    const k = (j + world.steps * 7) % n, p = world.people[k];
     const m = p.mind;
     if (!m || p.state === 'dead') continue;
     if ((world.steps + k) % EVERY === 0) mind(world, p, m);
@@ -747,8 +749,13 @@ function go(world, p, m, x, y, pace, shun = null) {
   const i = p.intent;
   i.pace = pace;
   const moved = !m.goalAt || Math.hypot(m.goalAt[0] - x, m.goalAt[1] - y) > 2;
-  if (!m.path || moved || (world.time - m.pathAt > 0.75 && (m.leg >= m.path.length || m.navVersion !== world.nav.version))) {
-    if ((world.time - m.pathAt < 0.3 && !moved) || world.searches <= 0) return;
+  // Matter has broken somewhere: the way is asked for again only if it is no longer one.
+  if (m.path && m.navVersion !== world.nav.version && m.path.slice(m.leg).every((q, n, on) => world.nav.straight(n > 0 ? on[n - 1] : [p.x, p.y], q))) m.navVersion = world.nav.version;
+  const wants = !m.path || moved || (world.time - m.pathAt > 0.75 && (m.leg >= m.path.length || m.navVersion !== world.nav.version));
+  const may = world.searches > 0 && (moved || world.time - m.pathAt >= 0.3);
+  // Without its turn at a search it goes on by the way it has.
+  if (wants && !may && !m.path) return;
+  if (wants && may) {
     world.searches -= shun ? 2 : 1;
     m.pathAt = world.time;
     m.navVersion = world.nav.version;
