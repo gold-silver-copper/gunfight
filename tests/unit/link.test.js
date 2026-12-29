@@ -122,6 +122,9 @@ test('a journey is begun, kept, opened and climbed through the link', () => {
   assert.equal(m.begun, true);
   go(ask, m);
   const { data } = ask('keep');
+  // Dead since the page last heard: there is nothing to keep over a good save.
+  host.session.over = 'dead';
+  assert.throws(() => ask('keep'), /over/);
   const again = new Mirror(ask('open', { data }));
   alike(again, host.session.world, 'opened again');
   const s = host.session, was = again.world;

@@ -107,6 +107,19 @@ test('a save that cannot be opened is set aside, not written over', async ({ pag
   expect(kept.now.mine).toBe('again');
 });
 
+test('a journey that cannot be opened is told of, and kept', async ({ page }) => {
+  await light(page);
+  await page.goto('./');
+  await page.evaluate(async () => {
+    const { put } = await import(new URL('src/ui/store.js', document.baseURI).href);
+    await put('journey', { format: 1, mine: 'yes' });
+  });
+  await page.reload();
+  await expect(page.locator('.message')).toContainText('cannot be opened');
+  await expect(page.locator('#continue')).toHaveCount(0);
+  expect(await page.evaluate(async () => (await (await import(new URL('src/ui/store.js', document.baseURI).href)).get('journey')).mine)).toBe('yes');
+});
+
 test('a place on the screen and a place on the ground agree, lean and all', async ({ page }) => {
   await light(page);
   await page.goto('./?theme=cqb&seed=3');

@@ -67,7 +67,7 @@ are not a like-for-like comparison.
 | Same seed and same intents give the same fight | not promised | exact, tested | passes |
 | A kept journey goes on step for step as if never stopped | not promised | exact, tested | passes |
 | Every key can be changed | no | yes, tested | passes for one key; the rest share its code |
-| Gamepad | no | yes | not yet |
+| Gamepad | no | yes | written: sticks and buttons; no test with a real one |
 | Plays with no install, and offline once seen | no | yes, tested | passes |
 | Fallen matter becomes solid matter again | deleted within 6 s | yes, tested | passes |
 | Optics lengthen the look | no effect on the camera | yes | not yet |
