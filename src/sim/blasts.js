@@ -6,7 +6,7 @@ import { dropAt, put } from './items.js';
 import { blow } from './bodies.js';
 import { burst, strike } from './matter.js';
 import { MAT } from './materials.js';
-import { leafAngle, nearestDoor, swing, tear } from './doors.js';
+import { along, nearestDoor, sideOf, swing, tear } from './doors.js';
 import { armourMeets, hurt } from './health.js';
 import { eyeHeight } from './people.js';
 
@@ -145,12 +145,11 @@ export function explode(world, { x, y, z, charge, fragments = 0, reach = 12, by 
   }
   for (const d of world.doors) {
     if (d.gone) continue;
-    const a = leafAngle(d);
-    const mx = d.x + Math.cos(a) * d.length * 0.5, my = d.y + Math.sin(a) * d.length * 0.5;
+    const { x: mx, y: my } = along(d, 0.5);
     const far = Math.hypot(mx - x, my - y);
     if (far > 5.5 * size || !world.vox.clear(x, y, 1, mx - (mx - x) * 0.1, my - (my - y) * 0.1, 1)) continue;
     if (far < 3.2 * size && d.kind !== 'heavy') tear(world, d);
-    else swing(world, d, ((mx - x) * -Math.sin(a) + (my - y) * Math.cos(a) >= 0 ? 1 : -1) * 7);
+    else swing(world, d, -7 * sideOf(d, { x, y }));
   }
   for (const l of world.lamps) if (l.on && Math.hypot(l.x - x, l.y - y) < 4.5 * size && world.vox.clear(x, y, 0.5, l.x, l.y, l.z - 0.1)) world.breakLamp(l, [0, 0, 2]);
   world.waves.push({ x, y, z, charge, size, scars: fragments > 0, age: 0 });

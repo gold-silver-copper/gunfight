@@ -12,7 +12,7 @@ import { canReload, heldGun, loaded } from './weapon.js';
 import { chamberless, dropAt } from './items.js';
 import { bleeding, treats } from './health.js';
 import { lightAt, shows, sightOf } from './sight.js';
-import { leafAngle } from './doors.js';
+import { along } from './doors.js';
 
 const EVERY = 4, STEP = EVERY / 60;
 const NOTICE = 0.75, ALERT_NOTICE = 0.35, ACQUIRE = 0.5, SURPRISED = 1.5, FORGET = 25, LOOK_ROUND = 5, ALERT_FOR = 35;
@@ -37,16 +37,16 @@ export function think(world) {
   }
 }
 
+/** Whether someone is in the player's picture, or round them, give or take `by` metres. */
+const pictured = (world, p, by) => [[world.view, world.view], [world.player, world.fallback]].some(([at, { hw, hh }]) => Math.abs(p.x - at.x) < hw + by && Math.abs(p.y - at.y) < hh + by);
+
 /**
  * Nobody is shot by someone they could not have seen: a hostile fires only
  * from inside the player's picture and while the player's eyes can find it.
  */
 export function fair(world, p) {
-  const me = world.player;
-  if (!me || p.team === 'player') return true;
-  const v = world.view, f = world.fallback;
-  const inside = (cx, cy, hw, hh) => Math.abs(p.x - cx) < hw - 1.5 && Math.abs(p.y - cy) < hh - 1.5;
-  return (inside(v.x, v.y, v.hw, v.hh) || inside(me.x, me.y, f.hw, f.hh)) && (p.shown ?? 0) > 0.08;
+  if (!world.player || p.team === 'player') return true;
+  return pictured(world, p, -1.5) && (p.shown ?? 0) > 0.08;
 }
 
 const enemies = (world, p) => world.people.filter((o) => o.team !== p.team && o.state !== 'dead' && !o.surrendered);
@@ -57,7 +57,7 @@ function mind(world, p, m) {
   i.walkX = 0; i.walkY = 0; i.trigger = false; i.vault = false; i.lean = 0; i.useHeld = p.task?.kind === 'treat';
   if (p.surrendered) {
     i.stance = 'crouch';
-    i.aimX = p.x + Math.cos(p.face); i.aimY = p.y + Math.sin(p.face);
+    gaze(p, p.face, 1);
     return;
   }
   look(world, p, m);
@@ -94,9 +94,7 @@ function look(world, p, m) {
   }
   if (best && p.team === 'hostile') {
     // It notices only from inside what the player's picture could show.
-    const f = world.fallback, v = world.view, me = world.player;
-    const shown = Math.abs(p.x - v.x) < v.hw + 1 && Math.abs(p.y - v.y) < v.hh + 1;
-    if (me && !shown && !(Math.abs(p.x - me.x) < f.hw + 1 && Math.abs(p.y - me.y) < f.hh + 1)) best = null;
+    if (world.player && !pictured(world, p, 1)) best = null;
   }
   if (best) {
     const d = Math.max(0.5, apart(best, p));
@@ -622,7 +620,7 @@ function lookRound(world, p, m) {
   m.plan = 'look';
   m.sweep += STEP * 1.3;
   const a = m.post + Math.sin(m.sweep) * 2.2;
-  p.intent.aimX = p.x + Math.cos(a) * 6; p.intent.aimY = p.y + Math.sin(a) * 6; p.intent.aimZ = null;
+  gaze(p, a, 6);
   p.intent.stance = 'stand';
   torch(world, p, m, true);
   seekBlood(world, p, m);
@@ -644,14 +642,14 @@ function idleAbout(world, p, m) {
     if (away > 1.2) go(world, p, m, m.home[0], m.home[1], 'walk');
     m.sweep += STEP * (alert ? 1.1 : 0.35);
     const a = m.post + Math.sin(m.sweep) * (m.posture === 'guard' ? 0.7 : 0.25);
-    i.aimX = p.x + Math.cos(a) * 12; i.aimY = p.y + Math.sin(a) * 12;
+    gaze(p, a, 12);
     if (m.posture === 'ambush') i.stance = 'crouch';
     return;
   }
   if (world.time < m.waitAt) {
     m.sweep += STEP * 0.6;
     const a = m.post + Math.sin(m.sweep) * 0.9;
-    i.aimX = p.x + Math.cos(a) * 8; i.aimY = p.y + Math.sin(a) * 8;
+    gaze(p, a, 8);
     return;
   }
   if (!m.goal || Math.hypot(m.goal[0] - p.x, m.goal[1] - p.y) < 1) {
@@ -676,6 +674,9 @@ function torch(world, p, m, wants) {
   const on = wants && dark && m.posture !== 'ambush';
   if (on !== p.torch) p.torch = on;
 }
+
+/** Looks a way, at nothing. */
+const gaze = (p, a, far) => face(p, p.x + Math.cos(a) * far, p.y + Math.sin(a) * far);
 
 function face(p, x, y) {
   p.intent.aimX = x; p.intent.aimY = y; p.intent.aimZ = null;
@@ -736,14 +737,13 @@ function go(world, p, m, x, y, pace, shun = null) {
     return;
   }
   i.walkX = dx; i.walkY = dy;
-  if (!m.foe) { i.aimX = p.x + dx * 6; i.aimY = p.y + dy * 6; i.aimZ = null; }
+  if (!m.foe) face(p, p.x + dx * 6, p.y + dy * 6);
   for (let d = 0.2; d < 0.65; d += 0.15) if (world.nav.fineAt(p.x + dx * d, p.y + dy * d) === LOW) i.vault = true;
   // A shut leaf in the way is pushed, or kicked in a fight.
   if (m.foe && pace === 'run') {
     for (const d of world.doors) {
       if (d.gone || Math.abs(d.swing) > 0.5) continue;
-      const a = leafAngle(d), mx = d.x + Math.cos(a) * d.length * 0.5, my = d.y + Math.sin(a) * d.length * 0.5;
-      const far = Math.hypot(mx - p.x, my - p.y);
+      const { x: mx, y: my } = along(d, 0.5), far = Math.hypot(mx - p.x, my - p.y);
       if (far < 1 && (mx - p.x) * dx + (my - p.y) * dy > 0.4 && p.kick === 0 && !i.act) {
         face(p, mx, my);
         if (Math.abs(turn(p.face, Math.atan2(my - p.y, mx - p.x))) < 0.5) i.act = { do: 'kick' };

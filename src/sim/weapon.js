@@ -1,7 +1,7 @@
 // The hands: the trigger and what follows, reloads and other tasks that take
 // time, kicks, swings, throws and dressings.
 
-import { clamp, toward, turn } from '../core/math.js';
+import { apart, clamp, toward, turn } from '../core/math.js';
 import { CARTRIDGES, CLASSES } from '../data/guns.js';
 import { ITEMS, spec } from '../data/catalogue.js';
 import { addRound, canReach, chamberless, count, dropAt, giveRounds, has, hold, move, put, refresh, sling, stow, takeRound } from './items.js';
@@ -10,7 +10,7 @@ import { eyeHeight, gunHeight, use } from './people.js';
 import { launch } from './rounds.js';
 import { release } from './blasts.js';
 import { strike } from './matter.js';
-import { hitDoor, leafAngle, nearestDoor, swing } from './doors.js';
+import { hitDoor, nearestDoor, sideOf, swing } from './doors.js';
 
 const HANDGUN = (d) => d.cls === 'pistol' || d.cls === 'revolver';
 /** Actions worked again after each shot before the next. */
@@ -492,33 +492,43 @@ function rearm(world, p) {
   if (k >= 0) p.task = { kind: 'draw', n: k, t: 0, time: 0.5 };
 }
 
+/** The first person in front of another, within reach and `cos` of straight ahead. */
+function before(world, p, reach, cos, free = () => true) {
+  const c = Math.cos(p.face), s = Math.sin(p.face);
+  return world.people.find((o) => {
+    const d = apart(o, p);
+    return o !== p && o.state !== 'dead' && d <= reach && ((o.x - p.x) * c + (o.y - p.y) * s) / Math.max(0.01, d) >= cos && free(o);
+  });
+}
+
+/** Lands a blow of the body on someone: it hurts, shoves and staggers. */
+function land(world, p, o, hit, { shove, stagger, z, db }) {
+  const dx = Math.cos(p.face), dy = Math.sin(p.face);
+  hurt(world, o, { flat: true, x: o.x, y: o.y, z, dx, dy, by: p.id, ...hit });
+  o.stagger = Math.max(o.stagger, stagger);
+  o.shoveX += dx * shove; o.shoveY += dy * shove;
+  world.emit({ kind: 'kick', x: o.x, y: o.y, z, by: p.id, on: o.id, db });
+}
+
 function kicking(world, p, dt) {
   p.kick = Math.max(0, p.kick - dt);
   if (p.kickHit || p.kick > 0.8 * 0.55) return;
   p.kickHit = true;
   const c = Math.cos(p.face), s = Math.sin(p.face), z = p.z + 0.55;
-  const reach = 0.95;
-  for (const o of world.people) {
-    if (o === p || o.state === 'dead') continue;
-    const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
-    if (d > reach + 0.25 || (dx * c + dy * s) / Math.max(0.01, d) < 0.6) continue;
-    o.stagger = 0.6;
-    o.shoveX += c * 4; o.shoveY += s * 4;
+  const reach = 0.95, o = before(world, p, reach + 0.25, 0.6);
+  if (o) {
     o.recoil.vy += world.rng.range(-4, 4);
-    hurt(world, o, { damage: 8, flat: true, part: 'pelvis', x: o.x, y: o.y, z: 0.7, dx: c, dy: s, by: p.id, cause: 'a kick', bleed: 0, stopped: true });
-    world.emit({ kind: 'kick', x: o.x, y: o.y, z, by: p.id, on: o.id, db: 85 });
-    return;
+    return land(world, p, o, { damage: 8, part: 'pelvis', cause: 'a kick', bleed: 0, stopped: true }, { shove: 4, stagger: 0.6, z, db: 85 });
   }
   const leaf = nearestDoor(world, p.x, p.y, z, c, s, 0, reach);
   const still = world.vox.hit(p.x, p.y, z, c, s, 0, leaf ? leaf.t : reach) ?? world.vox.hit(p.x, p.y, p.z + 0.95, c, s, 0, leaf ? leaf.t : reach);
   if (still) {
-    const h = still, x = p.x + c * (h.t + 0.02), y = p.y + s * (h.t + 0.02);
-    world.emit({ kind: 'kick', x, y, z, by: p.id, m: h.m, db: 100 });
+    const x = p.x + c * (still.t + 0.02), y = p.y + s * (still.t + 0.02);
+    world.emit({ kind: 'kick', x, y, z, by: p.id, m: still.m, db: 100 });
     strike(world, x, y, z, 294, [c * 3, s * 3, 0], 0.2);
   } else if (leaf) {
-    const d = leaf.door, a = leafAngle(d);
-    const side = (p.x - d.x) * -Math.sin(a) + (p.y - d.y) * Math.cos(a) >= 0 ? -1 : 1;
-    swing(world, d, side * (d.kind === 'heavy' ? 3.4 : 6), p.id);
+    const d = leaf.door;
+    swing(world, d, -sideOf(d, p) * (d.kind === 'heavy' ? 3.4 : 6), p.id);
     if (d.kind !== 'heavy') hitDoor(world, d, leaf.i, leaf.k, 200, p.id);
     world.emit({ kind: 'kick', x: d.x, y: d.y, z, by: p.id, m: d.m, db: 105 });
     // Whoever stands behind the leaf is caught by it.
@@ -533,16 +543,10 @@ function swung(world, p) {
   const heft = Math.min(1.4, Math.sqrt(kg));
   const reach = 1.05 + Math.min(0.45, d?.length ?? 0.1);
   const c = Math.cos(p.face), s = Math.sin(p.face);
-  for (const o of world.people) {
-    if (o === p || o.state === 'dead') continue;
-    const dx = o.x - p.x, dy = o.y - p.y, l = Math.hypot(dx, dy);
-    if (l > reach || (dx * c + dy * s) / Math.max(0.01, l) < 0.55 || !world.clearLine(p.x, p.y, 1.2, o.x, o.y, Math.min(1.2, o.z + eyeHeight(o)))) continue;
-    const blow = d?.blow ?? (d ? 20 * (0.9 + 0.55 * heft) : 10);
-    hurt(world, o, { damage: blow, flat: true, part: world.rng.chance(0.25) ? 'head' : 'torso', x: o.x, y: o.y, z: 1.3, dx: c, dy: s, by: p.id, cause: d ? d.name : 'fists', bleed: d?.blow ? 0.5 : 0.1 });
-    o.stagger = Math.max(o.stagger, 0.5);
-    o.shoveX += c * 2.6; o.shoveY += s * 2.6;
-    world.emit({ kind: 'kick', x: o.x, y: o.y, z: 1.2, by: p.id, on: o.id, db: 82 });
-    return;
+  const o = before(world, p, reach, 0.55, (q) => world.clearLine(p.x, p.y, 1.2, q.x, q.y, Math.min(1.2, q.z + eyeHeight(q))));
+  if (o) {
+    const damage = d?.blow ?? (d ? 20 * (0.9 + 0.55 * heft) : 10), part = world.rng.chance(0.25) ? 'head' : 'torso';
+    return land(world, p, o, { damage, part, cause: d ? d.name : 'fists', bleed: d?.blow ? 0.5 : 0.1 }, { shove: 2.6, stagger: 0.5, z: 1.2, db: 82 });
   }
   const leaf = nearestDoor(world, p.x, p.y, 1.2, c, s, 0, reach);
   if (leaf) return hitDoor(world, leaf.door, leaf.i, leaf.k, 40 * heft, p.id);

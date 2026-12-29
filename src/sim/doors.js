@@ -22,10 +22,14 @@ export function hang(world, { x, y, a, length, kind = 'hinged' }) {
 
 export const leafAngle = (d) => d.a + d.swing;
 
-export function leafEnd(d) {
+/** The place a share of the way along a leaf, 0 its hinge and 1 its edge. */
+export function along(d, share) {
   const a = leafAngle(d);
-  return [d.x + Math.cos(a) * d.length, d.y + Math.sin(a) * d.length];
+  return { x: d.x + Math.cos(a) * d.length * share, y: d.y + Math.sin(a) * d.length * share };
 }
+
+/** Which side of a leaf at angle `a` a place is on, 1 or -1. */
+export const sideOf = (d, { x, y }, a = leafAngle(d)) => ((x - d.x) * -Math.sin(a) + (y - d.y) * Math.cos(a) >= 0 ? 1 : -1);
 
 /** Where a level or sloping ray meets a leaf: { t, u, k, z } or null. */
 export function rayDoor(d, ox, oy, oz, dx, dy, dz, most) {
@@ -98,9 +102,9 @@ export function tear(world, d) {
   d.gone = true;
   d.version++;
   world.sightVersion++;
-  const [ex, ey] = leafEnd(d);
-  for (let k = 0; k < 5; k++) world.emit({ kind: 'broke', x: d.x + ((ex - d.x) * k) / 5, y: d.y + ((ey - d.y) * k) / 5, z: 0.3 + k * 0.3, m: d.m, count: 26, push: [0, 0, 1] });
-  world.rubble((d.x + ex) / 2, (d.y + ey) / 2, d.m);
+  for (let k = 0; k < 5; k++) world.emit({ kind: 'broke', ...along(d, k / 5), z: 0.3 + k * 0.3, m: d.m, count: 26, push: [0, 0, 1] });
+  const { x, y } = along(d, 0.5);
+  world.rubble(x, y, d.m);
 }
 
 /** Moves the leaves, and works out which way a person pushes one. */
@@ -166,8 +170,7 @@ export function slideDoors(world, x, y, r, p) {
 
 /** F at a door: swing it open, or shut it again. */
 export function handle(world, p, d) {
-  const n = (p.x - d.x) * -Math.sin(d.a) + (p.y - d.y) * Math.cos(d.a);
-  if (Math.abs(d.swing) > 0.35) d.speed = 0;
-  const speed = Math.abs(d.swing) > 0.35 ? -Math.sign(d.swing) * 3.2 : (n >= 0 ? -1 : 1) * 3.2;
-  swing(world, d, speed, p.id);
+  const open = Math.abs(d.swing) > 0.35;
+  if (open) d.speed = 0;
+  swing(world, d, -3.2 * (open ? Math.sign(d.swing) : sideOf(d, p, d.a)), p.id);
 }

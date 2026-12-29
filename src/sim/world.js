@@ -10,7 +10,7 @@ import { makePerson, pose, settleBody, walk } from './people.js';
 import { Items, near } from './items.js';
 import { collapse } from './matter.js';
 import { letGo, pieces } from './bodies.js';
-import { doors, handle, leafAngle, nearestDoor } from './doors.js';
+import { along, doors, handle, nearestDoor } from './doors.js';
 import { rounds } from './rounds.js';
 import { explode, thrown, waves } from './blasts.js';
 import { vitals } from './health.js';
@@ -265,10 +265,8 @@ export class World {
     let best = null, score = 1.35;
     for (const d of this.doors) {
       if (d.gone) continue;
-      const a = leafAngle(d);
-      const mx = d.x + Math.cos(a) * d.length * 0.6, my = d.y + Math.sin(a) * d.length * 0.6;
-      const s = Math.hypot(mx - p.x, my - p.y);
-      const ahead = (mx - p.x) * Math.cos(p.face) + (my - p.y) * Math.sin(p.face);
+      const m = along(d, 0.6), s = apart(m, p);
+      const ahead = (m.x - p.x) * Math.cos(p.face) + (m.y - p.y) * Math.sin(p.face);
       if (s < score && ahead > -0.2) { score = s; best = d; }
     }
     return best;
