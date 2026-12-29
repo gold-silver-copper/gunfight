@@ -80,8 +80,8 @@ function mind(world, p, m) {
   idleAbout(world, p, m);
 }
 
-/** A foe as heard or felt but not seen: who, and roughly where. */
-export const suspect = (world, id, x, y, far = false) => ({ id, x: clamp(x, 1, world.w - 1), y: clamp(y, 1, world.h - 1), vx: 0, vy: 0, at: world.time, seen: false, far });
+/** A foe as heard or felt but not seen: who, and roughly where, `edge` metres in from the ground's. */
+export const suspect = (world, id, x, y, { edge = -Infinity, far = false } = {}) => ({ id, x: clamp(x, edge, world.w - edge), y: clamp(y, edge, world.h - edge), vx: 0, vy: 0, at: world.time, seen: false, far });
 
 /** What the eyes make of every foe, and what is remembered. */
 function look(world, p, m) {
@@ -771,7 +771,7 @@ export function sendAfter(world, p, { id, x, y }, off = 0) {
   const m = p.mind, by = () => (off > 0 ? world.rng.range(-off, off) : 0);
   m.posture = 'free';
   m.alertUntil = world.time + ALERT_FOR;
-  m.foe = suspect(world, id, x + by(), y + by());
+  m.foe = suspect(world, id, x + by(), y + by(), off > 0 ? { edge: 1 } : {});
 }
 
 /** A bot hears something: it may learn roughly where a foe is. */
@@ -786,7 +786,7 @@ export function heard(world, p, e, db) {
     if ((e.what === 'manDown' || e.what === 'underFire') && d < 18 && !m.a.holds) m.posture = 'free';
     if (!m.foe && e.what !== 'reloading' && e.what !== 'grenade') {
       const a = e.toward + world.rng.normal() * 0.2;
-      m.foe = suspect(world, world.player?.id ?? -1, e.x + Math.cos(a) * 7, e.y + Math.sin(a) * 7, d > 25);
+      m.foe = suspect(world, world.player?.id ?? -1, e.x + Math.cos(a) * 7, e.y + Math.sin(a) * 7, { edge: 1, far: d > 25 });
     }
     return;
   }
@@ -802,5 +802,5 @@ export function heard(world, p, e, db) {
   const at = a + world.rng.normal() * err, r = d * (1 + world.rng.normal() * 0.08);
   // Quiet news does not replace something fresher and surer.
   if (m.foe && world.time - m.foe.at < 1.5 && db < 80) return;
-  m.foe = suspect(world, by?.id ?? world.player?.id ?? -1, p.x + Math.cos(at) * r, p.y + Math.sin(at) * r, d > 25);
+  m.foe = suspect(world, by?.id ?? world.player?.id ?? -1, p.x + Math.cos(at) * r, p.y + Math.sin(at) * r, { edge: 0.6, far: d > 25 });
 }
