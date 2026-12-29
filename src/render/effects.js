@@ -4,7 +4,7 @@
 import { BREAK, MATERIALS } from '../sim/materials.js';
 import { tint } from './figures.js';
 
-const MOST = 1400;
+const MOST = 500;
 const r = (a, b) => a + (b - a) * Math.random();
 
 export class Effects {
@@ -15,7 +15,6 @@ export class Effects {
     this.lights = [];
     this.cases = [];
     this.flash = 0;
-    this.shake = 0;
     this.calm = false;
   }
 
@@ -51,14 +50,20 @@ export class Effects {
     for (let i = 0; i < 3; i++) this.puff(e.x + e.dx * r(0.1, 0.4), e.y + e.dy * r(0.1, 0.4), e.z, r(0.05, 0.1), 0.5, [0.7, 0.7, 0.68], 0.22, r(0.4, 0.9), 0, e.dx * r(0.4, 1.4), e.dy * r(0.4, 1.4));
   }
 
+  /** A round's path, shown for a moment so a shot can be followed. */
+  flew(e) {
+    const dx = e.tx - e.x, dy = e.ty - e.y, l = Math.hypot(dx, dy);
+    this.streaks.push({ x: (e.x + e.tx) / 2, y: (e.y + e.ty) / 2, z: 1.5, a: Math.atan2(dy, dx), l: l / 2, w: 0.016, colour: e.tracer ? [1, 0.62, 0.28] : [1, 0.94, 0.72], life: 0.055, age: 0 });
+  }
+
   broke(e) {
     const m = MATERIALS[e.m];
     if (!m) return;
-    const n = Math.min(26, 3 + e.count);
+    const n = Math.min(12, 3 + (e.count >> 1));
     const [px, py, pz] = e.push ?? [0, 0, 0];
     for (let i = 0; i < n; i++) {
       const c = tint(m.colours[i % 3]);
-      this.bit(e.x + r(-0.06, 0.06), e.y + r(-0.06, 0.06), Math.max(0.03, e.z + r(-0.06, 0.06)), px * r(0.3, 1) + r(-1.3, 1.3), py * r(0.3, 1) + r(-1.3, 1.3), pz * 0.4 + r(0.2, 2.2), r(0.008, m.breaks === BREAK.glass ? 0.02 : 0.026), c, r(1.5, 5), m.breaks === BREAK.glass ? 0.12 : 0);
+      this.bit(e.x + r(-0.06, 0.06), e.y + r(-0.06, 0.06), Math.max(0.03, e.z + r(-0.06, 0.06)), px * r(0.3, 1) + r(-1.3, 1.3), py * r(0.3, 1) + r(-1.3, 1.3), pz * 0.4 + r(0.2, 2.2), r(0.016, 0.036), c, r(1, 3), m.breaks === BREAK.glass ? 0.12 : 0);
     }
     if (m.breaks === BREAK.plaster || m.breaks === BREAK.masonry) for (let i = 0; i < Math.min(5, 1 + e.count / 5); i++) this.puff(e.x, e.y, e.z, r(0.08, 0.2), 0.45, tint(m.colours[2]), 0.3, r(0.5, 1.3), 0, px * 0.12 + r(-0.3, 0.3), py * 0.12 + r(-0.3, 0.3));
   }

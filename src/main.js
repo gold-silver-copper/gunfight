@@ -4,7 +4,7 @@ import { clamp } from './core/math.js';
 import { ITEMS } from './data/catalogue.js';
 import { GROUND_COLOURS } from './sim/materials.js';
 import { DT } from './sim/world.js';
-import { eyeHeight } from './sim/people.js';
+import { eyeHeight, gunHeight } from './sim/people.js';
 import { bindQuick } from './sim/loadout.js';
 import { lead } from './modes/auto.js';
 import { Days } from './modes/days.js';
@@ -40,11 +40,11 @@ class App {
     this.queued = null;
     this.owed = 0;
     this.last = 0;
-    this.zoom = 1;
+    /** Steps closer or further off than the picture opens at. */
+    this.closer = 0;
     this.cam = { x: 0, y: 0 };
     this.aim = { x: 0, y: 0, z: null };
     this.hasSave = false;
-    this.auto = { scale: 1, quality: 3, slow: 0, fast: 0, at: 0 };
     this.frames = { n: 0, step: 0, draw: 0, worst: 0, list: [] };
   }
 
@@ -100,8 +100,6 @@ class App {
     this.fx.calm = s.steady;
     document.documentElement.style.setProperty('--ui', s.uiScale);
     document.documentElement.classList.toggle('contrast', s.contrast);
-    const fixed = { high: [1, 3], medium: [1, 1], low: [2, 0] }[s.quality];
-    if (fixed) [this.auto.scale, this.auto.quality] = fixed;
     saveSettings(s);
   }
 
@@ -123,7 +121,7 @@ class App {
     this.owed = 0;
     this.queued = null;
     this.fx.clear();
-    this.zoom = 1;
+    this.closer = 0;
     this.savedAt = null;
     this.input.clear();
     const me = session.me;
@@ -295,7 +293,7 @@ class App {
   /** Where the cursor points on the ground, and at whom. */
   look() {
     const s = this.session, me = s.me, m = this.input.mouse, pad = this.input.pad;
-    const ppc = 40 * this.zoom;
+    const { ppc } = this;
     let mx = m.inside ? m.x : innerWidth / 2 + 80, my = m.inside ? m.y : innerHeight / 2;
     if (pad && Math.hypot(pad.ax, pad.ay) > 0.2) {
       const [sx, sy] = this.toScreen(me.x, me.y);
@@ -304,39 +302,60 @@ class App {
     }
     this.pointer = { x: mx, y: my };
     const gx = this.cam.x + (mx - innerWidth / 2) / ppc, gy = this.cam.y - (my - innerHeight / 2) / ppc;
-    this.aim = { x: gx, y: gy, z: null, ppc };
-    // Pointing at someone aims at their middle, however low they are.
-    let best = null, near = 0.42;
-    for (const p of s.world.people) {
-      if (p === me || p.state === 'dead' || p.vis < 0.3) continue;
-      const z = p.z + eyeHeight(p) * 0.7, k = 24 / (24 - z);
-      const px = this.cam.x + (p.x - this.cam.x) * k, py = this.cam.y + (p.y - this.cam.y) * k;
-      const d = Math.hypot(px - gx, py - gy);
-      if (d < near) { near = d; best = [p, z, k]; }
-    }
-    if (best) this.aim = { x: this.cam.x + (gx - this.cam.x) / best[2], y: this.cam.y + (gy - this.cam.y) / best[2], z: best[1], ppc };
+    this.aim = { x: gx, y: gy, z: this.heightOn(gx, gy) };
     return this.aim;
   }
 
+  /**
+   * How high to aim so a shot toward a point meets the first person seen on
+   * its line: their middle, or their head where cover hides the rest.
+   */
+  heightOn(x, y) {
+    const { world: w, me } = this.session, far = Math.hypot(x - me.x, y - me.y);
+    if (far < 0.3) return null;
+    const dx = (x - me.x) / far, dy = (y - me.y) / far;
+    let who = null, near = Infinity;
+    for (const p of w.people) {
+      if (p === me || p.state === 'dead' || p.vis < 0.3) continue;
+      const along = (p.x - me.x) * dx + (p.y - me.y) * dy;
+      if (along > 0.4 && along < near && Math.abs((p.x - me.x) * dy - (p.y - me.y) * dx) < 0.42) { near = along; who = p; }
+    }
+    if (!who) return null;
+    const from = me.z + gunHeight(me), tall = eyeHeight(who);
+    const at = [0.76, 0.98].map((k) => who.z + tall * k).find((z) => w.clearLine(me.x, me.y, from, who.x, who.y, z)) ?? who.z + tall * 0.76;
+    return from + ((at - from) * far) / near;
+  }
+
+  /** Screen pixels to one of the picture's: always whole, so pixels stay square. */
+  get px() {
+    const fits = Math.round(Math.max(innerWidth / 26, innerHeight / 16) * (this.dpr / 32));
+    return clamp(fits + this.closer, 1, 8);
+  }
+
+  /** Page pixels to a metre. */
+  get ppc() {
+    return (32 * this.px) / this.dpr;
+  }
+
   toScreen(x, y) {
-    const ppc = 40 * this.zoom;
+    const { ppc } = this;
     return [innerWidth / 2 + (x - this.cam.x) * ppc, innerHeight / 2 - (y - this.cam.y) * ppc];
   }
 
   /** The camera leads toward the cursor, further with a longer look. */
-  follow(dt) {
-    const s = this.session, me = s.me;
-    if (this.input.wheel !== 0 && !this.pages.open && !this.kit.open) this.zoom = clamp(this.zoom * (this.input.wheel > 0 ? 0.88 : 1.14), 0.72, 2.6);
+  follow(dt, t) {
+    const s = this.session, { ppc } = this, me = s.me, at = this.renderer.between(me, t);
+    if (this.input.wheel !== 0 && !this.pages.open && !this.kit.open) this.closer = clamp(this.closer - Math.sign(this.input.wheel), -1, 2);
     this.input.wheel = 0;
     // A scope carries a longer look further still.
     const far = this.kit.open ? 0 : this.input.down('look') ? 0.62 * (me.held?.f?.zoom ?? 1) : 0.3;
     let mx = (this.pointer?.x ?? innerWidth / 2) - innerWidth / 2, my = (this.pointer?.y ?? innerHeight / 2) - innerHeight / 2;
     if (this.watch) mx = my = 0;
-    const tx = me.x + (mx / (40 * this.zoom)) * far, ty = me.y - (my / (40 * this.zoom)) * far;
+    const tx = at.x + (mx / ppc) * far, ty = at.y - (my / ppc) * far;
     const k = 1 - Math.exp(-10 * dt);
     this.cam.x += (tx - this.cam.x) * k;
     this.cam.y += (ty - this.cam.y) * k;
-    s.world.view = { x: this.cam.x, y: this.cam.y, hw: innerWidth / (80 * this.zoom), hh: innerHeight / (80 * this.zoom) };
+    s.world.view = { x: this.cam.x, y: this.cam.y, hw: innerWidth / (2 * ppc), hh: innerHeight / (2 * ppc) };
     s.world.fallback = { hw: Math.max(10, innerWidth / 80), hh: Math.max(8, innerHeight / 80) };
   }
 
@@ -401,6 +420,7 @@ class App {
       i.used();
     }
     const was = s.world;
+    this.renderer.remember(was);
     s.step();
     if (s.world !== was) {
       this.fx.clear();
@@ -454,27 +474,27 @@ class App {
     if (this.session !== s) return;
     const w = s.world, me = s.me;
     const stepped = performance.now();
-    this.follow(dt);
+    // The picture runs a little behind and glides from step to step.
+    const t = running ? clamp(this.owed / DT, 0, 1) : 1;
+    this.follow(dt, t);
     if (!this.pages.open || s.over) this.fx.move(w, dt);
     const shock = this.settings.steady ? 0 : clamp(Math.max(me.shock * 1.1 - 0.05, (35 - me.hp) / 70), 0, 0.85);
-    this.renderer.scale = this.auto.scale;
-    this.renderer.quality = this.auto.quality;
-    this.paint = () => this.renderer.draw(w, this.fx, { x: this.cam.x, y: this.cam.y, ppm: 40 * this.zoom * this.dpr }, { shock, pulse: 5 + shock * 5, contrast: this.settings.contrast }, now / 1000);
+    this.paint = () => this.renderer.draw(w, this.fx, { x: this.cam.x, y: this.cam.y, px: this.px }, { shock, pulse: 5 + shock * 5, contrast: this.settings.contrast }, now / 1000, t);
     this.paint();
     if (this.meter.on && !this.meter.gpu) this.meter.measure(this.renderer, this.paint);
     if (!this.meter.on) this.meter.gpu = null;
     if (this.pointer === undefined) this.look();
-    this.hud.update(s, { aim: this.aim, ppc: 40 * this.zoom, toScreen: (x, y) => this.toScreen(x, y) }, { ...this.pointer, menu: this.pages.open || this.kit.open });
+    this.hud.update(s, { aim: this.aim, ppc: this.ppc, toScreen: (x, y) => this.toScreen(x, y) }, { ...this.pointer, menu: this.pages.open || this.kit.open });
     this.kit.refresh(w);
     this.audio.ambient(w, now / 1000);
     if (running) {
       this.pace(dt, stepped - began, performance.now() - stepped);
       this.meter.add(dt * 1000, stepped - began, performance.now() - stepped);
     }
-    if (w.steps % 10 === 0) this.meter.show(this.renderer, this.auto);
+    if (w.steps % 10 === 0) this.meter.show(this.renderer, this.px);
   }
 
-  /** Keeps count of the frame's cost, and gives up finery to stay smooth. */
+  /** Keeps count of the frame's cost. */
   pace(dt, step, draw) {
     const f = this.frames;
     f.n++;
@@ -483,16 +503,6 @@ class App {
     f.worst = Math.max(f.worst, step);
     f.list.push(dt * 1000);
     if (f.list.length > 600) f.list.shift();
-    if (this.settings.quality !== 'auto') return;
-    const a = this.auto;
-    if (dt > 0.024) a.slow++;
-    else if (dt < 0.0175) a.fast++;
-    if (++a.at < 90) return;
-    if (a.slow > 45) {
-      if (a.quality > 0) a.quality--;
-      else if (a.scale < 4) a.scale++;
-    }
-    a.at = a.slow = a.fast = 0;
   }
 
   /** What is going on, in plain values: read by the browser tests. */
@@ -504,7 +514,7 @@ class App {
       me: me ? { x: me.x, y: me.y, hp: me.hp, state: me.state, stance: me.stance, load: me.load, speed: me.speed, face: me.face } : null,
       gun: gun ? gun.def : null, rounds: gun ? (gun.chamber ? 1 : 0) + (gun.rounds?.reduce((n, r) => n + r[1], 0) || 0) + (gun.mag ? w.items.get(gun.mag).rounds.reduce((n, r) => n + r[1], 0) : 0) : 0,
       hostiles: w ? w.people.filter((p) => p.team === 'hostile' && p.state !== 'dead').length : 0, shots: w?.shots ?? 0, edits: w?.vox.edits ?? 0, sounds: this.audio.played, day: s?.j?.day ?? null, floor: s?.j?.floor ?? null, met: s?.j?.met ?? null,
-      draw: { ...this.renderer?.stats, scale: this.auto.scale, quality: this.auto.quality }, frames: { n: this.frames.n, step: this.frames.step / Math.max(1, this.frames.n), draw: this.frames.draw / Math.max(1, this.frames.n), worst: this.frames.worst },
+      draw: { ...this.renderer?.stats, px: this.px }, frames: { n: this.frames.n, step: this.frames.step / Math.max(1, this.frames.n), draw: this.frames.draw / Math.max(1, this.frames.n), worst: this.frames.worst },
     };
   }
 }

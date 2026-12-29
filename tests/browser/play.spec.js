@@ -19,8 +19,8 @@ function watch(page) {
   return errors;
 }
 
-/** The software renderer is slow: draw small so the fight keeps its pace. */
-const light = (page) => page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ quality: 'low', seenHelp: true })));
+/** Past the first-time hint. */
+const light = (page) => page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ seenHelp: true })));
 
 test('the title opens a journey, and its first day is walked and shot in', async ({ page }) => {
   const errors = watch(page);
@@ -138,7 +138,7 @@ test('the game opens with no connection once it has been seen', async ({ page, c
 for (const theme of ['open', 'cqb', 'office', 'home', 'warehouse', 'compound', 'market', 'base', 'woods', 'railyard', 'bridge']) {
   test(`${theme}, as it looks`, async ({ page }) => {
     const errors = watch(page);
-    await page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ quality: 'high', seenHelp: true })));
+    await page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ seenHelp: true })));
     await page.goto(`/?theme=${theme}&seed=4&room=1`);
     await expect.poll(async () => (await status(page)).kind, { timeout: 60_000 }).toBe('quick');
     // Stand in the middle of the first site, everything shown.
@@ -148,7 +148,6 @@ for (const theme of ['open', 'cqb', 'office', 'home', 'warehouse', 'compound', '
       const at = [...r.open].sort((a, b) => Math.hypot(a.x - mid[0], a.y - mid[1]) - Math.hypot(b.x - mid[0], b.y - mid[1]))[0];
       s.me.x = at.x;
       s.me.y = at.y;
-      app.zoom = 0.9;
     });
     await page.mouse.move(820, 330);
     await steps(page, 6);

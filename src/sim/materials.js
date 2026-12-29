@@ -41,7 +41,7 @@ def('concrete', { density: 2400, strength: 300e6, hardness: 0.55, brittle: true,
 def('block', { density: 1900, strength: 120e6, hardness: 0.45, brittle: true, knock: 120, reach: 0.1, breaks: masonry, colours: ['#a3a397', '#7d7f76', '#b7b6aa'], pattern: P.brick });
 def('brick', { density: 1900, strength: 55e6, hardness: 0.45, brittle: true, knock: 145, reach: 0.1, breaks: masonry, colours: ['#9a604d', '#74483b', '#b67a63'], pattern: P.brick });
 def('dry stone', { density: 2300, strength: 90e6, hardness: 0.5, brittle: true, knock: 190, reach: 0.1, breaks: masonry, colours: ['#8d8a7b', '#66645a', '#a8a494'], pattern: P.stones });
-def('drywall', { density: 700, strength: 28e6, hardness: 0.05, brittle: true, knock: 8, reach: 0.1, fill: 0.48, breaks: plaster, colours: ['#d3cdc0', '#aaa79b', '#e2ddd2'], pattern: P.flat });
+def('drywall', { density: 700, strength: 28e6, hardness: 0.05, brittle: true, knock: 2.7, holds: 8, reach: 0.15, fill: 0.16, breaks: plaster, colours: ['#d3cdc0', '#aaa79b', '#e2ddd2'], pattern: P.flat });
 def('plywood', { density: 600, strength: 22e6, hardness: 0.12, knock: 14, reach: 0.08, fill: 0.58, breaks: wood, burns: true, colours: ['#b99567', '#9a7850', '#cdaa7c'], pattern: P.planks });
 def('wood', { density: 500, strength: 19e6, hardness: 0.15, knock: 16, reach: 0.085, breaks: wood, burns: true, colours: ['#94765c', '#6b5241', '#b2967a'], pattern: P.planks });
 def('dark wood', { density: 550, strength: 21e6, hardness: 0.15, knock: 18, reach: 0.085, breaks: wood, burns: true, colours: ['#5f4535', '#453126', '#775947'], pattern: P.planks });
@@ -60,6 +60,13 @@ def('plastic', { density: 1000, strength: 40e6, hardness: 0.1, knock: 18, reach:
 def('porcelain', { density: 2300, strength: 60e6, hardness: 0.5, brittle: true, knock: 30, reach: 0.09, fill: 0.6, breaks: glass, shine: 0.4, colours: ['#dfe2dc', '#b7bdb8', '#f2f4ef'], pattern: P.flat });
 def('fuel', { density: 800, strength: 0.1e6, knock: 60, reach: 0.08, breaks: soft, burns: true, colours: ['#6b4a2c', '#54391f', '#84603c'], pattern: P.flat });
 def('gold case', { density: 1000, strength: 40e6, hardness: 0.1, knock: 40, reach: 0.05, breaks: wood, glow: 0.15, colours: ['#d1a23c', '#a47b24', '#e9c46a'], pattern: P.flat });
+
+// Walls of thin stuff stand three voxels thick so they read as walls: hollow,
+// with the same matter in all to a round and to a blow (`holds` is the price
+// of a voxel to a blast, which strikes every one at once).
+paint('board', 'plywood', ['#c09a68', '#9a7850', '#d0ae80'], { knock: 4.7, holds: 14, fill: 0.19, reach: 0.15 });
+paint('timber', 'wood', ['#a07f61', '#6b5241', '#b99c7f'], { knock: 8, holds: 16, fill: 0.5, reach: 0.13 });
+paint('tin', 'sheet steel', ['#82909a', '#566068', '#9caab3'], { knock: 20, holds: 60, fill: 0.034, reach: 0.06 });
 
 paint('red steel', 'sheet steel', ['#8e3d33', '#672a24', '#ab5548']);
 paint('blue steel', 'sheet steel', ['#3f5f7b', '#2d465d', '#587c9b']);
@@ -89,6 +96,7 @@ const table = (Type, read) => {
 /** Fast lookups by id for the inner loops. */
 export const OPAQUE = table(Uint8Array, (m) => (m.clear ? 0 : 1));
 export const KNOCK = table(Float32Array, (m) => m.knock);
+export const HOLDS = table(Float32Array, (m) => m.holds ?? m.knock);
 
 /** What the ground may be surfaced with: a 2D look, over uniform earth. */
 export const GROUND = {
@@ -99,7 +107,7 @@ export const STEP_DB = [-3, 3, 0, -1, 1, 2, 3, -7, 0, 4, 5];
 
 export const GROUND_COLOURS = [
   ['#566240', '#434e35', '#6a7750'], ['#7b7b70', '#5f6058', '#98978a'], ['#41464a', '#33383b', '#525960'],
-  ['#5d4e3e', '#483c30', '#716150'], ['#858a84', '#6c726d', '#9da19a'], ['#a9b0ab', '#828a86', '#c2c8c3'],
-  ['#8a6a48', '#6c5236', '#a5825c'], ['#5b6470', '#4a525d', '#6d7783'], ['#97997f', '#7c7e67', '#adae95'],
+  ['#5d4e3e', '#483c30', '#716150'], ['#858a84', '#6c726d', '#9da19a'], ['#a3aaa4', '#979f99', '#b4bbb5'],
+  ['#8a6a48', '#6c5236', '#a5825c'], ['#56606e', '#4f5966', '#6d7783'], ['#97997f', '#7c7e67', '#adae95'],
   ['#77604a', '#5d4a38', '#90765c'], ['#2f4148', '#24343b', '#48606a'],
 ];

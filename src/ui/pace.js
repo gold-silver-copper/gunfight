@@ -38,7 +38,7 @@ export class Pace {
     return this.gpu;
   }
 
-  show(renderer, auto) {
+  show(renderer, px) {
     if (!this.on || this.frames.length < 2) return;
     const row = (k) => {
       const v = this.frames.map((f) => f[k]).sort((a, b) => a - b), at = (q) => v[Math.floor(q * (v.length - 1))].toFixed(1).padStart(6);
@@ -48,7 +48,7 @@ export class Pace {
     fill(this.root, [
       '             half   95%  worst', `frame ms   ${row(0)}`, `steps ms   ${row(1)}`, `draw ms    ${row(2)}`, '',
       `whole frame ${this.gpu ? `${this.gpu.toFixed(1)} ms` : 'not timed'}  (F10 twice times it)`,
-      `${canvas.width}x${canvas.height} / ${auto.scale}  shadows ${auto.quality}`, `${stats.boxes} boxes  ${stats.lights} lights  ${stats.bricks} bricks sent`,
+      `${canvas.width}x${canvas.height}, ${px} to a pixel`, `${stats.boxes} boxes  ${stats.lights} lights  ${stats.painted} bricks painted`,
     ].join('\n'));
   }
 }

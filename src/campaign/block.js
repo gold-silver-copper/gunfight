@@ -38,7 +38,7 @@ export function storey(day, floor) {
     const flip = floor % 2 === 1;
     const ends = [stairs(L, x0, mid, 1), stairs(L, x1, mid, -1)];
     const [inEnd, onEnd] = flip ? [ends[1], ends[0]] : ends;
-    const inner = fit.theme === 'home' ? ['drywall', 0.03] : fit.theme === 'cells' ? ['block', 0.1] : fit.theme === 'ward' ? ['block', 0.1] : ['drywall', 0.03];
+    const inner = fit.theme === 'home' ? ['drywall', 0.1] : fit.theme === 'cells' ? ['block', 0.1] : fit.theme === 'ward' ? ['block', 0.1] : ['drywall', 0.1];
     const bays = Math.max(2, b.bays - (fit.theme === 'ward' ? 1 : 0));
     const zones = L.zones;
     zones.push({ name: 'corridor', r: [x0 + STAIR, mid - HALF_CORRIDOR, x1 - STAIR, mid + HALF_CORRIDOR], inside: true });

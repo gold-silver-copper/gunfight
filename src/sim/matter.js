@@ -1,7 +1,7 @@
 // What a blow does to the still matter: energy knocks voxels out, what is left
 // strains them, and whatever loses its footing comes away as a loose body.
 
-import { KNOCK, MATERIALS } from './materials.js';
+import { HOLDS, KNOCK, MATERIALS } from './materials.js';
 import { CRACK, RES, VOX } from './voxels.js';
 import { looseFrom } from './bodies.js';
 
@@ -93,24 +93,24 @@ export function burst(world, x, y, z, energy, from, radius) {
         if (far > r + 7 || far < from * RES || (from === 0 && far >= r)) continue;
         // The most any voxel here can get; matter it cannot mark is passed over.
         const most = (face / Math.max(4, (far - 7) ** 2)) * 1.28;
-        if (far > 7 && slot < 0 && most < KNOCK[-slot] * 0.35) continue;
+        if (far > 7 && slot < 0 && most < HOLDS[-slot] * 0.35) continue;
         const free = v.walk(x, y, z, mx / far, my / far, mz / far, far * VOX, () => true);
         if (free < (far - 9) * VOX) continue;
         let count = 0, main = 0, own = slot > 0 ? slot : 0;
         for (let i = 0; i < 512; i++) {
           const a = bx * 8 + (i & 7), b = by * 8 + ((i >> 3) & 7), c = bz * 8 + (i >> 6);
           const raw = own === 0 ? -slot : v.store[own * 512 + i];
-          if (raw === 0 || (far > 7 && most < KNOCK[raw & 127] * 0.35)) continue;
+          if (raw === 0 || (far > 7 && most < HOLDS[raw & 127] * 0.35)) continue;
           const d2 = Math.max(4, (a + 0.5 - cx) ** 2 + (b + 0.5 - cy) ** 2 + (c + 0.5 - cz) ** 2);
           const m = raw & 127, h = Math.imul((a >> 1) * 73856093 ^ (b >> 1) * 19349663 ^ (c >> 1) * 83492791, 1274126177);
           const got = (face / d2) * (0.72 + 0.56 * (((h ^ (h >>> 15)) & 255) / 255));
-          if (got >= KNOCK[m]) {
+          if (got >= HOLDS[m]) {
             if (own === 0) own = v.slotFor(v.brickAt(bx, by, bz));
             v.store[own * 512 + i] = 0;
             world.loosened.push([a, b, c]);
             count++;
             main = m;
-          } else if (got > KNOCK[m] * 0.35 && !(raw & CRACK)) {
+          } else if (got > HOLDS[m] * 0.35 && !(raw & CRACK)) {
             if (own === 0) own = v.slotFor(v.brickAt(bx, by, bz));
             v.store[own * 512 + i] = m | CRACK;
           }

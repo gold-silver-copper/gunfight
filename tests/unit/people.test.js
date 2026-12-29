@@ -9,7 +9,7 @@ import { def, ofKind } from '../../src/data/catalogue.js';
 import { loaded } from '../../src/sim/weapon.js';
 import { hang } from '../../src/sim/doors.js';
 import { explode } from '../../src/sim/blasts.js';
-import { shows } from '../../src/sim/sight.js';
+import { outlook, shows } from '../../src/sim/sight.js';
 import { Rng } from '../../src/core/rng.js';
 
 function room1(more = () => {}) {
@@ -249,4 +249,51 @@ test('a blast throws what lies about, and nothing is lost by it', () => {
   assert.equal(near.place.at, 'floor');
   assert.ok(near.place.x > 15.5, `it lies at ${near.place.x}`);
   assert.equal(w.thrown.length, 0);
+});
+
+/** Shoots once at a point and says who was hit. */
+function shootAt(w, me, x, y) {
+  me.intent.aimX = x;
+  me.intent.aimY = y;
+  run(w, 0.5);
+  me.intent.trigger = true;
+  run(w, 0.15);
+  me.intent.trigger = false;
+}
+
+test('whoever stands on the line to the pointer is hit, short of it or past it', () => {
+  for (const far of [2, 5, 8, 14]) {
+    const { w, me } = room1();
+    arm(w, me, 'gun.osprey_bolt');
+    const foe = w.add({ team: 'hostile', x: 14, y: 10 });
+    shootAt(w, me, 6 + far, 10);
+    assert.ok(foe.hp < 100, `pointer ${far} m off, foe 8 m off`);
+  }
+});
+
+test('one shot through plasterboard is a hole to see and be seen through', () => {
+  const { w, me } = room1((q) => q.vox.box(9, 2, 0, 9.03, 18, 2.7, MAT.drywall));
+  arm(w, me, 'gun.maple_m4');
+  const foe = w.add({ team: 'hostile', x: 12, y: 10 });
+  assert.equal(shows(w, me, foe), 0);
+  const view = new Float32Array(1024);
+  outlook(w, me.x, me.y, 1.63, 20, view);
+  assert.ok(view[0] < 3.2);
+  shootAt(w, me, 12, 10);
+  assert.ok(shows(w, me, foe) > 0);
+  outlook(w, me.x, me.y, 1.63, 20, view);
+  assert.ok(view[0] > 5, `the look goes ${view[0].toFixed(1)} m`);
+});
+
+test('a walk keeps its step when the pace changes', () => {
+  const { w, me } = room1();
+  me.intent.walkX = 1;
+  let last = me.phase, most = 0;
+  for (let k = 0; k < 150; k++) {
+    me.intent.pace = k < 60 ? 'walk' : 'run';
+    w.step();
+    most = Math.max(most, me.phase - last);
+    last = me.phase;
+  }
+  assert.ok(most > 0 && most < 0.5, `${most} of a turn in one step`);
 });

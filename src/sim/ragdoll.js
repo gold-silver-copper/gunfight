@@ -43,11 +43,12 @@ export function ragdoll(world, p, dt) {
   if (!r || r.asleep) return;
   const v = world.vox;
   const g = G * dt * dt;
+  r.age = (r.age ?? 0) + dt;
   let moved = 0;
   for (let i = 0; i < r.at.length; i++) {
     const a = r.at[i], w = r.was[i];
     for (let k = 0; k < 3; k++) {
-      const d = (a[k] - w[k]) * 0.985;
+      const d = (a[k] - w[k]) * (r.age > 0.9 ? 0.93 : 0.982);
       w[k] = a[k];
       a[k] += Math.max(-0.2, Math.min(0.2, d));
       moved = Math.max(moved, Math.abs(d));
@@ -69,8 +70,8 @@ export function ragdoll(world, p, dt) {
       const floor = world.nav.levelAt(a[0], a[1]) + rad;
       if (a[2] < floor) {
         a[2] = floor;
-        w[0] += (a[0] - w[0]) * 0.35;
-        w[1] += (a[1] - w[1]) * 0.35;
+        w[0] += (a[0] - w[0]) * 0.5;
+        w[1] += (a[1] - w[1]) * 0.5;
         w[2] = a[2];
       } else if (v.at(a[0], a[1], a[2]) !== 0) {
         // Into matter: up if that frees it, else back the way it came.
@@ -80,7 +81,7 @@ export function ragdoll(world, p, dt) {
     }
   }
   r.still = moved < 0.004 ? r.still + dt : 0;
-  if (r.still > 0.5) r.asleep = true;
+  if (r.still > 0.3 || r.age > 2.4) r.asleep = true;
   p.x = r.at[2][0];
   p.y = r.at[2][1];
   place(p);

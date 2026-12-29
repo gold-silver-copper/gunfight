@@ -3,7 +3,7 @@
 
 import { BREAK, MATERIALS } from '../sim/materials.js';
 
-export const PER_M = 16;
+const PER_M = 16;
 
 export class Marks {
   constructor(w, h) {

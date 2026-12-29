@@ -10,7 +10,8 @@ export const PARTS = [
   'head', 'torso', 'pelvis', 'upperArmL', 'forearmL', 'handL', 'upperArmR', 'forearmR', 'handR',
   'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR',
 ];
-const RADII = [0.115, 0.165, 0.145, 0.052, 0.046, 0.046, 0.052, 0.046, 0.046, 0.08, 0.06, 0.05, 0.08, 0.06, 0.05];
+/** A little generous about the trunk: what looks like a hit is one. */
+const RADII = [0.13, 0.2, 0.175, 0.06, 0.05, 0.05, 0.06, 0.046, 0.046, 0.08, 0.06, 0.05, 0.08, 0.06, 0.05];
 
 export const ZONES = {
   head: { damage: 2.5, bleed: 0.02 }, torso: { damage: 1, bleed: 0.015 }, pelvis: { damage: 0.9, bleed: 0.015 },
@@ -28,7 +29,7 @@ export const DOWN_HP = 20;
 export function makePerson(world, { team, x, y, face = 0, name = '', look = {} }) {
   const p = {
     id: world.nextId++, team, name, look, x, y, z: 0, vx: 0, vy: 0, face, aimX: x + Math.cos(face), aimY: y + Math.sin(face), aimZ: null,
-    speed: 0, stride: 0, step: 0, crouch: 0, stance: 'stand', lean: 0, stamina: 1, state: 'up', hp: 100, blood: 1, shock: 0,
+    speed: 0, stride: 0, phase: 0, step: 0, crouch: 0, stance: 'stand', lean: 0, stamina: 1, state: 'up', hp: 100, blood: 1, shock: 0,
     wounds: [], limbs: { armL: 0, armR: 0, legL: 0, legR: 0, lung: 0 }, suppressed: 0, deaf: 0, flinch: 0, flinchA: 0,
     shoveX: 0, shoveY: 0, stagger: 0, kick: 0, kickHit: false, melee: 0, vault: null, aimP: 0, recoil: { p: 0, y: 0, vp: 0, vy: 0, back: 0 },
     sway: [0, 0], swayT: 0, ready: 1, reachIn: 0, intent: idle(), hands: null, slots: [null, null, null], quick: [null, null, null, null, null, null, null],
@@ -141,6 +142,8 @@ function move(world, p, dx, dy) {
 function footfalls(world, p, went, down) {
   const long = down ? 0.55 : p.speed > 4 ? 1.25 : p.speed > 1.6 ? 0.8 : 0.55;
   p.stride += went;
+  // The legs' own clock: its rate changes with the pace, its place never jumps.
+  p.phase += (went / long) * Math.PI;
   if (Math.floor(p.stride / long) === p.step) return;
   p.step = Math.floor(p.stride / long);
   if (went < 1e-4) return;
@@ -230,7 +233,7 @@ export function pose(world, p) {
   const c = Math.cos(p.face), s = Math.sin(p.face);
   const prone = clamp((p.crouch - 1) / 0.6, 0, 1);
   const low = Math.min(1, p.crouch);
-  const swing = Math.sin((p.stride / (p.speed > 4 ? 1.25 : 0.8)) * Math.PI);
+  const swing = Math.sin(p.phase);
   const bob = Math.abs(swing) * 0.03 * Math.min(1, p.speed / 3);
   const back = p.recoil.back;
   const flinch = p.flinch > 0 ? p.flinch / 0.3 : 0;
@@ -264,7 +267,7 @@ export function pose(world, p) {
     if (prone > 0.01) foot = at(waist - lerp(0.05, 0.78, prone) + ph * 0.12, side * 0.13, 0.07);
     else {
       const base = at(low * 0.12 * side + 0.02, side * (0.11 + low * 0.05), 0.07);
-      const lift = Math.max(0, Math.cos((p.stride / 0.8) * Math.PI) * side) * 0.09 * Math.min(1, p.speed / 2);
+      const lift = Math.max(0, Math.cos(p.phase) * side) * 0.09 * Math.min(1, p.speed / 2);
       foot = [base[0] + wx * reach * ph, base[1] + wy * reach * ph, base[2] + lift];
     }
     if (p.kick > 0 && k === 1) {
@@ -286,12 +289,14 @@ export function pose(world, p) {
     const aim = p.aimP + p.recoil.p;
     const off = p.recoil.y;
     const draw = 1 - p.ready;
-    const ga = p.face + off - draw * 0.5 + (p.melee > 0 ? Math.sin((p.melee / 0.45) * Math.PI) * -1.1 : 0);
+    const toAim = turn(p.face, Math.atan2(p.aimY - p.y, p.aimX - p.x));
+    const settled = Math.abs(toAim) < 0.3 && Math.hypot(p.aimX - p.x, p.aimY - p.y) > 0.8 ? toAim : 0;
+    const ga = p.face + settled + off - draw * 0.5 + (p.melee > 0 ? Math.sin((p.melee / 0.45) * Math.PI) * -1.1 : 0);
     const gc = Math.cos(ga), gs = Math.sin(ga);
     const gz = gunHeight(p) - draw * 0.16;
     const two = h.long;
     const px = lerp(forward, 0.1, prone) + (two ? 0.2 : 0.42) - back - draw * 0.16;
-    const grip = at(px, two ? -0.11 - lean : -0.05 - lean, gz);
+    const grip = at(px, -0.03 - lean, gz);
     const cp = Math.cos(aim), sp = Math.sin(aim);
     const dir = [gc * cp, gs * cp, sp];
     const ahead = (d, z = 0) => [grip[0] + dir[0] * d, grip[1] + dir[1] * d, grip[2] + dir[2] * d + z];

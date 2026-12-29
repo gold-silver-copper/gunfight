@@ -175,7 +175,6 @@ export class Pages {
     const tick = (key, label, note) => h('label.field.tick', h('span', label, note ? h('small', note) : null), h('input', { type: 'checkbox', checked: s[key], onchange: (e) => change(key, e.target.checked) }));
     return h('main.sheet', h('h1', 'Settings'), h('label.field', 'Volume', h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.volume, 'data-first': true, oninput: (e) => change('volume', +e.target.value) })),
       h('label.field', 'Interface size', h('select', { onchange: (e) => change('uiScale', +e.target.value) }, [0.75, 1, 1.25, 1.5, 1.75, 2].map((v) => h('option', { value: v, selected: s.uiScale === v }, `${v * 100}%`)))),
-      h('label.field', 'Picture', h('select', { onchange: (e) => change('quality', e.target.value) }, [['auto', 'as fine as runs smoothly'], ['high', 'fine, all the light'], ['medium', 'fine, sun shadows only'], ['low', 'coarse, no sun shadows']].map(([v, t]) => h('option', { value: v, selected: s.quality === v }, t)))),
       tick('contrast', 'Higher contrast'), tick('steady', 'Steady picture', 'No closing-in at the edges, no flashes'), tick('calmAudio', 'Calm sound', 'No ringing, muffling, pulse or breath'),
       h('div.row', this.item('Back', () => (back === 'title' ? a.toTitle() : this.show(back, ...rest)))));
   }

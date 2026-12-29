@@ -4,7 +4,7 @@
 import { clamp, turn } from '../core/math.js';
 import { rayDoor } from './doors.js';
 import { OPAQUE } from './materials.js';
-import { eye, eyeHeight } from './people.js';
+import { eye, eyeHeight, gunHeight } from './people.js';
 
 const HALF_CONE = 1.05, FAR = 170;
 
@@ -49,6 +49,11 @@ export function shows(world, viewer, target, sight = sightOf(world, viewer)) {
   if (world.clearLine(ex, ey, ez, target.x + nx, target.y + ny, target.z + (top - target.z) * 0.75)) seen += 0.25;
   if (world.clearLine(ex, ey, ez, target.x - nx, target.y - ny, target.z + (top - target.z) * 0.75)) seen += 0.25;
   if (world.clearLine(ex, ey, ez, target.x, target.y, target.z + (top - target.z) * 0.5)) seen += 0.2;
+  // A hole shot at the gun's height is looked through by stooping to it.
+  if (seen === 0 && d < 30) {
+    const z = viewer.z + gunHeight(viewer);
+    if (world.clearLine(ex, ey, z, target.x, target.y, Math.min(z, target.z + eyeHeight(target) * 0.85))) seen = 0.3;
+  }
   return seen;
 }
 
@@ -83,6 +88,27 @@ export function outline(world, x, y, z, reach, out) {
       if (h) t = h.t;
     }
     out[i] = t;
+  }
+  return out;
+}
+
+/** Other heights (m) an eye may be put to, to look through a hole. */
+const STOOPS = [1.46, 1.39, 1.3];
+
+/**
+ * What an eye sees, holes counted: where the look at `z` is stopped, it is
+ * tried on from there through the same wall a little lower.
+ */
+export function outlook(world, x, y, z, reach, out) {
+  outline(world, x, y, z, reach, out);
+  if (z < 1.5) return out;
+  const n = out.length;
+  for (let i = 0; i < n; i++) {
+    if (out[i] >= reach) continue;
+    const a = (i / n) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a), from = Math.max(0, out[i] - 0.03);
+    let best = out[i];
+    for (const s of STOOPS) best = Math.max(best, from + world.seeFar(x + dx * from, y + dy * from, s, dx, dy, 0, reach - from));
+    out[i] = best;
   }
   return out;
 }

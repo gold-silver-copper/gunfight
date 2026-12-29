@@ -10,7 +10,6 @@ import { RES, VOX } from './voxels.js';
 const LIVE = 64;
 /** A piece is cut into parts no wider than this many voxels. */
 const WIDEST = 26;
-const SUB = 3;
 
 /** A piece no bigger than this stays whole: a chair falls as a chair. */
 const WHOLE = 9000;
@@ -166,82 +165,67 @@ function spin(q, w, dt) {
   return n.map((c) => c / l);
 }
 
-/** Moves every loose piece on by dt. */
+/** Moves every loose piece on by dt: it flies, bounces, tips flat and lies. */
 export function pieces(world, dt) {
-  const v = world.vox;
   for (let i = world.pieces.length - 1; i >= 0; i--) {
     const p = world.pieces[i];
     p.age += dt;
-    const h = dt / SUB;
-    let touched = false;
-    for (let s = 0; s < SUB; s++) {
-      p.vz -= G * h;
-      p.x += p.vx * h;
-      p.y += p.vy * h;
-      p.z += p.vz * h;
-      p.q = spin(p.q, p.w, h);
-      for (const c of p.contacts) {
-        const r = rotate(p.q, c);
-        const x = p.x + r[0], y = p.y + r[1], z = p.z + r[2];
-        if (v.at(x, y, z) === 0) continue;
-        touched = true;
-        push(world, p, r, x, y, z);
-      }
+    p.vz -= G * dt;
+    const ahead = Math.hypot(p.vx, p.vy);
+    if (ahead > 0.3 && world.vox.at(p.x + (p.vx / ahead) * 0.12 + p.vx * dt, p.y + (p.vy / ahead) * 0.12 + p.vy * dt, Math.max(0.1, p.z)) !== 0) {
+      p.vx *= -0.25;
+      p.vy *= -0.25;
     }
-    // Falling on someone hurts by its momentum.
-    const fast = Math.hypot(p.vx, p.vy, p.vz);
-    if (fast > 2 && p.mass > 4 && p.struck < 6) crush(world, p, fast);
-    if (touched) {
-      p.vx *= 0.97; p.vy *= 0.97;
-      for (let k = 0; k < 3; k++) p.w[k] *= 0.94;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.z += p.vz * dt;
+    p.q = spin(p.q, p.w, dt);
+    let low = 0;
+    for (const c of p.contacts) low = Math.min(low, rotate(p.q, c)[2]);
+    const floor = under(world, p);
+    const speed = Math.hypot(p.vx, p.vy, p.vz);
+    if (speed > 2 && p.mass > 4 && p.struck < 6) crush(world, p, speed);
+    const lands = p.z + low - VOX / 2 <= floor;
+    if (lands) {
+      p.z = floor - low + VOX / 2;
+      if (p.vz < -1.4) {
+        if (p.struck++ < 3) world.emit({ kind: 'thud', x: p.x, y: p.y, z: floor, m: p.cells[0][3] & 127, mass: p.mass, speed: -p.vz });
+        p.vz *= -0.22;
+      } else p.vz = 0;
+      const rub = Math.exp(-9 * dt);
+      p.vx *= rub;
+      p.vy *= rub;
+      const off = flatten(p, dt);
+      if (off < 0.05 && Math.hypot(p.vx, p.vy) < 0.15 && p.vz === 0) p.still += dt;
     }
-    const slow = fast < 0.25 && Math.hypot(...p.w) < 0.6;
-    p.still = touched && slow ? p.still + dt : 0;
-    if (p.still > 0.35 || p.age > 8) {
+    if (p.still > 0.08 || p.age > 5) {
       world.pieces.splice(i, 1);
       settle(world, p);
     }
   }
 }
 
-/** Pushes one touching point out of the matter, with friction. */
-function push(world, p, r, x, y, z) {
-  const v = world.vox;
-  let nx = 0, ny = 0, nz = 0;
-  const e = VOX * 1.5;
-  if (v.at(x + e, y, z) === 0) nx += 1;
-  if (v.at(x - e, y, z) === 0) nx -= 1;
-  if (v.at(x, y + e, z) === 0) ny += 1;
-  if (v.at(x, y - e, z) === 0) ny -= 1;
-  if (v.at(x, y, z + e) === 0) nz += 1;
-  if (v.at(x, y, z - e) === 0) nz -= 1;
-  const l = Math.hypot(nx, ny, nz);
-  if (l === 0) nz = 1;
-  else { nx /= l; ny /= l; nz /= l; }
-  const w = p.w;
-  const cvx = p.vx + w[1] * r[2] - w[2] * r[1];
-  const cvy = p.vy + w[2] * r[0] - w[0] * r[2];
-  const cvz = p.vz + w[0] * r[1] - w[1] * r[0];
-  const vn = cvx * nx + cvy * ny + cvz * nz;
-  p.x += nx * VOX * 0.25;
-  p.y += ny * VOX * 0.25;
-  p.z += nz * VOX * 0.25;
-  if (vn >= 0) return;
-  const rn = [r[1] * nz - r[2] * ny, r[2] * nx - r[0] * nz, r[0] * ny - r[1] * nx];
-  const k = 1 / p.mass + (rn[0] ** 2 + rn[1] ** 2 + rn[2] ** 2) / p.inertia;
-  const j = (-(1 + (vn < -1 ? 0.2 : 0)) * vn) / k;
-  let tx = cvx - vn * nx, ty = cvy - vn * ny, tz = cvz - vn * nz;
-  const tl = Math.hypot(tx, ty, tz) || 1;
-  const f = Math.min(0.6 * j, (tl / k) * 0.8) / tl;
-  const jx = nx * j - tx * f, jy = ny * j - ty * f, jz = nz * j - tz * f;
-  p.vx += jx / p.mass; p.vy += jy / p.mass; p.vz += jz / p.mass;
-  w[0] += (r[1] * jz - r[2] * jy) / p.inertia;
-  w[1] += (r[2] * jx - r[0] * jz) / p.inertia;
-  w[2] += (r[0] * jy - r[1] * jx) / p.inertia;
-  if (vn < -1.5 && p.struck < 12) {
-    p.struck++;
-    world.emit({ kind: 'thud', x, y, z, m: p.cells[0][3] & 127, mass: p.mass, speed: -vn });
+/** Turns a landed piece toward its nearest flat side; returns how far off it is. */
+function flatten(p, dt) {
+  let best = null, up = 0;
+  for (const axis of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) {
+    const a = rotate(p.q, axis);
+    if (Math.abs(a[2]) > Math.abs(up)) { up = a[2]; best = a; }
   }
+  const s = Math.sign(up) || 1, k = 11 * s;
+  // The turn that carries that side's normal to upright, eased into.
+  const ease = 1 - Math.exp(-14 * dt);
+  p.w[0] += (best[1] * k - p.w[0]) * ease;
+  p.w[1] += (-best[0] * k - p.w[1]) * ease;
+  p.w[2] *= Math.exp(-7 * dt);
+  return Math.hypot(best[0], best[1]);
+}
+
+/** The height of what lies under a piece's middle (m). */
+function under(world, p) {
+  const v = world.vox, x = Math.floor(p.x * RES), y = Math.floor(p.y * RES);
+  for (let z = Math.min(v.nz - 1, Math.floor(p.z * RES) + v.ground); z >= 0; z--) if (v.raw(x, y, z) !== 0) return (z + 1 - v.ground) * VOX;
+  return 0;
 }
 
 function crush(world, p, speed) {
@@ -254,17 +238,23 @@ function crush(world, p, speed) {
   }
 }
 
-/** Lays a piece down: its cells become still matter where they lie. */
+/** How much of a heap is kept (m): rubble is walked over, never climbed. */
+const HEAP = 0.24;
+
+/** Lays a piece down as low rubble, just where and how it came to lie. */
 export function settle(world, p) {
   const v = world.vox;
+  const at = p.cells.map((c) => [rotate(p.q, [c[0] * VOX, c[1] * VOX, c[2] * VOX]), c[3]]);
+  let low = Infinity;
+  for (const [r] of at) low = Math.min(low, r[2]);
+  const base = under(world, p);
   let laid = 0;
-  for (const c of p.cells) {
-    // Broken things pack down: a third of a light piece is lost as dust.
-    const r = rotate(p.q, [c[0] * VOX, c[1] * VOX, c[2] * VOX]);
-    const x = Math.floor((p.x + r[0]) * RES), y = Math.floor((p.y + r[1]) * RES);
-    const z = Math.floor((p.z + r[2]) * RES) + v.ground;
+  for (const [r, m] of at) {
+    const h = r[2] - low;
+    if (h > HEAP) continue;
+    const x = Math.floor((p.x + r[0]) * RES), y = Math.floor((p.y + r[1]) * RES), z = Math.floor((base + h) * RES + 0.25) + v.ground;
     if (z < v.ground || v.raw(x, y, z) !== 0) continue;
-    v.set(x, y, z, c[3]);
+    v.set(x, y, z, m);
     laid++;
   }
   world.emit({ kind: 'settled', x: p.x, y: p.y, z: p.z, m: p.cells[0][3] & 127, count: laid });

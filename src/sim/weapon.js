@@ -92,10 +92,17 @@ function stand(world, p, dt) {
 }
 const i0 = (p) => p.task?.kind;
 
-/** Which way a shot leaves: from the muzzle to the point aimed at. */
+/** Where a shot's line starts: the body's own middle, a lean counted. */
+const shoulder = (p) => [p.x + Math.sin(p.face) * p.lean * 0.36, p.y - Math.cos(p.face) * p.lean * 0.36];
+
+/**
+ * Which way a shot leaves. The line runs from the body through the point aimed
+ * at, so what lies on it is hit however near or far the pointer is.
+ */
 function line(world, p) {
   const h = p.hold;
-  const want = Math.atan2(p.aimY - h.at[1], p.aimX - h.at[0]);
+  const [ox, oy] = shoulder(p);
+  const want = Math.atan2(p.aimY - oy, p.aimX - ox);
   const facing = turn(p.face, Math.atan2(p.aimY - p.y, p.aimX - p.x));
   const far = Math.hypot(p.aimX - p.x, p.aimY - p.y);
   let yaw = h.yaw;
@@ -184,7 +191,8 @@ function fire(world, p, gun, d, ammoId) {
   world.shots++;
   const [yaw, pitch] = line(world, p);
   // With no room before the muzzle, the round starts at the body.
-  let at = p.hold.muzzle;
+  const [sx, sy] = shoulder(p), out = Math.hypot(p.hold.muzzle[0] - sx, p.hold.muzzle[1] - sy);
+  let at = [sx + Math.cos(yaw) * out, sy + Math.sin(yaw) * out, p.hold.muzzle[2]];
   const chest = [p.x, p.y, at[2]];
   if (!world.clearLine(...chest, ...at)) at = [p.x + Math.cos(yaw) * 0.22, p.y + Math.sin(yaw) * 0.22, at[2]];
   const spread = spreadOf(gun, f);

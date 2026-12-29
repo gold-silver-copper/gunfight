@@ -147,8 +147,8 @@ function office(L, s, t, rng) {
       const [cw, cd] = t.cubicle;
       for (let x = x0 + lobby + 1.6; x + cw < x1 - 1; x += cw + 1.3) {
         for (let y = a + 1.1; y + cd < b - 1; y += cd + 1.3) {
-          L.box(x, y, 0, x + cw, y + 0.05, 1.45, t.panel);
-          L.box(x, y, 0, x + 0.05, y + cd, 1.45, t.panel);
+          L.box(x, y, 0, x + cw, y + 0.09, 1.45, t.panel);
+          L.box(x, y, 0, x + 0.09, y + cd, 1.45, t.panel);
           if (t.furniture.office[0][0] === 'desk') L.prop('desk', x + cw / 2, y + 0.55, 0);
           else L.prop('single_bed', x + 0.7, y + 1.25, 0);
         }
@@ -193,13 +193,13 @@ function homes(L, s, t, rng) {
   const n = between(rng, t.houses);
   const lot = s.w / n;
   const [fm, fh] = t.fence;
-  L.wall(s.x + 0.5, s.y + 0.5, s.x + s.w - 0.5, s.y + 0.5, 0.06, fm, { h: fh, openings: gapsAlong(rng, s.w - 1, 2, 1.6) });
-  L.wall(s.x + 0.5, s.y + s.h - 0.5, s.x + s.w - 0.5, s.y + s.h - 0.5, 0.06, fm, { h: fh, openings: gapsAlong(rng, s.w - 1, 2, 1.6) });
+  L.wall(s.x + 0.5, s.y + 0.5, s.x + s.w - 0.5, s.y + 0.5, 0.1, fm, { h: fh, openings: gapsAlong(rng, s.w - 1, 2, 1.6) });
+  L.wall(s.x + 0.5, s.y + s.h - 0.5, s.x + s.w - 0.5, s.y + s.h - 0.5, 0.1, fm, { h: fh, openings: gapsAlong(rng, s.w - 1, 2, 1.6) });
   for (let i = 0; i < n; i++) {
     const hw = Math.min(lot - 2.4, rng.range(t.house[0][0], t.house[1][0])), hh = Math.min(s.h - 5, rng.range(t.house[0][1], t.house[1][1]));
     const x = s.x + lot * i + (lot - hw) / 2 + rng.range(-0.4, 0.4), y = s.y + (s.h - hh) / 2 + rng.range(-1, 1);
     house(L, rng, x, y, x + hw, y + hh, t);
-    if (i > 0) L.wall(s.x + lot * i, s.y + 1, s.x + lot * i, s.y + s.h - 1, 0.06, fm, { h: fh, openings: gapsAlong(rng, s.h - 2, 2, 1.5) });
+    if (i > 0) L.wall(s.x + lot * i, s.y + 1, s.x + lot * i, s.y + s.h - 1, 0.1, fm, { h: fh, openings: gapsAlong(rng, s.h - 2, 2, 1.5) });
     L.zones.push({ name: 'garden', r: [s.x + lot * i + 1, s.y + 1, s.x + lot * (i + 1) - 1, y - 0.5] });
     L.zones.push({ name: 'garden', r: [s.x + lot * i + 1, y + hh + 0.5, s.x + lot * (i + 1) - 1, s.y + s.h - 1] });
   }
@@ -302,7 +302,7 @@ function market(L, s, t, rng) {
       x += sw + (rng.chance(0.3) ? rng.range(1.4, 2.6) : 0.2);
     }
     const edge = side ? s.y + s.h - 0.5 : s.y + 0.5;
-    L.wall(s.x + 1, edge, s.x + s.w - 1, edge, 0.06, 'wood', { h: 1.8, openings: gapsAlong(rng, s.w - 2, 3, 1.6) });
+    L.wall(s.x + 1, edge, s.x + s.w - 1, edge, 0.1, 'timber', { h: 1.8, openings: gapsAlong(rng, s.w - 2, 3, 1.6) });
   }
   L.zones.push({ name: 'street', r: [s.x + 1, mid - half + 0.4, s.x + s.w - 1, mid + half - 0.4] });
   scatter(L, rng, [s.x + 2, mid - half + 0.8, s.x + s.w - 2, mid + half - 0.8], 'stall', between(rng, t.stalls), 0.9, [0, 2]);

@@ -4,7 +4,7 @@
 import { G, rayCapsule } from '../core/math.js';
 import { CARTRIDGES, LOADS } from '../data/guns.js';
 import { ITEMS } from '../data/catalogue.js';
-import { MATERIALS } from './materials.js';
+import { BREAK, MATERIALS } from './materials.js';
 import { VOX } from './voxels.js';
 import { PARTS } from './people.js';
 import { strike } from './matter.js';
@@ -41,7 +41,11 @@ export function after(energy, mass, area, spread, turns, m, length) {
 /** Moves every round on by dt. */
 export function rounds(world, dt) {
   const kept = [];
-  for (const r of world.rounds) if (fly(world, r, dt)) kept.push(r);
+  for (const r of world.rounds) {
+    const x = r.x, y = r.y, z = r.z;
+    if (fly(world, r, dt)) kept.push(r);
+    if (Math.hypot(r.x - x, r.y - y) > 0.3) world.emit({ kind: 'flew', x, y, z, tx: r.x, ty: r.y, tz: r.z, tracer: r.tracer });
+  }
   world.rounds = kept;
 }
 
@@ -124,7 +128,7 @@ function intoLeaf(world, r, h, dx, dy, dz) {
   const left = after(e, r.mass, r.area, r.spread, r.turns, h.m, thick / Math.max(0.05, MATERIALS[h.m].fill));
   const ate = e - left;
   world.emit({ kind: 'struck', x: r.x, y: r.y, z: r.z, m: h.m, energy: ate, nx: h.nx, ny: h.ny, nz: 0, by: r.by });
-  hitDoor(world, h.door, h.i, h.k, ate * 0.5, r.by);
+  hitDoor(world, h.door, h.i, h.k, left > SPENT_J ? Math.max(ate * 0.5, MATERIALS[h.m].knock * 14) : ate * 0.5, r.by);
   if (left <= SPENT_J) return false;
   slow(r, left);
   r.x += dx * 0.01; r.y += dy * 0.01; r.z += dz * 0.01;
@@ -169,7 +173,9 @@ function intoMatter(world, r, h, dx, dy, dz) {
     strike(world, inx, iny, inz, ate * (row.brittle ? 0.75 : 0.55), [h.nx * 2, h.ny * 2, h.nz * 2]);
     return false;
   }
-  strike(world, inx, iny, inz, ate * 0.3, [h.nx, h.ny, h.nz]);
+  // Board and ply tear open round a round: a hole big enough to look through.
+  const thin = gone < 0.16 && row.fill < 0.7 && (row.breaks === BREAK.plaster || row.breaks === BREAK.wood);
+  strike(world, inx, iny, inz, thin ? Math.max(ate * 0.3, row.knock * (row.holds ? 130 : 22)) : ate * 0.3, [h.nx, h.ny, h.nz]);
   const ox = r.x + dx * (gone - VOX * 0.4), oy = r.y + dy * (gone - VOX * 0.4), oz = r.z + dz * (gone - VOX * 0.4);
   if (gone > VOX * 1.2) {
     strike(world, ox, oy, oz, ate * 0.5, [dx * 3, dy * 3, dz * 3]);

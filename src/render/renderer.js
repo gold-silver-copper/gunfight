@@ -1,46 +1,44 @@
-// Draws a world: the light buffer, the matter by rays, boxes and puffs over
-// it, then one pass that grades and enlarges the picture.
+// Draws a world as pixels: the plan of its matter, then everything that moves
+// as boxes from above, on one small picture that is enlarged by a whole number.
 
-import { clamp, lerp } from '../core/math.js';
+import { clamp, lerp, turn } from '../core/math.js';
 import { ITEMS } from '../data/catalogue.js';
-import { COUNT, GROUND_COLOURS, MATERIALS } from '../sim/materials.js';
-import { RES, TOP } from '../sim/voxels.js';
+import { MATERIALS } from '../sim/materials.js';
+import { RES } from '../sim/voxels.js';
 import { boxes, rotate } from '../sim/bodies.js';
 import { leafAngle } from '../sim/doors.js';
 import { eyeHeight } from '../sim/people.js';
-import { outline } from '../sim/sight.js';
-import { Target, program, rgb, texture } from './gl.js';
-import { BLOOM, BOX_F, BOX_V, FINAL, FULL, LIGHT_F, LIGHT_V, PUFF_F, PUFF_V, SHADE_F, SHADE_V, WORLD } from './shaders.js';
-import { Marks, PER_M } from './marks.js';
+import { outline, outlook } from '../sim/sight.js';
+import { Target, program, texture } from './gl.js';
+import { BOX_F, BOX_V, FINAL, FULL, LIGHT_F, LIGHT_V, PUFF_F, PUFF_V, WORLD } from './shaders.js';
+import { Marks } from './marks.js';
+import { CUT, Plan } from './plan.js';
 import { frame as boneFrame, gun, person, thing, tint } from './figures.js';
 
-const VIEWS = 1024, RAYS = 256, ROWS = 40, BOXES = 24000, PUFFS = 1200;
-/** How high over the ground the camera hangs (m). */
-export const HIGH = 24;
-const LAMPS = { warm: [1, 0.72, 0.42], cool: [0.72, 0.9, 1], red: [1, 0.25, 0.18] };
+const VIEWS = 1024, RAYS = 256, ROWS = 40, BOXES = 9000, PUFFS = 1200;
+const LAMPS = { warm: [1, 0.78, 0.5], cool: [0.75, 0.92, 1], red: [1, 0.25, 0.18] };
+const flat = (a) => ({ x: [Math.cos(a), Math.sin(a), 0], y: [-Math.sin(a), Math.cos(a), 0], z: [0, 0, 1] });
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 export class Renderer {
   constructor(canvas) {
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('This browser has no WebGL2, which the picture needs.');
     this.canvas = canvas;
     this.gl = gl;
-    /** 0 plain, 1 sun shadows, 2 long ones and bloom, 3 shaded corners too. */
-    this.quality = 3;
-    this.scale = 1;
     this.seeAll = false;
-    this.stats = { boxes: 0, bricks: 0, lights: 0 };
+    this.stats = { boxes: 0, painted: 0, lights: 0 };
+    /** Where everyone and everything was a step ago, to draw between steps. */
+    this.was = new WeakMap();
     this.setup();
   }
 
   setup() {
     const { gl } = this;
-    this.world3 = program(gl, FULL, WORLD, 'world');
+    this.ground = program(gl, FULL, WORLD, 'world');
     this.box = program(gl, BOX_V, BOX_F, 'boxes');
     this.puffs = program(gl, PUFF_V, PUFF_F, 'puffs');
     this.lights = program(gl, LIGHT_V, LIGHT_F, 'lights');
-    this.shade = program(gl, SHADE_V, SHADE_F, 'shadows');
-    this.bloom = program(gl, FULL, BLOOM, 'bloom');
     this.final = program(gl, FULL, FINAL, 'final');
     this.empty = gl.createVertexArray();
     this.boxData = new Float32Array(BOXES * 20);
@@ -51,14 +49,12 @@ export class Renderer {
     [this.lightVao, this.lightBuf] = this.instanced(this.lightData, 3);
     this.picture = new Target(gl, gl.NEAREST, true);
     this.glow = new Target(gl, gl.LINEAR, false);
-    this.haze = [new Target(gl, gl.LINEAR, false), new Target(gl, gl.LINEAR, false)];
     this.view = new Float32Array(VIEWS);
     this.viewTex = texture(gl, gl.TEXTURE_2D);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, VIEWS, 1, 0, gl.RED, gl.FLOAT, this.view);
     this.rows = new Float32Array(RAYS * ROWS);
     this.rowTex = texture(gl, gl.TEXTURE_2D);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, RAYS, ROWS, 0, gl.RED, gl.FLOAT, this.rows);
-    this.palette();
     this.of = null;
   }
 
@@ -77,136 +73,80 @@ export class Renderer {
     return [vao, buf];
   }
 
-  palette() {
-    const { gl } = this;
-    const data = new Uint8Array(128 * 7 * 4);
-    const put = (x, y, c, a = 255) => data.set([c[0] * 255, c[1] * 255, c[2] * 255, a], (x + 128 * y) * 4);
-    for (let i = 1; i < COUNT; i++) {
-      const m = MATERIALS[i];
-      m.colours.forEach((c, k) => put(i, k, rgb(c).map((v) => v ** 1.35)));
-      put(i, 3, [m.shine, m.glow, m.clear ? 1 : 0], m.pattern);
-    }
-    GROUND_COLOURS.forEach((g, i) => g.forEach((c, k) => put(i, 4 + k, rgb(c).map((v) => v ** 1.35))));
-    this.paletteTex = texture(gl, gl.TEXTURE_2D);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 128, 7, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
-  }
-
-  /** Takes on a world: its matter, ground and marks are sent whole. */
+  /** Takes on a world: its plan, roofs and marks are sent whole. */
   adopt(world) {
     const { gl } = this;
-    for (const t of ['indexTex', 'brickTex', 'groundTex', 'marksTex', 'nearTex']) if (this[t]) gl.deleteTexture(this[t]);
+    for (const t of ['mapTex', 'roofTex', 'marksTex']) if (this[t]) gl.deleteTexture(this[t]);
     this.of = world;
-    const v = world.vox;
-    this.indexTex = texture(gl, gl.TEXTURE_3D);
-    gl.texStorage3D(gl.TEXTURE_3D, 1, gl.R32I, v.bx, v.by, v.bz);
-    this.brickTex = null;
-    this.sendBricks(v);
-    v.dirty.clear();
-    this.groundTex = texture(gl, gl.TEXTURE_2D);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG8UI, world.gw, world.gh);
-    this.groundSeen = -1;
+    this.plan = new Plan(world);
+    world.vox.dirty.clear();
+    this.mapTex = texture(gl, gl.TEXTURE_2D);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.plan.w, this.plan.h);
+    this.sendPart(this.mapTex, this.plan, [0, 0, this.plan.w - 1, this.plan.h - 1]);
+    this.roofTex = texture(gl, gl.TEXTURE_2D);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, world.gw, world.gh);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, world.gw, world.gh, gl.RED_INTEGER, gl.UNSIGNED_BYTE, world.roof);
     this.marks = new Marks(world.w, world.h);
     this.marks.all(world);
     this.marksTex = texture(gl, gl.TEXTURE_2D);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.marks.w, this.marks.h);
     this.marks.dirty = [0, 0, this.marks.w - 1, this.marks.h - 1];
-    this.nearTex = texture(gl, gl.TEXTURE_2D, gl.LINEAR);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, world.nav.fw, world.nav.fh);
-    this.nearSeen = -1;
     this.lampRows = new Map();
   }
 
-  /** Sends every brick, slab by slab, with room for more. */
-  sendBricks(v) {
+  /** Sends one rectangle of a picture kept in memory. */
+  sendPart(tex, from, [x0, y0, x1, y1]) {
     const { gl } = this;
-    const slabs = Math.ceil((v.used * 1.25 + 2048) / 2048);
-    if (!this.brickTex || slabs > this.slabs) {
-      if (this.brickTex) gl.deleteTexture(this.brickTex);
-      this.slabs = slabs;
-      this.brickTex = texture(gl, gl.TEXTURE_3D);
-      gl.texStorage3D(gl.TEXTURE_3D, 1, gl.R8UI, 512, 256, slabs * 8);
-    }
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.bindTexture(gl.TEXTURE_3D, this.brickTex);
-    const slab = new Uint8Array(512 * 256 * 8);
-    for (let k = 0; k * 2048 < v.used; k++) {
-      slab.fill(0);
-      for (let i = 0; i < 2048 && k * 2048 + i < v.used; i++) {
-        const base = (k * 2048 + i) * 512, x = (i & 63) * 8, y = (i >> 6) * 8;
-        for (let z = 0; z < 8; z++) for (let r = 0; r < 8; r++) {
-          const s = base + 8 * (r + 8 * z);
-          slab.set(v.store.subarray(s, s + 8), x + 512 * (y + r + 256 * z));
-        }
-      }
-      gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, k * 8, 512, 256, 8, gl.RED_INTEGER, gl.UNSIGNED_BYTE, slab);
-    }
-    gl.bindTexture(gl.TEXTURE_3D, this.indexTex);
-    gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, v.bx, v.by, v.bz, gl.RED_INTEGER, gl.INT, v.index);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, from.w);
+    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x0);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y0);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1, gl.RGBA, gl.UNSIGNED_BYTE, from.data);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
   }
 
-  /** Sends what changed since the last frame. */
+  /** Paints and sends what changed since the last frame. */
   follow(world) {
-    const { gl } = this, v = world.vox;
-    this.stats.bricks = v.dirty.size;
-    if (v.dirty.size > 3000 || v.used > this.slabs * 2048) this.sendBricks(v);
-    else if (v.dirty.size > 0) {
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      const one = new Int32Array(1);
-      for (const b of v.dirty) {
-        const s = v.index[b];
-        one[0] = s;
-        gl.bindTexture(gl.TEXTURE_3D, this.indexTex);
-        gl.texSubImage3D(gl.TEXTURE_3D, 0, b % v.bx, ((b / v.bx) | 0) % v.by, (b / (v.bx * v.by)) | 0, 1, 1, 1, gl.RED_INTEGER, gl.INT, one);
-        if (s <= 0) continue;
-        gl.bindTexture(gl.TEXTURE_3D, this.brickTex);
-        gl.texSubImage3D(gl.TEXTURE_3D, 0, (s & 63) * 8, ((s >> 6) & 31) * 8, (s >> 11) * 8, 8, 8, 8, gl.RED_INTEGER, gl.UNSIGNED_BYTE, v.store.subarray(s * 512, s * 512 + 512));
-      }
+    const { dirty } = world.vox;
+    this.stats.painted = dirty.size;
+    if (dirty.size > 0) {
+      const part = this.plan.follow(dirty);
+      if (part) this.sendPart(this.mapTex, this.plan, part);
+      dirty.clear();
     }
-    v.dirty.clear();
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    if (this.groundSeen !== world.groundVersion) {
-      this.groundSeen = world.groundVersion;
-      const both = new Uint8Array(world.ground.length * 2);
-      for (let i = 0; i < world.ground.length; i++) { both[i * 2] = world.ground[i]; both[i * 2 + 1] = world.roof[i]; }
-      gl.bindTexture(gl.TEXTURE_2D, this.groundTex);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, world.gw, world.gh, gl.RG_INTEGER, gl.UNSIGNED_BYTE, both);
-    }
-    const m = this.marks;
-    if (m.dirty) {
-      const [x0, y0, x1, y1] = m.dirty, w = x1 - x0 + 1, h = y1 - y0 + 1;
-      if (w > 0 && h > 0) {
-        gl.bindTexture(gl.TEXTURE_2D, this.marksTex);
-        gl.pixelStorei(gl.UNPACK_ROW_LENGTH, m.w);
-        gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x0);
-        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y0);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, m.data);
-        gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
-        gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
-        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-      }
-      m.dirty = null;
-    }
-    if (this.nearSeen !== world.nav.version) {
-      this.nearSeen = world.nav.version;
-      this.sendNear(world.nav);
+    if (this.marks.dirty) {
+      const [x0, y0, x1, y1] = this.marks.dirty;
+      if (x1 >= x0 && y1 >= y0) this.sendPart(this.marksTex, this.marks, this.marks.dirty);
+      this.marks.dirty = null;
     }
   }
 
-  /** How closed in each place is: the soft dark at the foot of things. */
-  sendNear(nav) {
-    const { fw, fh, fine } = nav;
-    const a = new Float32Array(fw * fh), b = new Uint8Array(fw * fh);
-    for (let y = 0; y < fh; y++) for (let x = 1; x < fw - 1; x++) {
-      const i = x + fw * y;
-      a[i] = (fine[i - 1] > 0 ? 1 : 0) + (fine[i] > 0 ? 1.4 : 0) + (fine[i + 1] > 0 ? 1 : 0);
+  /** Notes how all stands before a step, so frames can be drawn between. */
+  remember(world) {
+    for (const p of world.people) {
+      let k = this.was.get(p);
+      if (!k) this.was.set(p, (k = { q: p.parts.map(() => ({ a: [0, 0, 0], b: [0, 0, 0] })) }));
+      p.parts.forEach((c, i) => {
+        for (let n = 0; n < 3; n++) { k.q[i].a[n] = c.a[n]; k.q[i].b[n] = c.b[n]; }
+      });
+      k.x = p.x; k.y = p.y; k.face = p.face;
+      k.hold = p.hold ? { at: [...p.hold.at], dir: [...p.hold.dir], yaw: p.hold.yaw } : null;
     }
-    for (let y = 1; y < fh - 1; y++) for (let x = 0; x < fw; x++) {
-      const i = x + fw * y;
-      b[i] = Math.min(255, (a[i - fw] + a[i] * 1.4 + a[i + fw]) * 28);
-    }
-    const { gl } = this;
-    gl.bindTexture(gl.TEXTURE_2D, this.nearTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, fw, fh, gl.RED, gl.UNSIGNED_BYTE, b);
+    for (const list of [world.pieces, world.thrown]) for (const p of list) this.was.set(p, { x: p.x, y: p.y, z: p.z, q: p.q });
+  }
+
+  /** A person as they are `t` of the way from the last step to this. */
+  between(p, t) {
+    const k = this.was.get(p);
+    // Someone set down elsewhere is not drawn sliding there.
+    if (!k || k.x === undefined || Math.hypot(k.x - p.x, k.y - p.y) > 1) return { x: p.x, y: p.y, q: p.parts, face: p.face, hold: p.hold };
+    const out = { x: lerp(k.x, p.x, t), y: lerp(k.y, p.y, t), face: k.face + turn(k.face, p.face) * t, hold: p.hold };
+    out.q = p.parts.map((c, i) => ({ a: mix3(k.q[i].a, c.a, t), b: mix3(k.q[i].b, c.b, t) }));
+    if (p.hold && k.hold) out.hold = { at: mix3(k.hold.at, p.hold.at, t), dir: mix3(k.hold.dir, p.hold.dir, t), yaw: k.hold.yaw + turn(k.hold.yaw, p.hold.yaw) * t, muzzle: p.hold.muzzle };
+    return out;
   }
 
   put = (at, half, f, colour, more) => {
@@ -217,105 +157,82 @@ export class Renderer {
     d[i + 4] = half[0]; d[i + 5] = half[1]; d[i + 6] = half[2]; d[i + 7] = more?.alone ?? 0;
     d[i + 8] = f.x[0]; d[i + 9] = f.x[1]; d[i + 10] = f.x[2]; d[i + 11] = more?.pattern ?? 0;
     d[i + 12] = f.z[0]; d[i + 13] = f.z[1]; d[i + 14] = f.z[2]; d[i + 15] = more?.fade ?? 1;
-    d[i + 16] = 1.22 * colour[0] ** 1.35; d[i + 17] = 1.22 * colour[1] ** 1.35; d[i + 18] = 1.22 * colour[2] ** 1.35; d[i + 19] = 1;
+    d[i + 16] = colour[0]; d[i + 17] = colour[1]; d[i + 18] = colour[2]; d[i + 19] = more?.mask ?? 0;
     this.boxes = n + 1;
   };
 
   /** Everything that moves, as boxes. */
-  gather(world, fx, cam) {
+  gather(world, fx, cam, t) {
     this.boxes = 0;
     const me = world.player;
     const near = (x, y, m = 1.5) => Math.abs(x - cam.x) < cam.hw + m && Math.abs(y - cam.y) < cam.hh + m;
-    const flat = (a) => ({ x: [Math.cos(a), Math.sin(a), 0], y: [-Math.sin(a), Math.cos(a), 0], z: [0, 0, 1] });
+    const eased = (p) => {
+      const k = this.was.get(p);
+      return k ? { x: lerp(k.x, p.x, t), y: lerp(k.y, p.y, t), z: lerp(k.z, p.z, t) } : p;
+    };
     for (const p of world.people) {
       if (!near(p.x, p.y, 2)) continue;
       const dead = p.state === 'dead';
       const fade = p === me || this.seeAll || dead ? 1 : p.vis;
-      if (fade < 0.02) continue;
-      // The dead lie in the world, so sight decides pixel by pixel.
-      const more = { alone: dead ? -1 : p === me ? 1 : 0, fade, glow: p.quarry && !dead ? 0.1 : 0 };
-      person(world, p, this.put, more);
-      if (p.held && p.hold && !dead) {
+      if (fade < 0.05) continue;
+      const more = { alone: dead ? -1 : p === me ? 1 : 0, fade, glow: p.quarry && !dead ? 0.5 : 0, mask: 1 };
+      const now = this.between(p, t);
+      person(world, p, now, this.put, more);
+      if (p.held && now.hold && !dead) {
         const item = world.items.get(p.held.item);
         if (item) {
-          const h = p.hold, x = h.dir, y = [-Math.sin(h.yaw), Math.cos(h.yaw), 0];
+          const h = now.hold, l = Math.hypot(...h.dir) || 1, x = [h.dir[0] / l, h.dir[1] / l, h.dir[2] / l], y = [-Math.sin(h.yaw), Math.cos(h.yaw), 0];
           const f = { x, y, z: [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]] };
           (ITEMS.get(item.def).kind === 'gun' ? gun : thing)(world, item, h.at, f, this.put, more);
         }
-      }
-      // A slung gun shows across the back.
-      for (const n of [0, 1]) {
-        const item = p.slots[n] && !p.ragdoll ? world.items.get(p.slots[n]) : null;
-        if (!item) continue;
-        const c = Math.cos(p.face), s = Math.sin(p.face), t = p.parts[1].b;
-        const back = p.worn.pack ? 0.33 : 0.17;
-        gun(world, item, [t[0] - c * back - s * 0.12, t[1] - s * back + c * 0.12, t[2] - 0.12 - n * 0.05], { x: [s * 0.8, -c * 0.8, 0.6], y: [c, s, 0], z: [-s * 0.6, c * 0.6, 0.8] }, this.put, more);
       }
     }
     for (const i of world.items.list.values()) {
       const q = i.place;
       if (!q || q.at !== 'floor' || !near(q.x, q.y)) continue;
-      const d = ITEMS.get(i.def), z = world.nav.levelAt(q.x, q.y);
-      const more = { alone: -1, glow: i.loose ? 0.06 : 0 };
-      if (d.kind === 'gun') {
+      const z = world.nav.levelAt(q.x, q.y), more = { alone: -1, glow: i.loose ? 0.35 : 0, mask: 1 };
+      if (ITEMS.get(i.def).kind === 'gun') {
         const c = Math.cos(q.a), s = Math.sin(q.a);
         gun(world, i, [q.x, q.y, z + 0.035], { x: [c, s, 0], y: [0, 0, 1], z: [s, -c, 0] }, this.put, more);
       } else thing(world, i, [q.x, q.y, z], flat(q.a), this.put, more);
     }
-    for (const d of world.doors) {
-      if (d.gone || !near(d.x, d.y, 2)) continue;
-      this.door(d);
-    }
+    for (const d of world.doors) if (!d.gone && near(d.x, d.y, 2)) this.door(d);
     for (const p of world.pieces) {
       if (!near(p.x, p.y, 3)) continue;
-      const f = { x: rotate(p.q, [1, 0, 0]), y: rotate(p.q, [0, 1, 0]), z: rotate(p.q, [0, 0, 1]) };
+      const at = eased(p), f = { x: rotate(p.q, [1, 0, 0]), y: rotate(p.q, [0, 1, 0]), z: rotate(p.q, [0, 0, 1]) };
       for (const b of (p.boxes ??= boxes(p.cells))) {
         const r = rotate(p.q, [b.x, b.y, b.z]);
-        this.put([p.x + r[0], p.y + r[1], p.z + r[2]], [b.sx / 2, b.sy / 2, b.sz / 2], f, tint(MATERIALS[b.m & 127].colours[(Math.round(b.y * RES) & 3) === 0 ? 1 : 0]), { alone: -1 });
+        this.put([at.x + r[0], at.y + r[1], at.z + r[2]], [b.sx / 2, b.sy / 2, b.sz / 2], f, tint(MATERIALS[b.m & 127].colours[0]), { alone: -1 });
       }
     }
-    for (const t of world.thrown) {
-      const item = world.items.get(t.item);
+    for (const i of world.thrown) {
+      const item = world.items.get(i.item);
       if (!item) continue;
-      const f = boneFrame([Math.cos(t.spin), 0, Math.sin(t.spin)], [0, 0, 0], [0, 1, 0]);
-      (ITEMS.get(t.def).kind === 'gun' ? gun : thing)(world, item, [t.x, t.y, t.z], f, this.put, { alone: -1 });
+      const at = eased(i), f = boneFrame([Math.cos(i.spin), 0, Math.sin(i.spin)], [0, 0, 0], [0, 1, 0]);
+      (ITEMS.get(i.def).kind === 'gun' ? gun : thing)(world, item, [at.x, at.y, at.z], f, this.put, { alone: -1, mask: 1 });
     }
-    for (const b of fx.bits) if (near(b.x, b.y, 0)) this.put([b.x, b.y, b.z], [b.size, b.size, b.size * 0.7], flat(b.a), b.colour, { alone: -1, glow: b.glow });
-    for (const c of fx.cases) if (near(c.x, c.y, 0)) this.put([c.x, c.y, c.z], [c.shell ? 0.03 : c.long ? 0.022 : 0.012, c.shell ? 0.01 : 0.006, 0.006], flat(c.a), c.shell ? [0.62, 0.16, 0.12] : [0.8, 0.62, 0.26], { alone: -1, glow: 0.05 });
-    // Lamps hang where they are, lit or broken.
-    for (const l of world.lamps) if (near(l.x, l.y, 0)) this.put([l.x, l.y, l.z], [0.13, 0.05, 0.02], flat(0), l.on ? LAMPS[l.kind] ?? LAMPS.warm : [0.16, 0.16, 0.17], { alone: -1, glow: l.on ? 1.1 : 0 });
+    for (const b of fx.bits) if (near(b.x, b.y, 0)) this.put([b.x, b.y, b.z], [b.size, b.size, b.size], flat(0), b.colour, { alone: -1, glow: b.glow });
+    for (const c of fx.cases) if (near(c.x, c.y, 0)) this.put([c.x, c.y, c.z], [c.shell || c.long ? 0.034 : 0.017, 0.017, 0.01], flat(c.a), c.shell ? [0.75, 0.2, 0.15] : [0.93, 0.74, 0.32], { alone: -1, glow: 0.2 });
+    for (const l of world.lamps) if (near(l.x, l.y, 0)) this.put([l.x, l.y, l.z], [0.1, 0.04, 0.02], flat(0), l.on ? LAMPS[l.kind] ?? LAMPS.warm : [0.22, 0.22, 0.24], { alone: -1, glow: l.on ? 1 : 0 });
     return this.boxes;
   }
 
-  /** A leaf as runs of its remaining cells. */
+  /** A leaf cut where the walls are, so its holes show as theirs do. */
   door(d) {
     if (d.drawn?.version !== d.version) {
       const list = [];
-      for (let k = 0; k < d.h; k += 1) {
-        let from = -1;
-        for (let i = 0; i <= d.w; i++) {
-          const on = i < d.w && d.cells[i + d.w * k] !== 0;
-          if (on && from < 0) from = i;
-          if (!on && from >= 0) {
-            const last = list[list.length - 1];
-            if (last && last.a === from && last.b === i && last.k1 === k) last.k1 = k + 1;
-            else list.push({ a: from, b: i, k0: k, k1: k + 1 });
-            from = -1;
-          }
-        }
+      let from = -1;
+      for (let i = 0; i <= d.w; i++) {
+        const on = i < d.w && d.cells[i + d.w * CUT] !== 0;
+        if (on && from < 0) from = i;
+        if (!on && from >= 0) { list.push([from, i]); from = -1; }
       }
       d.drawn = { version: d.version, list };
     }
     const a = leafAngle(d), c = Math.cos(a), s = Math.sin(a);
-    const f = { x: [c, s, 0], y: [-s, c, 0], z: [0, 0, 1] };
-    const colour = tint(MATERIALS[d.m].colours[0]);
-    for (const r of d.drawn.list) {
-      const u = (r.a + r.b) / 2 / RES;
-      this.put([d.x + c * u, d.y + s * u, (r.k0 + r.k1) / 2 / RES], [(r.b - r.a) / 2 / RES, d.thick / 2, (r.k1 - r.k0) / 2 / RES], f, colour, { alone: -1, pattern: 0 });
-    }
-    if (d.lost < d.w * d.h * 0.1) {
-      const u = d.length - 0.09;
-      for (const side of [-1, 1]) this.put([d.x + c * u - s * side * 0.04, d.y + s * u + c * side * 0.04, 1], [0.035, 0.022, 0.015], f, [0.6, 0.58, 0.5], { alone: -1 });
+    for (const [from, to] of d.drawn.list) {
+      const u = (from + to) / 2 / RES;
+      this.put([d.x + c * u, d.y + s * u, 1.38], [(to - from) / 2 / RES, 0.034, 0.02], flat(a), tint(MATERIALS[d.m].colours[2]), { alone: -1, mask: 1 });
     }
   }
 
@@ -352,7 +269,7 @@ export class Renderer {
         row.version = world.sightVersion;
         outline(world, l.x, l.y, 1.95, reach, row.data);
       }
-      add(l.x, l.y, reach, LAMPS[l.kind] ?? LAMPS.warm, lerp(0.95, 0.24, day) * l.power, 0, 9, (out) => out.set(row.data));
+      add(l.x, l.y, reach, LAMPS[l.kind] ?? LAMPS.warm, lerp(0.75, 0.08, day) * l.power, 0, 9, (out) => out.set(row.data));
     }
     return n;
   }
@@ -385,72 +302,66 @@ export class Renderer {
       add(m[0] + dx * (far - 0.02), m[1] + dy * (far - 0.02), m[2], 0.05, [1, 0.16, 0.1], 0.95, 1, 0.5);
     }
     for (const s of fx.streaks) add(s.x, s.y, s.z, s.w, s.colour, 1 - s.age / s.life, 1, 0, s.l, s.a);
-    for (const t of world.rounds) {
-      const [x, y, z] = t.trail;
-      const l = Math.hypot(t.x - x, t.y - y);
-      if (l < 0.4) continue;
-      const long = Math.min(l / 2, t.tracer ? 2.6 : 1.3), a = Math.atan2(t.y - y, t.x - x);
-      add(t.x - Math.cos(a) * long, t.y - Math.sin(a) * long, (t.z + z) / 2, t.tracer ? 0.03 : 0.016, t.tracer ? [1, 0.6, 0.25] : [1, 0.93, 0.76], t.tracer ? 0.95 : 0.5, 1, 0, long, a);
-    }
     return n;
   }
 
   /** The camera, the light and what is seen, for whichever shader is in use. */
   common({ at }, world, cam, sun) {
-    const { gl } = this;
-    const s = world.sky, me = world.player;
+    const { gl } = this, s = world.sky, me = world.player;
     gl.uniform2f(at.uCam, cam.x, cam.y);
-    gl.uniform1f(at.uHigh, HIGH);
     gl.uniform2f(at.uHalf, cam.hw, cam.hh);
-    gl.uniform1i(at.uLight, 5);
-    gl.uniform1i(at.uView, 6);
-    const [ex, ey] = this.eye;
-    gl.uniform3f(at.uEye, ex, ey, 1.6);
+    gl.uniform2i(at.uOrigin, cam.ox, cam.oy);
+    gl.uniform1i(at.uLight, 3);
+    gl.uniform1i(at.uView, 4);
+    gl.uniform1i(at.uRoof, 1);
+    gl.uniform2f(at.uEye, this.eye[0], this.eye[1]);
     const sight = world.mySight ?? { near: 12, range: 60 };
-    const look = me ? Math.atan2(me.aimY - me.y, me.aimX - me.x) : 0;
-    gl.uniform4f(at.uSight, look, 1.05, sight.near, Math.min(120, sight.range));
+    gl.uniform4f(at.uSight, me ? Math.atan2(me.aimY - me.y, me.aimX - me.x) : 0, 1.05, sight.near, Math.min(120, sight.range));
     gl.uniform1f(at.uSeeAll, this.seeAll || !me ? 1 : 0);
-    gl.uniform3fv(at.uSunDir, sun.dir);
     gl.uniform3fv(at.uSun, sun.sun);
     gl.uniform3fv(at.uSky, sun.sky);
     gl.uniform3fv(at.uIndoor, sun.indoor);
-    gl.uniform4f(at.uFog, sun.sky[0] * 0.92, sun.sky[1] * 0.94, sun.sky[2] * 0.96, s.fog * 0.16 + s.snow * 0.03 + s.rain * 0.008);
+    gl.uniform4f(at.uFog, sun.sky[0] * 0.95, sun.sky[1] * 0.97, sun.sky[2], s.fog * 0.16 + s.snow * 0.02);
   }
 
+  /** The day's light as plain multipliers of a colour. */
   daylight(s) {
-    const d = s.daylight, clear = 1 - s.cloud;
-    const low = clamp(1 - d, 0, 1);
-    const angle = s.angle ?? 2.25;
-    const high = lerp(0.42, 1.15, d);
-    const dir = [Math.cos(angle) * Math.cos(high), Math.sin(angle) * Math.cos(high), Math.sin(high)];
-    const amb = lerp(0.04, 0.62, d ** 0.55) * lerp(1.42, 0.96, clear);
-    const sky = [amb * lerp(0.86, 1, d), amb * lerp(0.94, 1, d), amb * lerp(1.25, 1.02, d)];
-    const k = 1.05 * d ** 0.8 * clear;
-    const sun = [k * lerp(1.15, 1, 1 - low), k * lerp(0.7, 0.93, 1 - low), k * lerp(0.42, 0.8, 1 - low)];
-    const ind = s.indoors ? lerp(0.05, 0.4, d) : lerp(0.025, 0.36, d ** 0.7);
-    return { dir, sky, sun, indoor: [ind * 0.98, ind, ind * 1.04] };
+    const d = s.daylight, clear = 1 - s.cloud, low = clamp((0.75 - d) * 1.6, 0, 1);
+    const k = lerp(0.2, 0.92, d ** 0.6) - 0.24 * d * clear, sun = 0.5 * d ** 0.6 * clear;
+    const angle = s.angle ?? 2.25, high = lerp(0.42, 1.15, d);
+    return {
+      sky: [k * lerp(0.98, 0.84, low), k * lerp(1, 0.92, low), k * lerp(1.04, 1.14, low)],
+      sun: d > 0.12 ? [sun * lerp(1, 1.35, low), sun * lerp(0.97, 0.94, low), sun * lerp(0.86, 0.5, low)] : [0, 0, 0],
+      shade: [Math.cos(angle), Math.sin(angle), d > 0.12 && clear > 0.3 ? Math.tan(high) : 0],
+      indoor: [0.98, 1, 1.03].map((c) => c * (s.indoors ? lerp(0.24, 0.6, d) : lerp(0.16, 0.74, d ** 0.7))),
+    };
   }
 
   /**
-   * Draws one frame. `cam` is { x, y, ppm }: the middle and the picture's
-   * pixels a metre at the ground. `hurt` is { shock, pulse, contrast }.
+   * Draws one frame. `cam` is { x, y, px }: the middle of the picture and the
+   * screen pixels to one of ours. `t` is how far this is between two steps.
    */
-  draw(world, fx, cam, hurt = {}, time = 0) {
-    const { gl } = this;
+  draw(world, fx, cam, hurt = {}, time = 0, t = 1) {
+    const { gl, canvas } = this;
     if (gl.isContextLost()) return;
     if (this.of !== world) this.adopt(world);
     this.follow(world);
-    const w = Math.max(8, Math.ceil(this.canvas.width / this.scale)), h = Math.max(8, Math.ceil(this.canvas.height / this.scale));
+    // The picture stands on the ground's own grid, a pixel over on each side.
+    const left = cam.x * RES - canvas.width / cam.px / 2, low = cam.y * RES - canvas.height / cam.px / 2;
+    const ox = Math.floor(left), oy = Math.floor(low);
+    const w = Math.ceil(canvas.width / cam.px) + 2, h = Math.ceil(canvas.height / cam.px) + 2;
     this.picture.size(w, h);
-    this.glow.size(Math.max(8, w >> 2), Math.max(8, h >> 2));
-    const c = { x: cam.x, y: cam.y, hw: (w * this.scale) / cam.ppm / 2, hh: (h * this.scale) / cam.ppm / 2 };
+    this.glow.size(w >> 1, h >> 1);
+    const c = { ox, oy, x: (ox + w / 2) / RES, y: (oy + h / 2) / RES, hw: w / RES / 2, hh: h / RES / 2 };
     const me = world.player;
-    const lean = me ? me.lean * 0.42 : 0;
-    this.eye = me ? [me.x + Math.sin(me.face) * lean, me.y - Math.cos(me.face) * lean] : [c.x, c.y];
-    if (me && !this.seeAll) outline(world, this.eye[0], this.eye[1], me.z + eyeHeight(me), Math.hypot(c.hw, c.hh) + Math.hypot(cam.x - me.x, cam.y - me.y) + 1, this.view);
+    if (me) {
+      const now = this.between(me, t), lean = me.lean * 0.42;
+      this.eye = [now.x + Math.sin(now.face) * lean, now.y - Math.cos(now.face) * lean];
+      if (!this.seeAll) outlook(world, this.eye[0], this.eye[1], me.z + eyeHeight(me), Math.hypot(c.hw, c.hh) + Math.hypot(c.x - me.x, c.y - me.y) + 1, this.view);
+    } else this.eye = [c.x, c.y];
     const sun = this.daylight(world.sky);
     const lights = this.shine(world, fx, c);
-    this.gather(world, fx, c);
+    this.gather(world, fx, c, t);
     const puffs = this.smoke(world, fx);
     this.stats.boxes = this.boxes;
     this.stats.lights = lights;
@@ -459,10 +370,9 @@ export class Renderer {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, VIEWS, 1, gl.RED, gl.FLOAT, this.view);
     gl.bindTexture(gl.TEXTURE_2D, this.rowTex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, RAYS, ROWS, gl.RED, gl.FLOAT, this.rows);
-    const units = [[gl.TEXTURE_3D, this.indexTex], [gl.TEXTURE_3D, this.brickTex], [gl.TEXTURE_2D, this.paletteTex], [gl.TEXTURE_2D, this.groundTex], [gl.TEXTURE_2D, this.marksTex], [gl.TEXTURE_2D, null], [gl.TEXTURE_2D, this.viewTex], [gl.TEXTURE_2D, this.nearTex], [gl.TEXTURE_2D, this.rowTex]];
-    units.forEach(([target, tex], i) => {
+    [this.mapTex, this.roofTex, this.marksTex, null, this.viewTex, this.rowTex].forEach((tex, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
-      gl.bindTexture(target, tex);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
     });
 
     // Lights, added up into a small buffer.
@@ -475,7 +385,7 @@ export class Renderer {
       gl.useProgram(this.lights.p);
       gl.uniform2f(this.lights.at.uCam, c.x, c.y);
       gl.uniform2f(this.lights.at.uHalf, c.hw, c.hh);
-      gl.uniform1i(this.lights.at.uRows, 8);
+      gl.uniform1i(this.lights.at.uRows, 5);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
       this.send(this.lightBuf, this.lightData, lights * 12);
@@ -483,57 +393,32 @@ export class Renderer {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, lights);
       gl.disable(gl.BLEND);
     }
-    gl.activeTexture(gl.TEXTURE5);
+    gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, this.glow.tex);
 
-    // The matter, a ray a pixel.
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.picture.fbo);
     gl.viewport(0, 0, w, h);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const wp = this.world3;
-    gl.useProgram(wp.p);
-    this.common(wp, world, c, sun);
-    ['uIndex', 'uBricks', 'uPalette', 'uGround', 'uMarks'].forEach((n, i) => gl.uniform1i(wp.at[n], i));
-    gl.uniform1i(wp.at.uNear, 7);
-    gl.uniform3i(wp.at.uSize, world.vox.nx, world.vox.ny, world.vox.nz);
-    gl.uniform1i(wp.at.uBase, world.vox.ground);
-    gl.uniform1i(wp.at.uQuality, this.quality);
-    gl.uniform1f(wp.at.uTime, time % 1000);
-    gl.uniform1f(wp.at.uWet, world.sky.rain);
-    gl.uniform1f(wp.at.uSnow, world.sky.snow);
-    gl.uniform2f(wp.at.uExtent, world.w, world.h);
+    const g = this.ground;
+    gl.useProgram(g.p);
+    this.common(g, world, c, sun);
+    gl.uniform1i(g.at.uMap, 0);
+    gl.uniform1i(g.at.uMarks, 2);
+    gl.uniform2f(g.at.uExtent, world.w, world.h);
+    gl.uniform1f(g.at.uBase, world.vox.ground);
+    gl.uniform3fv(g.at.uShade, sun.shade);
+    gl.uniform1f(g.at.uWet, world.sky.rain);
+    gl.uniform1f(g.at.uSnow, world.sky.snow);
+    gl.uniform1f(g.at.uTime, time % 1000);
     gl.bindVertexArray(this.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-
     if (this.boxes > 0) {
-      this.send(this.boxBuf, this.boxData, this.boxes * 20);
-      const strong = sun.sun[0] + sun.sun[1] + sun.sun[2], all = strong + sun.sky[0] + sun.sky[1] + sun.sky[2];
-      if (this.quality > 0 && strong > 0.12) {
-        const sh = this.shade;
-        gl.useProgram(sh.p);
-        gl.uniform2f(sh.at.uCam, c.x, c.y);
-        gl.uniform1f(sh.at.uHigh, HIGH);
-        gl.uniform2f(sh.at.uHalf, c.hw, c.hh);
-        gl.uniform3fv(sh.at.uSunDir, sun.dir);
-        gl.uniform1f(sh.at.uDeep, Math.min(0.72, (strong * sun.dir[2]) / all));
-        ['uIndex', 'uBricks', 'uPalette', 'uGround'].forEach((n, i) => gl.uniform1i(sh.at[n], i));
-        gl.uniform3i(sh.at.uSize, world.vox.nx, world.vox.ny, world.vox.nz);
-        gl.uniform1i(sh.at.uBase, world.vox.ground);
-        gl.bindVertexArray(this.boxVao);
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        // Boxes that overlap darken a place once: the first to reach it wins.
-        gl.depthFunc(gl.LESS);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, this.boxes);
-        gl.depthFunc(gl.LEQUAL);
-        gl.disable(gl.BLEND);
-      }
       gl.useProgram(this.box.p);
       this.common(this.box, world, c, sun);
-      gl.uniform1i(this.box.at.uGround, 3);
+      this.send(this.boxBuf, this.boxData, this.boxes * 20);
       gl.bindVertexArray(this.boxVao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, this.boxes);
     }
@@ -542,54 +427,25 @@ export class Renderer {
       this.common(this.puffs, world, c, sun);
       this.send(this.puffBuf, this.puffData, puffs * 12);
       gl.bindVertexArray(this.puffVao);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, puffs);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
     }
 
-    gl.disable(gl.DEPTH_TEST);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_3D, null);
-    if (this.quality > 1) {
-      const [a, b] = this.haze, bw = Math.max(8, w >> 2), bh = Math.max(8, h >> 2);
-      a.size(bw, bh);
-      b.size(bw, bh);
-      gl.useProgram(this.bloom.p);
-      gl.uniform1i(this.bloom.at.uPicture, 0);
-      gl.viewport(0, 0, bw, bh);
-      gl.bindVertexArray(this.empty);
-      for (const [from, to, sx, sy, first] of [[this.picture, a, 1 / w, 0, 1], [a, b, 0, 1 / bh, 0], [b, a, 1.6 / bw, 0, 0]]) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
-        gl.bindTexture(gl.TEXTURE_2D, from.tex);
-        gl.uniform2f(this.bloom.at.uStep, sx * (first ? 2 : 1), sy);
-        gl.uniform1f(this.bloom.at.uFirst, first);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      }
-    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    const f = this.final;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.disable(gl.DEPTH_TEST);
+    const f = this.final, s = world.sky, open = me ? !world.roofed(me.x, me.y) && !s.indoors : true;
     gl.useProgram(f.p);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.picture.tex);
     gl.uniform1i(f.at.uPicture, 0);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_3D, null);
-    gl.bindTexture(gl.TEXTURE_2D, this.quality > 1 ? this.haze[0].tex : null);
-    gl.uniform1i(f.at.uBloom, 1);
-    gl.uniform1f(f.at.uGlow, this.quality > 1 && !fx.calm ? 0.85 : 0);
-    gl.activeTexture(gl.TEXTURE0);
-    const s = world.sky, open = me ? !world.roofed(me.x, me.y) && !s.indoors : true;
-    gl.uniform4f(f.at.uGrade, 1.2 * (hurt.bright ?? 1), s.warmth, s.green, hurt.contrast ? 1.12 : 0.96);
-    gl.uniform4f(f.at.uHurt, hurt.shock ?? 0, hurt.pulse ?? 0, hurt.contrast ? 0.94 : 1, fx.calm ? 0 : fx.flash * 0.5);
+    gl.uniform3f(f.at.uPlace, (left - ox) * cam.px, (low - oy) * cam.px, cam.px);
+    gl.uniform4f(f.at.uGrade, 1.06, s.warmth, s.green, 0);
+    gl.uniform4f(f.at.uHurt, hurt.shock ?? 0, hurt.pulse ?? 0, hurt.contrast ? 1.25 : 1, fx.calm ? 0 : fx.flash * 0.35);
     gl.uniform4f(f.at.uAir, open ? s.rain : 0, open ? s.snow : 0, 0, 0);
     gl.uniform1f(f.at.uTime, time % 1000);
-    gl.uniform2f(f.at.uPixels, this.canvas.width, this.canvas.height);
+    gl.uniform2f(f.at.uPixels, canvas.width, canvas.height);
     gl.bindVertexArray(this.empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindVertexArray(null);
   }
 
@@ -599,5 +455,3 @@ export class Renderer {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, n);
   }
 }
-
-export { PER_M, TOP };
