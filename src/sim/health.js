@@ -3,7 +3,7 @@
 import { clamp } from '../core/math.js';
 import { ARMOUR } from '../data/gear.js';
 import { ITEMS } from '../data/catalogue.js';
-import { DOWN_HP, ZONES, ZONE_OF, PARTS } from './people.js';
+import { DOWN_HP, ZONES, ZONE_OF, PARTS, rock } from './people.js';
 import { dropAt } from './items.js';
 import { fallen } from './ragdoll.js';
 
@@ -71,7 +71,7 @@ export function hurt(world, p, hit) {
   if (part === 'torso' && !hit.stopped && damage > 12) p.limbs.lung = Math.min(1, p.limbs.lung + damage / 90);
   p.shock = Math.min(1, p.shock + damage / 260);
   p.flinch = 0.3;
-  p.flinchA = Math.atan2(hit.dy ?? 0, hit.dx ?? 0);
+  rock(p, hit.dx ?? 0, hit.dy ?? 0, damage);
   p.recoil.vp += world.rng.range(0.3, 0.9) * Math.min(1, damage / 20);
   p.recoil.vy += world.rng.range(-0.9, 0.9) * Math.min(1, damage / 20);
   p.lastHit = { by: hit.by ?? null, gun: hit.gun ?? null, cause: hit.cause ?? 'a round', part, damage, far: hit.far ?? 0, at: world.time };

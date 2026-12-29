@@ -30,7 +30,7 @@ export function makePerson(world, { team, x, y, face = 0, name = '', look = {} }
   const p = {
     id: world.nextId++, team, name, look, x, y, z: 0, vx: 0, vy: 0, face, aimX: x + Math.cos(face), aimY: y + Math.sin(face), aimZ: null,
     speed: 0, stride: 0, phase: 0, step: 0, crouch: 0, stance: 'stand', lean: 0, stamina: 1, state: 'up', hp: 100, blood: 1, shock: 0,
-    wounds: [], limbs: { armL: 0, armR: 0, legL: 0, legR: 0, lung: 0 }, suppressed: 0, deaf: 0, flinch: 0, flinchA: 0,
+    wounds: [], limbs: { armL: 0, armR: 0, legL: 0, legR: 0, lung: 0 }, suppressed: 0, deaf: 0, flinch: 0, rock: { x: 0, y: 0, vx: 0, vy: 0 }, stoop: 0, settled: 0,
     shoveX: 0, shoveY: 0, stagger: 0, kick: 0, kickHit: false, melee: 0, vault: null, aimP: 0, recoil: { p: 0, y: 0, vp: 0, vy: 0, back: 0 },
     sway: [0, 0], swayT: 0, ready: 1, reachIn: 0, intent: idle(), hands: null, slots: [null, null, null], quick: [null, null, null, null, null, null, null],
     worn: {}, held: null, torch: false, load: 0, parts: PARTS.map(() => ({ a: [0, 0, 0], b: [0, 0, 0], r: 0 })), hold: null, task: null,
@@ -236,15 +236,14 @@ export function pose(world, p) {
   const swing = Math.sin(p.phase);
   const bob = Math.abs(swing) * 0.03 * Math.min(1, p.speed / 3);
   const back = p.recoil.back;
-  const flinch = p.flinch > 0 ? p.flinch / 0.3 : 0;
-  const fx = Math.cos(p.flinchA) * flinch * 0.12, fy = Math.sin(p.flinchA) * flinch * 0.12;
-  // The body's own frame: f ahead, l to the left, z up.
-  const at = (f, l, z) => [p.x + fx + c * f - s * l, p.y + fy + s * f + c * l, Math.max(p.z + 0.05, p.z + z)];
+  // The body's own frame: f ahead, l to the left, z up. A blow rocks it from
+  // the feet, which stay where they are planted, so the head goes furthest.
+  const at = (f, l, z) => [p.x + p.rock.x * clamp(z / 1.6, 0, 1) + c * f - s * l, p.y + p.rock.y * clamp(z / 1.6, 0, 1) + s * f + c * l, Math.max(p.z + 0.05, p.z + z)];
   const lean = p.lean * 0.36;
   const hipZ = lerp(lerp(0.92, 0.58, low), 0.17, prone) - bob;
   const waist = lerp(0, -0.75, prone);
   const shZ = lerp(hipZ + lerp(0.52, 0.47, low), 0.26, prone);
-  const forward = lerp(p.speed > 4 ? 0.16 : 0.05, 0.12, low) - back * 0.4;
+  const forward = lerp(0.05 + 0.11 * p.stoop, 0.12, low) - back * 0.4;
   const sh = (side) => at(lerp(forward, 0.05, prone), side * 0.19 - lean, shZ);
   const hipL = at(waist, 0.1 - lean * 0.2, hipZ), hipR = at(waist, -0.1 - lean * 0.2, hipZ);
   const neck = at(lerp(forward, 0.1, prone), -lean, shZ + 0.02);
@@ -289,9 +288,7 @@ export function pose(world, p) {
     const aim = p.aimP + p.recoil.p;
     const off = p.recoil.y;
     const draw = 1 - p.ready;
-    const toAim = turn(p.face, Math.atan2(p.aimY - p.y, p.aimX - p.x));
-    const settled = Math.abs(toAim) < 0.3 && Math.hypot(p.aimX - p.x, p.aimY - p.y) > 0.8 ? toAim : 0;
-    const ga = p.face + settled + off - draw * 0.5 + (p.melee > 0 ? Math.sin((p.melee / 0.45) * Math.PI) * -1.1 : 0);
+    const ga = p.face + p.settled + off - draw * 0.5 + (p.melee > 0 ? Math.sin((p.melee / 0.45) * Math.PI) * -1.1 : 0);
     const gc = Math.cos(ga), gs = Math.sin(ga);
     const gz = gunHeight(p) - draw * 0.16;
     const two = h.long;
@@ -332,6 +329,17 @@ export function pose(world, p) {
   }
 }
 
+/** Knocks a body off its balance the way a blow of `damage` was going. */
+export function rock(p, dx, dy, damage) {
+  const b = p.rock, v = 1.5 + damage / 12;
+  b.vx += dx * v;
+  b.vy += dy * v;
+  // Nine pellets at once are one hard knock, not nine.
+  const k = Math.min(1, 5.5 / Math.max(1e-6, Math.hypot(b.vx, b.vy)));
+  b.vx *= k;
+  b.vy *= k;
+}
+
 /** Settles what a hit, a shot or a blow set going. */
 export function settleBody(world, p, dt) {
   p.flinch = Math.max(0, p.flinch - dt);
@@ -339,6 +347,16 @@ export function settleBody(world, p, dt) {
   p.melee = Math.max(0, p.melee - dt);
   p.suppressed = Math.max(0, p.suppressed - dt * 0.45);
   p.deaf = Math.max(0, p.deaf - dt / 6);
+  // Knocked off its balance and back again, in about a third of a second.
+  const b = p.rock;
+  b.vx += (-256 * b.x - 17.6 * b.vx) * dt;
+  b.vy += (-256 * b.y - 17.6 * b.vy) * dt;
+  b.x += b.vx * dt;
+  b.y += b.vy * dt;
+  // Leaning into a run, and the gun coming onto the aim, are eased into.
+  p.stoop = toward(p.stoop, clamp((p.speed - 3) / 2, 0, 1), dt * 5);
+  const toAim = turn(p.face, Math.atan2(p.aimY - p.y, p.aimX - p.x));
+  p.settled = toward(p.settled, Math.abs(toAim) < 0.3 && Math.hypot(p.aimX - p.x, p.aimY - p.y) > 0.8 ? toAim : 0, dt * 6);
   const r = p.recoil;
   const weak = 1 - 0.5 * Math.max(p.limbs.armL, p.limbs.armR);
   const k = 720 * weak * weak, d = 2 * 0.8 * Math.sqrt(720) * weak;

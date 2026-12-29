@@ -22,23 +22,26 @@ A state is one of these. Only a passing check in CI makes something verified.
 - **partial**: some of it is written; what is missing is named
 - **missing**: not started
 
+States and measurements below are from the CI run of `96d964e`, the last seen to
+pass whole, unless they say otherwise.
+
 | Area | State | Evidence, or what is missing |
 |---|---|---|
-| Voxel matter, breaking, collapse | written | `tests/unit/matter.test.js` |
-| Penetration, ricochet, spall | written | `tests/unit/matter.test.js` covers passing and stopping only |
-| Movement, vault, lean, kick, melee | written | `tests/unit/people.test.js`; lean, kick and melee have no test |
-| Guns, reloads, parts, fouling | written | `tests/unit/people.test.js` |
-| Wounds, armour, treatment, crawling | written | `tests/unit/people.test.js` |
-| Grenades, smoke, fuel | partial | Smoke and fuel have no test |
-| Doors | written | `tests/unit/people.test.js` |
-| Sight, light, hearing | partial | Weather and light rules have no test |
-| Hostile minds | partial | `tests/unit/fights.test.js`; panic, flight, surrender and blood trails have no test |
-| Quick fights, 22 themes | written | `tests/unit/fights.test.js` |
+| Voxel matter, breaking, collapse | verified | `tests/unit/matter.test.js` |
+| Penetration, ricochet, spall | partial | `tests/unit/matter.test.js` covers passing and stopping; ricochet and spall have no test |
+| Movement, vault, lean, kick, melee | partial | `tests/unit/people.test.js` covers walking and vaulting; lean, kick and melee tests await CI |
+| Guns, reloads, parts, fouling | partial | `tests/unit/people.test.js` covers firing, reloading and counting rounds; parts and fouling have no test |
+| Wounds, armour, treatment, crawling | verified | `tests/unit/people.test.js` |
+| Grenades, smoke, fuel | partial | `tests/unit/people.test.js` covers blasts; smoke and fuel tests await CI |
+| Doors | verified | `tests/unit/people.test.js` |
+| Sight, light, hearing | partial | `tests/unit/people.test.js` covers sight; weather, light and wall-loss tests await CI |
+| Hostile minds | partial | `tests/unit/fights.test.js`; surrender and blood-trail tests await CI; panic and flight have no test |
+| Quick fights, 22 themes | verified | `tests/unit/fights.test.js` |
 | Sandbox | partial | Snow and marksman added; starting positions are simpler than the reference |
-| Ten days out | written | `tests/unit/journey.test.js` |
-| Journey saves | written | `tests/unit/journey.test.js`, `tests/browser/play.spec.js` |
-| Item catalogue | written | Counts in `tests/unit/journey.test.js` |
-| Kit screen | written | `tests/browser/play.spec.js` |
+| Ten days out | verified | `tests/unit/journey.test.js`: the roads, and every day walked to the end |
+| Journey saves | verified | `tests/unit/journey.test.js`, `tests/browser/play.spec.js` |
+| Item catalogue | verified | Counts in `tests/unit/journey.test.js` |
+| Kit screen | partial | `tests/browser/play.spec.js` covers dragging and taking; turning, splitting and unloading have no browser test |
 | Picture | written | Pictures kept by the browser job |
 | Sound | written | `tests/unit/sound.test.js` checks the samples, not how they sound |
 | Outbreak worlds: residents, needs, homes, utilities, atlas, travel, calendar | missing | |
@@ -57,15 +60,15 @@ are not a like-for-like comparison.
 
 | Goal | The reference | Target | Measured |
 |---|---|---|---|
-| Worst simulation step in a themed bot fight | 7 to 55 ms | under 16 ms | not yet |
-| Time to make a map | 0.5 to 1.5 s | under 0.5 s | not yet |
-| Longest quiet stretch in a bot fight | 32 to 41 s in 5 of 40 | under 25 s in all | not yet |
-| Same seed and same intents give the same fight | not promised | exact, tested | not yet |
-| A kept journey goes on step for step as if never stopped | not promised | exact, tested | not yet |
-| Every key can be changed | no | yes, tested | not yet |
+| Worst simulation step in a themed bot fight | 7 to 55 ms | under 16 ms | 11.6 ms in run of `96d964e`; 16 to 20 ms in the runs before it, so not held yet |
+| Time to make a map | 0.5 to 1.5 s | under 0.5 s | 0.19 to 0.36 s, first measured run |
+| Longest quiet stretch in a bot fight | 32 to 41 s in 5 of 40 | under 25 s in all | 39.9 s: missed |
+| Same seed and same intents give the same fight | not promised | exact, tested | passes |
+| A kept journey goes on step for step as if never stopped | not promised | exact, tested | passes |
+| Every key can be changed | no | yes, tested | passes for one key; the rest share its code |
 | Gamepad | no | yes | not yet |
-| Plays with no install, and offline once seen | no | yes, tested | not yet |
-| Fallen matter becomes solid matter again | deleted within 6 s | yes, tested | not yet |
+| Plays with no install, and offline once seen | no | yes, tested | passes |
+| Fallen matter becomes solid matter again | deleted within 6 s | yes, tested | passes |
 | Optics lengthen the look | no effect on the camera | yes | not yet |
 
 ## Chosen differences

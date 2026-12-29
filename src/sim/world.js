@@ -256,7 +256,7 @@ export class World {
   /** Fuel in a drum or a tank: holed, it leaks fire. */
   ruptures() {
     for (const e of this.events) {
-      if (e.kind !== 'broke' || e.m !== MAT.fuel) continue;
+      if (e.kind !== 'broke' || !e.fuel) continue;
       const tank = [...this.fuel.values()].find((f) => !f.gone && Math.hypot(f.x - e.x, f.y - e.y) < f.r + 0.4);
       if (!tank) continue;
       tank.gone = true;
@@ -335,9 +335,9 @@ export class World {
     this.probe?.('doors and throws');
     rounds(this, DT);
     this.probe?.('rounds');
-    this.ruptures();
     // A step that breaks walls leaves asking what still stands to the next.
     const struck = waves(this);
+    this.ruptures();
     this.probe?.('shock');
     if (!struck) {
       collapse(this);

@@ -9,7 +9,10 @@ import { def, ofKind } from '../../src/data/catalogue.js';
 import { loaded } from '../../src/sim/weapon.js';
 import { hang } from '../../src/sim/doors.js';
 import { explode } from '../../src/sim/blasts.js';
-import { outlook, shows } from '../../src/sim/sight.js';
+import { outlook, shows, sightOf } from '../../src/sim/sight.js';
+import { Lay } from '../../src/map/lay.js';
+import { giveMind } from '../../src/sim/bots.js';
+import { noise, wallLoss } from '../../src/sim/hearing.js';
 import { Rng } from '../../src/core/rng.js';
 
 function room1(more = () => {}) {
@@ -296,4 +299,179 @@ test('a walk keeps its step when the pace changes', () => {
     last = me.phase;
   }
   assert.ok(most > 0 && most < 0.5, `${most} of a turn in one step`);
+});
+
+test('a hit rocks the body from its feet and lets it back, with no jump', () => {
+  const { w } = room1();
+  const foe = w.add({ team: 'hostile', x: 14, y: 10 });
+  run(w, 0.2);
+  const head = foe.parts[0].b[0], foot = foe.parts[11].a[0];
+  hurt(w, foe, { damage: 34, part: 'torso', dx: 1, dy: 0 });
+  let last = foe.parts[0].b[0], most = 0, far = 0, slid = 0;
+  for (let k = 0; k < 60; k++) {
+    w.step();
+    const now = foe.parts[0].b[0];
+    most = Math.max(most, Math.abs(now - last));
+    far = Math.max(far, now - head);
+    slid = Math.max(slid, Math.abs(foe.parts[11].a[0] - foot));
+    last = now;
+  }
+  assert.ok(far > 0.08 && far < 0.3, `the head goes ${far.toFixed(3)} m`);
+  assert.ok(most < 0.09, `${most.toFixed(3)} m in one step`);
+  assert.ok(slid < 0.03, `a foot slides ${slid.toFixed(3)} m`);
+  assert.ok(Math.abs(last - head) < 0.02, 'it comes back');
+});
+
+test('breaking into a run does not jerk the shoulders', () => {
+  const { w, me } = room1();
+  me.intent.walkX = 1;
+  let last = null, most = 0;
+  for (let k = 0; k < 120; k++) {
+    me.intent.pace = k < 60 ? 'walk' : 'run';
+    w.step();
+    const ahead = me.parts[0].b[0] - me.x;
+    if (last !== null) most = Math.max(most, Math.abs(ahead - last));
+    last = ahead;
+  }
+  assert.ok(most < 0.03, `${most.toFixed(3)} m in one step`);
+});
+
+test('a kick shoves and staggers a man, and flings a shut door', () => {
+  const { w, me } = room1();
+  const foe = w.add({ team: 'hostile', x: 7, y: 10 });
+  me.intent.act = { do: 'kick' };
+  let staggered = false;
+  for (let k = 0; k < 60; k++) { w.step(); staggered ||= foe.stagger > 0; }
+  assert.ok(staggered);
+  assert.ok(foe.x > 7.3, `he stands at ${foe.x.toFixed(2)}`);
+  assert.ok(foe.hp < 100 && foe.hp > 85);
+
+  const other = room1((q) => {
+    q.vox.box(10, 0, 0, 10.2, 20, 2.6, MAT.brick);
+    q.vox.box(10, 9.5, 0, 10.2, 10.5, 2.1, 0);
+    hang(q, { x: 10.1, y: 9.5, a: Math.PI / 2, length: 1 });
+  });
+  other.me.x = 9.4;
+  other.me.intent.act = { do: 'kick' };
+  run(other.w, 1);
+  assert.ok(Math.abs(other.w.doors[0].swing) > 0.6, `it swings ${other.w.doors[0].swing.toFixed(2)}`);
+});
+
+test('a bat hurts who is in reach and nobody else', () => {
+  const { w, me } = room1();
+  hold(w, me, w.items.make('salvage.bat'));
+  const near = w.add({ team: 'hostile', x: 7.1, y: 10 }), far = w.add({ team: 'hostile', x: 9, y: 10 });
+  me.intent.act = { do: 'melee' };
+  run(w, 0.6);
+  assert.ok(near.hp < 70, `the near one has ${near.hp}`);
+  assert.equal(far.hp, 100);
+});
+
+test('a lean looks round a corner that standing straight does not', () => {
+  const { w, me } = room1((q) => q.vox.box(8, 0, 0, 8.3, 10.25, 2.7, MAT.concrete));
+  me.x = 7.3;
+  const foe = w.add({ team: 'hostile', x: 14, y: 10 });
+  run(w, 0.3);
+  assert.equal(shows(w, me, foe), 0);
+  me.intent.lean = -1;
+  run(w, 0.6);
+  assert.ok(shows(w, me, foe) > 0, `leaning ${me.lean.toFixed(2)}`);
+});
+
+test('thrown smoke hides a man for a while and then does not', () => {
+  const { w, me } = room1();
+  const foe = w.add({ team: 'hostile', x: 22, y: 10 });
+  hold(w, me, w.items.make('grenade.smoke'));
+  me.intent.aimX = 14;
+  run(w, 0.3);
+  assert.ok(shows(w, me, foe) > 0);
+  me.intent.trigger = true;
+  run(w, 1);
+  me.intent.trigger = false;
+  run(w, 4);
+  assert.equal(w.smokes.length, 1);
+  assert.equal(shows(w, me, foe), 0);
+  run(w, 24);
+  assert.ok(shows(w, me, foe) > 0);
+});
+
+test('a drum of fuel shot open goes up', () => {
+  const { w, me } = room1((q) => {
+    const L = new Lay(30, 20);
+    L.world = q;
+    L.prop('drum', 14, 10);
+  });
+  arm(w, me);
+  let fire = false;
+  const watch = (seconds) => { for (let k = 0; k < seconds * 60; k++) { w.step(); fire ||= w.events.some((e) => e.kind === 'blast' && e.fuel); } };
+  me.intent.aimX = 14;
+  watch(0.5);
+  for (let shot = 0; shot < 4; shot++) {
+    me.intent.trigger = true;
+    watch(0.1);
+    me.intent.trigger = false;
+    watch(0.5);
+  }
+  assert.ok(fire);
+});
+
+test('dark and fog shorten sight, a torch gives some back, rain covers noise', () => {
+  const { w, me } = room1();
+  const day = sightOf(w, me).range, dry = noise(w, me);
+  w.sky.fog = 0.95;
+  assert.ok(sightOf(w, me).range < 15);
+  w.sky.fog = 0;
+  w.sky.daylight = 0;
+  const night = sightOf(w, me).range;
+  assert.ok(night < 6 && day > 60);
+  me.torch = true;
+  assert.ok(sightOf(w, me).range > night * 3);
+  w.sky.rain = 1;
+  assert.ok(noise(w, me) >= dry + 9);
+});
+
+test('concrete muffles more than board, and air not at all', () => {
+  const loss = (m) => wallLoss(room1((q) => { if (m) q.vox.box(9, 0, 0, 9.1, 20, 2.7, MAT[m]); }).w, 6, 10, 1.6, 12, 10, 1);
+  assert.equal(loss(null), 0);
+  assert.ok(loss('drywall') > 5 && loss('concrete') > loss('drywall') + 15);
+});
+
+test('cornered, alone and out of rounds, a guard gives up his gun', () => {
+  const { w, me } = room1((q) => {
+    for (const b of [[3, 6, 10.7, 6.2], [3, 13.8, 10.7, 14], [3, 6, 3.2, 14], [10.5, 6, 10.7, 14]]) q.vox.box(b[0], b[1], 0, b[2], b[3], 2.7, MAT.concrete);
+  });
+  const foe = w.add({ team: 'hostile', x: 9, y: 10, face: Math.PI });
+  const { gun } = arm(w, foe, 'gun.vireo9');
+  gun.chamber = null;
+  w.items.get(gun.mag).rounds = [];
+  giveMind(w, foe, 'guard', { posture: 'guard' });
+  run(w, 10);
+  assert.ok(foe.surrendered);
+  assert.equal(gun.place.at, 'floor');
+  assert.equal(me.hp, 100);
+});
+
+test('an idle guard finds fresh blood and follows it', () => {
+  // Whatever its number: each has its own turn to think.
+  for (let extra = 0; extra < 4; extra++) {
+    const { w } = room1((q) => q.vox.box(8, 0, 0, 8.3, 20, 2.7, MAT.concrete));
+    for (let k = 0; k < extra; k++) w.nextId++;
+    const foe = w.add({ team: 'hostile', x: 14, y: 10 });
+    giveMind(w, foe, 'guard', { posture: 'guard' });
+    [12.5, 14.5, 16.5].forEach((y, i) => w.trails.push({ x: 14, y, at: i * 0.1, of: 1, team: 'player' }));
+    run(w, 11);
+    assert.ok(foe.y > 14, `guard ${foe.id} is at ${foe.y.toFixed(1)}`);
+  }
+});
+
+test('a grenade beside a drum of fuel sets it off', () => {
+  const { w } = room1((q) => {
+    const L = new Lay(30, 20);
+    L.world = q;
+    L.prop('drum', 18, 10);
+  });
+  explode(w, { x: 17.3, y: 10, z: 0.2, charge: 0.25, fragments: 800 });
+  let fire = false;
+  for (let k = 0; k < 90; k++) { w.step(); fire ||= w.events.some((e) => e.kind === 'blast' && e.fuel); }
+  assert.ok(fire);
 });

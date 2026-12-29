@@ -1,7 +1,7 @@
 // What a blow does to the still matter: energy knocks voxels out, what is left
 // strains them, and whatever loses its footing comes away as a loose body.
 
-import { HOLDS, KNOCK, MATERIALS } from './materials.js';
+import { HOLDS, KNOCK, MAT, MATERIALS } from './materials.js';
 import { CRACK, RES, VOX } from './voxels.js';
 import { looseFrom } from './bodies.js';
 
@@ -33,7 +33,7 @@ const STRAINED = 60000;
 export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36) {
   const v = world.vox;
   const cx = Math.floor(x * RES), cy = Math.floor(y * RES), cz = Math.floor(z * RES) + v.ground;
-  let left = energy, count = 0, main = 0, edge = widest;
+  let left = energy, count = 0, main = 0, fuel = false, edge = widest;
   const out = [];
   for (const [ox, oy, oz, d] of NEAR) {
     if (left < 1 || d * VOX > edge) break;
@@ -54,6 +54,7 @@ export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36) 
       out.push([vx, vy, vz]);
       count++;
       main = m;
+      fuel ||= m === MAT.fuel;
     } else {
       world.strain.set(key, had + left);
       if (had + left > KNOCK[m] * 0.25 && !(raw & CRACK)) v.set(vx, vy, vz, m | CRACK);
@@ -67,7 +68,7 @@ export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36) 
     }
   }
   if (count > 0) {
-    world.emit({ kind: 'broke', x, y, z, m: main, count, push });
+    world.emit({ kind: 'broke', x, y, z, m: main, count, push, fuel });
     world.loosened.push(...out);
   }
   return { count, left, m: main };
@@ -96,7 +97,7 @@ export function burst(world, x, y, z, energy, from, radius) {
         if (far > 7 && slot < 0 && most < HOLDS[-slot] * 0.35) continue;
         const free = v.walk(x, y, z, mx / far, my / far, mz / far, far * VOX, () => true);
         if (free < (far - 9) * VOX) continue;
-        let count = 0, main = 0, own = slot > 0 ? slot : 0;
+        let count = 0, main = 0, fuel = false, own = slot > 0 ? slot : 0;
         for (let i = 0; i < 512; i++) {
           const a = bx * 8 + (i & 7), b = by * 8 + ((i >> 3) & 7), c = bz * 8 + (i >> 6);
           const raw = own === 0 ? -slot : v.store[own * 512 + i];
@@ -110,6 +111,7 @@ export function burst(world, x, y, z, energy, from, radius) {
             world.loosened.push([a, b, c]);
             count++;
             main = m;
+            fuel ||= m === MAT.fuel;
           } else if (got > HOLDS[m] * 0.35 && !(raw & CRACK)) {
             if (own === 0) own = v.slotFor(v.brickAt(bx, by, bz));
             v.store[own * 512 + i] = m | CRACK;
@@ -121,8 +123,11 @@ export function burst(world, x, y, z, energy, from, radius) {
         broken += count;
         // Told in lumps, so a wall coming down is a dozen sounds, not a thousand.
         const key = `${main},${bx >> 1},${by >> 1}`, e = heard.get(key);
-        if (e) e.count += count;
-        else heard.set(key, { kind: 'broke', x: (bx * 8 + 4) * VOX, y: (by * 8 + 4) * VOX, z: (bz * 8 + 4 - g) * VOX, m: main, count, push: [(mx / far) * 6, (my / far) * 6, 2] });
+        if (e) {
+          e.count += count;
+          e.fuel ||= fuel;
+        }
+        else heard.set(key, { kind: 'broke', x: (bx * 8 + 4) * VOX, y: (by * 8 + 4) * VOX, z: (bz * 8 + 4 - g) * VOX, m: main, count, fuel, push: [(mx / far) * 6, (my / far) * 6, 2] });
       }
     }
   }

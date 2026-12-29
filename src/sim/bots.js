@@ -22,7 +22,7 @@ export function giveMind(world, p, kind, { posture = 'free', post = null, beat =
     kind, a: ARCHETYPES[kind], posture, post: post ?? p.face, beat, home: home ?? [p.x, p.y], foe: null, notice: 0, alertUntil: -1, aimedAt: 0, poor: 1, lastSaw: -99,
     path: null, goal: null, pathAt: -9, leg: 0, plan: 'idle', cover: null, coverAt: -9, side: world.rng.chance(0.5) ? 1 : -1, sideAt: 0, shakenUntil: 0, nerve: 1,
     nextShot: 0, holdUntil: 0, sawFriend: world.time, bereavedUntil: 0, lookUntil: 0, sweep: world.rng.next() * 6, stuck: 0, backOff: 0, shoutAt: -9,
-    threwAt: -9, seenFor: 0, blockedFor: 0, flank: null, fleeing: null, dive: -1, next: 0, suppressing: 0, wound: 0, blood: null, waitAt: 0, turnAt: 0, spotted: false,
+    threwAt: -9, seenFor: 0, blockedFor: 0, flank: null, fleeing: null, dive: -1, next: 0, suppressing: 0, wound: 0, blood: null, sniffAt: 0, waitAt: 0, turnAt: 0, spotted: false,
   };
 }
 
@@ -632,7 +632,10 @@ function idleAbout(world, p, m) {
   i.stance = 'stand';
   i.aimZ = null;
   torch(world, p, m, false);
-  if (world.steps % 40 === p.id % 40) seekBlood(world, p, m);
+  if (world.time >= m.sniffAt) {
+    m.sniffAt = world.time + 0.7;
+    seekBlood(world, p, m);
+  }
   const alert = world.time < m.alertUntil;
   if (m.posture === 'guard' || m.posture === 'ambush') {
     const away = Math.hypot(m.home[0] - p.x, m.home[1] - p.y);

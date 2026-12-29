@@ -8,7 +8,7 @@ import { Rng } from '../core/rng.js';
 import { ITEMS } from '../data/catalogue.js';
 import { hash } from '../core/rng.js';
 
-export const FORMAT = 1;
+export const FORMAT = 2;
 /** Changes whenever an item is added, dropped or changed. */
 export const CONTENT = hash(...[...ITEMS.values()].map((d) => JSON.stringify(d)));
 
