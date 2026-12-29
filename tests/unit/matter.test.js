@@ -126,7 +126,9 @@ test('a grenade by a thin wall opens a way through; brick keeps standing', () =>
     explode(w, { x: 9, y: 8, z: 0.2, charge: 0.25, fragments: 800, reach: 15 });
     for (let k = 0; k < 240; k++) w.step();
     const way = w.nav.route(8.5, 8, 11.5, 8, { most: 600 });
-    assert.equal(!!way, open, m);
+    const gap = [];
+    for (let z = 2.6; z > 0; z -= 0.125) gap.push(Array.from({ length: 32 }, (_, i) => (w.vox.at(10.01, 6 + i * 0.125, z) ? '#' : '.')).join(''));
+    assert.equal(!!way, open, `${m}\n${gap.join('\n')}`);
   }
 });
 
