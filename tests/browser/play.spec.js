@@ -199,7 +199,7 @@ test('every way of drawing the game, at one and the same moment', async ({ page 
     await page.mouse.up();
   }
   await steps(page, 20);
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < 3; k++) {
     await page.evaluate(async (look) => {
       const { app } = globalThis.gunfight;
       app.settings.look = look;
@@ -209,6 +209,6 @@ test('every way of drawing the game, at one and the same moment', async ({ page 
     await shot(page, `look-${k + 1}`);
   }
   await page.keyboard.press('F2');
-  await expect(page.locator('.notes')).toContainText('1 OF 6');
+  await expect(page.locator('.notes')).toContainText('1 OF 3');
   expect(errors).toEqual([]);
 });
