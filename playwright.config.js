@@ -10,8 +10,9 @@ export default defineConfig({
   outputDir: 'test-results',
   reporter: [['line']],
   use: {
-    baseURL: 'http://localhost:8080', viewport: { width: 1280, height: 800 },
+    // Under a path, as on a site it shares with others: nothing may ask for the root.
+    baseURL: 'http://localhost:8080/gunfight/', viewport: { width: 1280, height: 800 },
     launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] },
   },
-  webServer: { command: 'node tools/serve.mjs 8080', url: 'http://localhost:8080/', reuseExistingServer: false },
+  webServer: { command: 'node tools/serve.mjs 8080 /gunfight/', url: 'http://localhost:8080/gunfight/', reuseExistingServer: false },
 });
