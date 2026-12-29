@@ -66,6 +66,7 @@ jobs:
           done
           node tools/compare.mjs artifacts/fights.jsonl artifacts/fightsbase.jsonl
           for tree in . base; do [ ! -d $tree/tools ] || { echo "== slow steps, $tree"; node tools/spikes.mjs $tree cold; for fight in '2 office' '3 cqb' '2 warehouse' '1 open'; do for ms in 0 60000; do node tools/spikes.mjs $tree rehearsed $ms $fight; done; done; node tools/spikes.mjs $tree; }; done | tee artifacts/spikes.txt
+          node tools/crowd.mjs | tee artifacts/crowd.txt
           [ ! -f artifacts/soundsbase.txt ] || diff -q artifacts/sounds.txt artifacts/soundsbase.txt || echo "sounds differ"
       - uses: actions/upload-artifact@v5
         if: always()
