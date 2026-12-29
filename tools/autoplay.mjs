@@ -2,22 +2,7 @@
 
 import { Days } from '../src/modes/days.js';
 import { QuickFight } from '../src/modes/quick.js';
-import { giveMind } from '../src/sim/bots.js';
-import { fighting } from '../src/sim/world.js';
-
-/** Sends the player's mind on: to the next foe, or to the way out. */
-function lead(s, me) {
-  const w = s.world, m = me.mind;
-  if (m.foe || w.steps % 30 !== 0) return;
-  const foes = w.people.filter(fighting).sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y));
-  const days = s.kind === 'days' ? s.j : null;
-  const to = days?.met ? days.g.exit : foes[0];
-  if (!to) return;
-  m.posture = 'free';
-  m.waitAt = 0;
-  m.home = [to.x, to.y];
-  m.goal = [to.x, to.y];
-}
+import { adopt, lead } from '../src/modes/auto.js';
 
 export function autoplay({ mode, seed, theme = null, day = 1, seconds = 60, column = false, watch = null }) {
   const made = performance.now();
@@ -25,8 +10,7 @@ export function autoplay({ mode, seed, theme = null, day = 1, seconds = 60, colu
   if (mode === 'days') s.j.begin();
   const makeMs = performance.now() - made;
   const me = s.me;
-  giveMind(s.world, me, 'operator', { posture: 'free' });
-  me.mind.hurry = true;
+  adopt(s);
   const times = [], began = s.world.people.filter((p) => p.team === 'hostile').length;
   let theirs = 0, near = 0, worst = 0, worstWas = '', last = 0, stage = {}, finite = true, quiet = 0, longest = 0, shots = 0;
   const most = {};
@@ -37,7 +21,7 @@ export function autoplay({ mode, seed, theme = null, day = 1, seconds = 60, colu
     last = now;
   };
   for (let k = 0; k < seconds * 60 && !s.over; k++) {
-    lead(s, me);
+    lead(s);
     s.world.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
     stage = {};
     s.world.probe = k > 60 ? probe : null;

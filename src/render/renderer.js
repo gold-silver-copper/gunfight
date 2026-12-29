@@ -10,7 +10,7 @@ import { leafAngle } from '../sim/doors.js';
 import { eyeHeight } from '../sim/people.js';
 import { outline } from '../sim/sight.js';
 import { Target, program, rgb, texture } from './gl.js';
-import { BOX_F, BOX_V, FINAL, FULL, LIGHT_F, LIGHT_V, PUFF_F, PUFF_V, WORLD } from './shaders.js';
+import { BLOOM, BOX_F, BOX_V, FINAL, FULL, LIGHT_F, LIGHT_V, PUFF_F, PUFF_V, SHADE_F, SHADE_V, WORLD } from './shaders.js';
 import { Marks, PER_M } from './marks.js';
 import { frame as boneFrame, gun, person, thing, tint } from './figures.js';
 
@@ -25,8 +25,8 @@ export class Renderer {
     if (!gl) throw new Error('This browser has no WebGL2, which the picture needs.');
     this.canvas = canvas;
     this.gl = gl;
-    /** 0 plain, 1 sun shadows, 2 long sun shadows. */
-    this.quality = 2;
+    /** 0 plain, 1 sun shadows, 2 long ones and bloom, 3 shaded corners too. */
+    this.quality = 3;
     this.scale = 1;
     this.seeAll = false;
     this.stats = { boxes: 0, bricks: 0, lights: 0 };
@@ -39,6 +39,8 @@ export class Renderer {
     this.box = program(gl, BOX_V, BOX_F, 'boxes');
     this.puffs = program(gl, PUFF_V, PUFF_F, 'puffs');
     this.lights = program(gl, LIGHT_V, LIGHT_F, 'lights');
+    this.shade = program(gl, SHADE_V, SHADE_F, 'shadows');
+    this.bloom = program(gl, FULL, BLOOM, 'bloom');
     this.final = program(gl, FULL, FINAL, 'final');
     this.empty = gl.createVertexArray();
     this.boxData = new Float32Array(BOXES * 20);
@@ -49,6 +51,7 @@ export class Renderer {
     [this.lightVao, this.lightBuf] = this.instanced(this.lightData, 3);
     this.picture = new Target(gl, gl.NEAREST, true);
     this.glow = new Target(gl, gl.LINEAR, false);
+    this.haze = [new Target(gl, gl.LINEAR, false), new Target(gl, gl.LINEAR, false)];
     this.view = new Float32Array(VIEWS);
     this.viewTex = texture(gl, gl.TEXTURE_2D);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, VIEWS, 1, 0, gl.RED, gl.FLOAT, this.view);
@@ -282,7 +285,7 @@ export class Renderer {
     for (const b of fx.bits) if (near(b.x, b.y, 0)) this.put([b.x, b.y, b.z], [b.size, b.size, b.size * 0.7], flat(b.a), b.colour, { alone: -1, glow: b.glow });
     for (const c of fx.cases) if (near(c.x, c.y, 0)) this.put([c.x, c.y, c.z], [c.shell ? 0.03 : c.long ? 0.022 : 0.012, c.shell ? 0.01 : 0.006, 0.006], flat(c.a), c.shell ? [0.62, 0.16, 0.12] : [0.8, 0.62, 0.26], { alone: -1, glow: 0.05 });
     // Lamps hang where they are, lit or broken.
-    for (const l of world.lamps) if (near(l.x, l.y, 0)) this.put([l.x, l.y, 0.02], [0.02, 0.02, 0.01], flat(0), [0.2, 0.2, 0.2], { alone: -1 });
+    for (const l of world.lamps) if (near(l.x, l.y, 0)) this.put([l.x, l.y, l.z], [0.13, 0.05, 0.02], flat(0), l.on ? LAMPS[l.kind] ?? LAMPS.warm : [0.16, 0.16, 0.17], { alone: -1, glow: l.on ? 1.1 : 0 });
     return this.boxes;
   }
 
@@ -499,10 +502,31 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     if (this.boxes > 0) {
+      this.send(this.boxBuf, this.boxData, this.boxes * 20);
+      const strong = sun.sun[0] + sun.sun[1] + sun.sun[2], all = strong + sun.sky[0] + sun.sky[1] + sun.sky[2];
+      if (this.quality > 0 && strong > 0.12) {
+        const sh = this.shade;
+        gl.useProgram(sh.p);
+        gl.uniform2f(sh.at.uCam, c.x, c.y);
+        gl.uniform1f(sh.at.uHigh, HIGH);
+        gl.uniform2f(sh.at.uHalf, c.hw, c.hh);
+        gl.uniform3fv(sh.at.uSunDir, sun.dir);
+        gl.uniform1f(sh.at.uDeep, Math.min(0.72, (strong * sun.dir[2]) / all));
+        ['uIndex', 'uBricks', 'uPalette', 'uGround'].forEach((n, i) => gl.uniform1i(sh.at[n], i));
+        gl.uniform3i(sh.at.uSize, world.vox.nx, world.vox.ny, world.vox.nz);
+        gl.uniform1i(sh.at.uBase, world.vox.ground);
+        gl.bindVertexArray(this.boxVao);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        // Boxes that overlap darken a place once: the first to reach it wins.
+        gl.depthFunc(gl.LESS);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, this.boxes);
+        gl.depthFunc(gl.LEQUAL);
+        gl.disable(gl.BLEND);
+      }
       gl.useProgram(this.box.p);
       this.common(this.box, world, c, sun);
       gl.uniform1i(this.box.at.uGround, 3);
-      this.send(this.boxBuf, this.boxData, this.boxes * 20);
       gl.bindVertexArray(this.boxVao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, this.boxes);
     }
@@ -519,15 +543,37 @@ export class Renderer {
       gl.disable(gl.BLEND);
     }
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.disable(gl.DEPTH_TEST);
-    const f = this.final;
-    gl.useProgram(f.p);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_3D, null);
+    if (this.quality > 1) {
+      const [a, b] = this.haze, bw = Math.max(8, w >> 2), bh = Math.max(8, h >> 2);
+      a.size(bw, bh);
+      b.size(bw, bh);
+      gl.useProgram(this.bloom.p);
+      gl.uniform1i(this.bloom.at.uPicture, 0);
+      gl.viewport(0, 0, bw, bh);
+      gl.bindVertexArray(this.empty);
+      for (const [from, to, sx, sy, first] of [[this.picture, a, 1 / w, 0, 1], [a, b, 0, 1 / bh, 0], [b, a, 1.6 / bw, 0, 0]]) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
+        gl.bindTexture(gl.TEXTURE_2D, from.tex);
+        gl.uniform2f(this.bloom.at.uStep, sx * (first ? 2 : 1), sy);
+        gl.uniform1f(this.bloom.at.uFirst, first);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    const f = this.final;
+    gl.useProgram(f.p);
     gl.bindTexture(gl.TEXTURE_2D, this.picture.tex);
     gl.uniform1i(f.at.uPicture, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_3D, null);
+    gl.bindTexture(gl.TEXTURE_2D, this.quality > 1 ? this.haze[0].tex : null);
+    gl.uniform1i(f.at.uBloom, 1);
+    gl.uniform1f(f.at.uGlow, this.quality > 1 && !fx.calm ? 0.85 : 0);
+    gl.activeTexture(gl.TEXTURE0);
     const s = world.sky, open = me ? !world.roofed(me.x, me.y) && !s.indoors : true;
     gl.uniform4f(f.at.uGrade, 1.2 * (hurt.bright ?? 1), s.warmth, s.green, hurt.contrast ? 1.12 : 0.96);
     gl.uniform4f(f.at.uHurt, hurt.shock ?? 0, hurt.pulse ?? 0, hurt.contrast ? 0.94 : 1, fx.calm ? 0 : fx.flash * 0.5);

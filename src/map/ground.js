@@ -212,8 +212,16 @@ export function share(total, n) {
   return out;
 }
 
+const sky = (name, daylight, cloud, warmth, green, more = {}) => ({ name, daylight, cloud, warmth, green, fog: 0, rain: 0, snow: 0, indoors: false, angle: 2.25, ...more });
+/** The weathers a quick fight may be had in, and how often each is drawn. */
+export const SKIES = {
+  sun: [5, sky('a clear day', 0.95, 0.12, 0.2, 0.1)], morning: [2, sky('early sun', 0.62, 0.1, 0.55, 0, { angle: 0.6 })], evening: [2, sky('late sun', 0.5, 0.12, 0.8, -0.1, { angle: 2.9 })],
+  cloud: [1.5, sky('low cloud', 0.75, 0.95, -0.2, -0.1)], rain: [1.5, sky('rain', 0.55, 1, -0.35, 0, { rain: 0.8, fog: 0.05 })], fog: [1, sky('fog', 0.7, 0.9, -0.1, 0.1, { fog: 0.45 })],
+  snow: [0.8, sky('snow', 0.8, 0.9, -0.4, -0.2, { snow: 0.7, fog: 0.06 })], night: [1.5, sky('night', 0.05, 0.3, -0.5, 0)],
+};
+
 /** Quick play: two or three sites by the seed, or all of one theme. */
-export function quickFight({ seed, theme = null, room = 0, kit = 'operator' }) {
+export function quickFight({ seed, theme = null, room = 0, kit = 'operator', weather = null }) {
   const rng = new Rng(hash(seed, 'quick'));
   const names = [];
   const drawn = Object.entries(THEMES).filter(([, t]) => t.weight > 0).map(([k, t]) => [k, t.weight]);
@@ -242,6 +250,8 @@ export function quickFight({ seed, theme = null, room = 0, kit = 'operator' }) {
   const me = world.add({ team: 'player', x: at.x, y: at.y, face: 0, player: true });
   issue(world, me, kit, { rng, band: 'armband.blue' });
   garrison(g, { rng, counts, start: at });
-  world.sky = { ...world.sky, name: 'a clear day', daylight: 0.95, cloud: 0.15, warmth: 0.15, green: 0.1 };
+  const drawnSky = new Rng(hash(seed, 'sky')).weighted(Object.entries(SKIES).map(([k, [w]]) => [k, w]));
+  world.sky = { ...SKIES[SKIES[weather] ? weather : drawnSky][1] };
+  if (world.sky.daylight < 0.2) for (const p of world.people) p.torch = p === world.player;
   return g;
 }

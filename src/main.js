@@ -6,6 +6,7 @@ import { GROUND_COLOURS } from './sim/materials.js';
 import { DT } from './sim/world.js';
 import { eyeHeight } from './sim/people.js';
 import { bindQuick } from './sim/loadout.js';
+import { lead } from './modes/auto.js';
 import { Days } from './modes/days.js';
 import { QuickFight, Sandbox } from './modes/quick.js';
 import { keepJourney, openJourney } from './campaign/keep.js';
@@ -43,7 +44,7 @@ class App {
     this.cam = { x: 0, y: 0 };
     this.aim = { x: 0, y: 0, z: null };
     this.hasSave = false;
-    this.auto = { scale: 1, quality: 2, slow: 0, fast: 0, at: 0 };
+    this.auto = { scale: 1, quality: 3, slow: 0, fast: 0, at: 0 };
     this.frames = { n: 0, step: 0, draw: 0, worst: 0, list: [] };
   }
 
@@ -65,7 +66,8 @@ class App {
     this.resize();
     const q = new URLSearchParams(location.search);
     const seed = q.has('seed') ? Number(q.get('seed')) >>> 0 : null;
-    if (q.has('theme') || q.has('room')) await this.quick({ seed: seed ?? this.freshSeed(), theme: q.get('theme'), room: Number(q.get('room') ?? 0) });
+    this.watch = q.has('watch');
+    if (q.has('theme') || q.has('room') || q.has('weather')) await this.quick({ seed: seed ?? this.freshSeed(), theme: q.get('theme'), weather: q.get('weather'), room: Number(q.get('room') ?? 0) });
     else if (q.has('day')) await this.newJourney(seed ?? this.freshSeed(), { practice: clamp(Number(q.get('day')) || 1, 1, 10) });
     else if (seed !== null) await this.newJourney(seed, { column: q.has('column') });
     else await this.toTitle();
@@ -97,7 +99,7 @@ class App {
     this.fx.calm = s.steady;
     document.documentElement.style.setProperty('--ui', s.uiScale);
     document.documentElement.classList.toggle('contrast', s.contrast);
-    const fixed = { high: [1, 2], medium: [1, 1], low: [2, 0] }[s.quality];
+    const fixed = { high: [1, 3], medium: [1, 1], low: [2, 0] }[s.quality];
     if (fixed) [this.auto.scale, this.auto.quality] = fixed;
     saveSettings(s);
   }
@@ -327,7 +329,8 @@ class App {
     this.input.wheel = 0;
     // A scope carries a longer look further still.
     const far = this.kit.open ? 0 : this.input.down('look') ? 0.62 * (me.held?.f?.zoom ?? 1) : 0.3;
-    const mx = (this.pointer?.x ?? innerWidth / 2) - innerWidth / 2, my = (this.pointer?.y ?? innerHeight / 2) - innerHeight / 2;
+    let mx = (this.pointer?.x ?? innerWidth / 2) - innerWidth / 2, my = (this.pointer?.y ?? innerHeight / 2) - innerHeight / 2;
+    if (this.watch) mx = my = 0;
     const tx = me.x + (mx / (40 * this.zoom)) * far, ty = me.y - (my / (40 * this.zoom)) * far;
     const k = 1 - Math.exp(-10 * dt);
     this.cam.x += (tx - this.cam.x) * k;
@@ -379,7 +382,10 @@ class App {
 
   step() {
     const s = this.session, me = s.me, i = this.input;
-    if (me.state !== 'dead') {
+    if (this.watch) {
+      lead(s);
+      i.used();
+    } else if (me.state !== 'dead') {
       const aim = this.kit.open ? { x: me.aimX, y: me.aimY, z: null } : this.look();
       const intent = i.intent(me.intent, aim);
       if (this.kit.open) {

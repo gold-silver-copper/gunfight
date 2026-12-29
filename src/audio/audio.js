@@ -54,6 +54,7 @@ export class Audio {
     this.dull.connect(limit);
     limit.connect(this.out);
     this.out.connect(c.destination);
+    this.echo = { room: this.space(0.42, 5200, [0.011, 0.017, 0.023]), open: this.space(1.7, 1500, [0.09, 0.17, 0.31]) };
     // The bank is made a little at a time so the page never stops for it.
     const todo = Object.keys(this.recipes);
     const next = () => {
@@ -62,6 +63,25 @@ export class Audio {
       if (todo.length > 0) setTimeout(next, 4);
     };
     next();
+  }
+
+  /** The sound of a place: early returns off walls, then a fading wash. */
+  space(seconds, cut, early) {
+    const c = this.ctx, n = Math.floor(seconds * c.sampleRate), buf = c.createBuffer(2, n, c.sampleRate);
+    for (let side = 0; side < 2; side++) {
+      const d = buf.getChannelData(side), k = 1 - Math.exp((-2 * Math.PI * cut) / c.sampleRate);
+      let low = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / n;
+        low += ((Math.random() * 2 - 1) * Math.min(1, t * 24) * (1 - t) ** 2 * Math.exp(-4.2 * t) - low) * k;
+        d[i] = low;
+      }
+      early.forEach((at, i) => { d[Math.floor((at * (1 + side * 0.13)) * c.sampleRate)] += 0.5 / (i + 1); });
+    }
+    const conv = c.createConvolver();
+    conv.buffer = buf;
+    conv.connect(this.dull);
+    return conv;
   }
 
   take(name) {
@@ -81,7 +101,7 @@ export class Audio {
     if (this.out) this.out.gain.value = this.volume;
   }
 
-  play(name, { gain = 1, pan = 0, dull = 20000, late = 0, rate = 1, take = -1 } = {}) {
+  play(name, { gain = 1, pan = 0, dull = 20000, late = 0, rate = 1, take = -1, wet = 0, room = false } = {}) {
     if (!this.ctx || this.ctx.state !== 'running' || this.live >= VOICES || gain < 0.004) return;
     const b = this.take(name);
     if (!b) return;
@@ -101,12 +121,20 @@ export class Audio {
     last.connect(g);
     g.connect(p);
     p.connect(this.dull);
+    let send = null;
+    if (wet > 0.01) {
+      send = c.createGain();
+      send.gain.value = wet;
+      p.connect(send);
+      send.connect(room ? this.echo.room : this.echo.open);
+    }
     src.start(c.currentTime + late);
     this.live++;
     this.played++;
     src.onended = () => {
       this.live--;
       p.disconnect();
+      send?.disconnect();
     };
   }
 
@@ -125,6 +153,9 @@ export class Audio {
       gain: Math.min(1, 10 ** ((level - FULL) / 34)), pan: side, late: own ? 0 : Math.min(0.3, d / 343),
       dull: Math.min(20000, 20000 * Math.exp(-loss / 17) * Math.exp(-d / 90)),
     };
+    // Loud things ring in the place they happen; far ones are mostly echo.
+    at.room = world.sky.indoors || world.roofed(e.x, e.y);
+    at.wet = ({ shot: 0.5, blast: 0.7, kick: 0.3, door: 0.3, shout: 0.35, struck: 0.18, broke: 0.2, thud: 0.3, step: 0.05, ricochet: 0.35, handled: 0.06 }[e.kind] ?? 0.08) * (at.room ? 1 : 0.75) * (1 + Math.min(1.6, d / 26));
     const m = MATERIALS[e.m], family = m ? FAMILY[m.breaks] : 'soft';
     const play = (name, more = {}) => this.play(name, { ...at, ...more, gain: at.gain * (more.gain ?? 1) });
     switch (e.kind) {

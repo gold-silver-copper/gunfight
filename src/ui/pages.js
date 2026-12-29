@@ -1,6 +1,7 @@
 // The pages over the fight: title, the day's card, pause, the ends, settings.
 
 import { THEMES } from '../data/themes.js';
+import { SKIES } from '../map/ground.js';
 import { DAYS } from '../campaign/journey.js';
 import { ENDINGS, say } from '../modes/days.js';
 import { PRESETS, SANDBOX, clock } from '../modes/quick.js';
@@ -89,8 +90,9 @@ export class Pages {
     const themes = Object.keys(THEMES).sort();
     return h('main.sheet', h('h1', 'Quick fight'), h('p.message', { role: 'alert' }),
       h('label.field', 'Place', h('select', { id: 'theme', 'data-first': true }, h('option', { value: '' }, 'drawn by the seed'), themes.map((t) => h('option', { value: t }, t)))),
+      h('label.field', 'Weather', h('select', { id: 'weather' }, h('option', { value: '' }, 'drawn by the seed'), Object.keys(SKIES).map((k) => h('option', { value: k }, k)))),
       h('label.field', 'Seed', this.seedField()),
-      h('div.row', this.item('Fight', () => this.go((seed) => this.app.quick({ seed, theme: this.root.querySelector('#theme').value || null })), { id: 'fight' }), this.item('Back', () => this.app.toTitle())));
+      h('div.row', this.item('Fight', () => this.go((seed) => this.app.quick({ seed, theme: this.root.querySelector('#theme').value || null, weather: this.root.querySelector('#weather').value || null })), { id: 'fight' }), this.item('Back', () => this.app.toTitle())));
   }
 
   practice() {
@@ -173,7 +175,7 @@ export class Pages {
     const tick = (key, label, note) => h('label.field.tick', h('span', label, note ? h('small', note) : null), h('input', { type: 'checkbox', checked: s[key], onchange: (e) => change(key, e.target.checked) }));
     return h('main.sheet', h('h1', 'Settings'), h('label.field', 'Volume', h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.volume, 'data-first': true, oninput: (e) => change('volume', +e.target.value) })),
       h('label.field', 'Interface size', h('select', { onchange: (e) => change('uiScale', +e.target.value) }, [0.75, 1, 1.25, 1.5, 1.75, 2].map((v) => h('option', { value: v, selected: s.uiScale === v }, `${v * 100}%`)))),
-      h('label.field', 'Picture', h('select', { onchange: (e) => change('quality', e.target.value) }, [['auto', 'as fast as it runs'], ['high', 'fine, long shadows'], ['medium', 'fine, short shadows'], ['low', 'coarse, no sun shadows']].map(([v, t]) => h('option', { value: v, selected: s.quality === v }, t)))),
+      h('label.field', 'Picture', h('select', { onchange: (e) => change('quality', e.target.value) }, [['auto', 'as fine as runs smoothly'], ['high', 'fine, all the light'], ['medium', 'fine, sun shadows only'], ['low', 'coarse, no sun shadows']].map(([v, t]) => h('option', { value: v, selected: s.quality === v }, t)))),
       tick('contrast', 'Higher contrast'), tick('steady', 'Steady picture', 'No closing-in at the edges, no flashes'), tick('calmAudio', 'Calm sound', 'No ringing, muffling, pulse or breath'),
       h('div.row', this.item('Back', () => (back === 'title' ? a.toTitle() : this.show(back, ...rest)))));
   }

@@ -39,7 +39,7 @@ export class QuickFight {
     const rooms = this.g.rooms, now = rooms.findIndex((r) => !r.clear);
     const left = this.world.people.filter(fighting).length;
     const down = this.world.people.filter((p) => p.team === 'hostile' && p.state === 'dead').length;
-    return { left: `ROOM ${now < 0 ? rooms.length : now + 1}/${rooms.length}   ${left} LEFT   ${down} DOWN`, right: `${(rooms[Math.max(0, now)] ?? rooms[0]).name.toUpperCase()}   ${clock(this.clock)}   SEED ${this.options.seed}` };
+    return { left: `ROOM ${now < 0 ? rooms.length : now + 1}/${rooms.length}   ${left} LEFT   ${down} DOWN`, right: `${(rooms[Math.max(0, now)] ?? rooms[0]).name.toUpperCase()}   ${this.world.sky.name.toUpperCase()}   ${clock(this.clock)}   SEED ${this.options.seed}` };
   }
 
   prompt() {

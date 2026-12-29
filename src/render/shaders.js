@@ -77,22 +77,13 @@ vec3 finish(vec3 c, vec2 p, float s, float known) {
   return mix(o, uFog.rgb * mix(0.35, 1.0, s), f);
 }`;
 
-export const WORLD = `${HEAD}
+/** The way a ray goes through the matter, and what that needs. */
+const WALK = `
 uniform isampler3D uIndex;
 uniform usampler3D uBricks;
 uniform sampler2D uPalette;
-uniform usampler2D uGround;
-uniform sampler2D uMarks;
-uniform sampler2D uNear;
 uniform ivec3 uSize;
 uniform int uBase;
-uniform int uQuality;
-uniform float uTime;
-uniform float uWet;
-uniform vec2 uExtent;
-in vec2 vUv;
-out vec4 oColour;
-${COMMON}
 const float RES = 32.0;
 /* Walks the bricks from o (voxels) along d until something solid. */
 bool walk(vec3 o, vec3 d, float t, float most, int steps, bool clearToo, out ivec3 cell, out int raw, out float at, out int axis) {
@@ -121,7 +112,20 @@ bool walk(vec3 o, vec3 d, float t, float most, int steps, bool clearToo, out ive
     v[axis] = up[axis] == 1 ? hi[axis] + 1 : lo[axis] - 1;
   }
   return false;
-}
+}`;
+
+export const WORLD = `${HEAD}
+uniform usampler2D uGround;
+uniform sampler2D uMarks;
+uniform sampler2D uNear;
+uniform int uQuality;
+uniform float uTime;
+uniform float uWet;
+uniform vec2 uExtent;
+in vec2 vUv;
+out vec4 oColour;
+${COMMON}
+${WALK}
 vec3 tone(int row, int m) { return texelFetch(uPalette, ivec2(m, row), 0).rgb; }
 /* A material's look on one voxel, by its pattern. */
 vec3 look(int m, int pattern, ivec3 v, int axis) {
@@ -224,8 +228,22 @@ void main() {
   float s = seen(w.xy - n.xy * 0.02 + n.xy * 0.05, axis == 2 && !isGround ? 0.34 : 0.14);
   // Light: the sky, the sun by its own walk, and the lamps.
   vec3 lit = (roofed ? uIndoor : uSky) * (axis == 2 ? 1.0 : 0.72 + 0.12 * n.y - 0.06 * n.x);
-  float near = texture(uNear, w.xy / uExtent).r;
-  if (isGround || w.z < 0.6) lit *= mix(1.0, 0.62, near * (isGround ? 1.0 : 0.5));
+  if (uQuality > 2) {
+    // How much of the sky each face sees, by eight short walks.
+    vec3 a = axis == 2 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0), b = cross(n, a);
+    float open = 0.0;
+    for (int k = 0; k < 8; k++) {
+      float turn = (float(k) + 0.5) * 0.7853982, low = (k & 1) == 0 ? 0.55 : 1.25;
+      vec3 r = normalize(n + (a * cos(turn) + b * sin(turn)) * low);
+      ivec3 av; int ar; float aa; int ax;
+      open += walk(p + n * 0.4, r, 0.0, 22.0, 22, false, av, ar, aa, ax) ? aa / 22.0 * 0.75 : 1.0;
+    }
+    open /= 8.0;
+    lit *= 0.30 + 0.70 * open;
+  } else {
+    float near = texture(uNear, w.xy / uExtent).r;
+    if (isGround || w.z < 0.6) lit *= mix(1.0, 0.62, near * (isGround ? 1.0 : 0.5));
+  }
   float face = dot(n, uSunDir);
   if (uSun.r + uSun.g + uSun.b > 0.02 && face > 0.02) {
     float free = 1.0;
@@ -316,6 +334,66 @@ void main() {
   c = c * lit + vColour.rgb * glow;
   oColour = vec4(finish(c, vWorld.xy, alone < -0.5 ? s : 1.0, 0.36), 1.0);
   gl_FragDepth = depthOf(vWorld.z);
+}`;
+
+/* What stands in the sun darkens the ground behind it. */
+export const SHADE_V = `${HEAD}
+layout(location=0) in vec4 aAt;
+layout(location=1) in vec4 aHalf;
+layout(location=2) in vec4 aX;
+layout(location=3) in vec4 aZ;
+uniform vec2 uCam;
+uniform float uHigh;
+uniform vec2 uHalf;
+uniform vec3 uSunDir;
+out vec2 vGround;
+const vec3 N[6] = vec3[6](vec3(1,0,0), vec3(-1,0,0), vec3(0,1,0), vec3(0,-1,0), vec3(0,0,1), vec3(0,0,-1));
+const vec2 Q[6] = vec2[6](vec2(-1,-1), vec2(1,-1), vec2(1,1), vec2(-1,-1), vec2(1,1), vec2(-1,1));
+void main() {
+  vec3 n = N[gl_VertexID / 6];
+  vec2 q = Q[gl_VertexID % 6];
+  vec3 a = n.x != 0.0 ? vec3(0,1,0) : vec3(1,0,0);
+  vec3 c = (n + a * q.x + cross(n, a) * q.y) * aHalf.xyz;
+  vec3 w = aAt.xyz + aX.xyz * c.x + cross(aZ.xyz, aX.xyz) * c.y + aZ.xyz * c.z;
+  w.xy -= uSunDir.xy / max(0.2, uSunDir.z) * max(0.0, w.z);
+  w.z = 0.02;
+  vGround = w.xy;
+  float k = uHigh - w.z;
+  gl_Position = vec4((w.xy - uCam) * uHigh / uHalf, (clamp((4.0 - w.z) / 6.0, 0.0, 1.0) * 2.0 - 1.0) * k, k);
+}`;
+
+export const SHADE_F = `${HEAD}
+in vec2 vGround;
+uniform usampler2D uGround;
+uniform vec3 uSunDir;
+uniform float uDeep;
+out vec4 oColour;
+${WALK}
+void main() {
+  ivec2 q = clamp(ivec2(vGround * 8.0), ivec2(0), textureSize(uGround, 0) - 1);
+  if (texelFetch(uGround, q, 0).g > 0u) discard;
+  // Where the sun does not reach anyway there is nothing to take away.
+  ivec3 v; int r; float t; int x;
+  if (walk(vec3(vGround * RES, float(uBase) + 0.5), uSunDir, 0.0, 420.0, 90, false, v, r, t, x)) discard;
+  oColour = vec4(0.0, 0.0, 0.01, uDeep);
+}`;
+
+/* The brightest of the picture, gathered and spread. */
+export const BLOOM = `${HEAD}
+in vec2 vUv;
+uniform sampler2D uPicture;
+uniform vec2 uStep;
+uniform float uFirst;
+out vec4 oColour;
+void main() {
+  vec3 s = vec3(0.0);
+  const float W[5] = float[5](0.227, 0.195, 0.122, 0.054, 0.016);
+  for (int k = -4; k <= 4; k++) {
+    vec3 c = texture(uPicture, vUv + uStep * float(k)).rgb;
+    if (uFirst > 0.5) c *= smoothstep(0.86, 1.0, max(c.r, max(c.g, c.b)));
+    s += c * W[abs(k)];
+  }
+  oColour = vec4(s, 1.0);
 }`;
 
 export const PUFF_V = `${HEAD}
@@ -414,6 +492,8 @@ void main() {
 export const FINAL = `${HEAD}
 in vec2 vUv;
 uniform sampler2D uPicture;
+uniform sampler2D uBloom;
+uniform float uGlow;
 uniform vec4 uGrade;
 uniform vec4 uHurt;
 uniform vec4 uAir;
@@ -422,7 +502,7 @@ uniform vec2 uPixels;
 out vec4 oColour;
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main() {
-  vec3 c = texture(uPicture, vUv).rgb;
+  vec3 c = texture(uPicture, vUv).rgb + texture(uBloom, vUv).rgb * uGlow;
   // Exposure, warmth and green, contrast.
   c *= uGrade.x;
   c *= vec3(1.0 + 0.10 * uGrade.y, 1.0 + 0.04 * uGrade.z, 1.0 - 0.12 * uGrade.y);
