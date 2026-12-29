@@ -2,7 +2,7 @@
 // time, kicks, swings, throws and dressings.
 
 import { clamp, toward, turn } from '../core/math.js';
-import { CARTRIDGES } from '../data/guns.js';
+import { CARTRIDGES, CLASSES } from '../data/guns.js';
 import { ITEMS, spec } from '../data/catalogue.js';
 import { addRound, canReach, chamberless, count, dropAt, giveRounds, has, hold, move, put, refresh, sling, stow, takeRound } from './items.js';
 import { apply, hurt, treats } from './health.js';
@@ -189,8 +189,7 @@ function fire(world, p, gun, d, ammoId) {
   const chest = [p.x, p.y, at[2]];
   if (!world.clearLine(...chest, ...at)) at = [p.x + Math.cos(yaw) * 0.22, p.y + Math.sin(yaw) * 0.22, at[2]];
   const spread = spreadOf(gun, f);
-  const barrel = (d.cls && { pistol: 0.92, revolver: 0.95, smg: 1.06, carbine: 0.95 }[d.cls]) || 1;
-  const mps = a.mps * barrel * f.mps;
+  const mps = a.mps * CLASSES[d.cls].barrel * f.mps;
   for (let k = 0; k < a.pellets; k++) {
     const r = spread * Math.sqrt(world.rng.next()) * (a.load === 'slug' ? 0.25 : 1), t = world.rng.next() * Math.PI * 2;
     const y = yaw + r * Math.cos(t), z = pitch + r * Math.sin(t);

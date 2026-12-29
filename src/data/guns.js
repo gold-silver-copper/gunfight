@@ -1,8 +1,10 @@
 // Guns, what they fire and what feeds them. One row is one item; nothing else
 // in the game repeats a figure from here.
 
-/** What a cartridge does to a body: damage at the muzzle, threat, share kept. */
-export const THREAT = { pistol: 0, magnum: 1, rifle: 2, heavy: 3, piercing: 4 };
+/**
+ * What a cartridge does to a body: damage at the muzzle, the armour it
+ * threatens (0 pistol to 4 armour-piercing), the share kept going through.
+ */
 export const CARTRIDGES = {
   '.22': { damage: 11, threat: 0, keeps: 0, mm: 5.7, voice: 'small' },
   '.380': { damage: 17, threat: 0, keeps: 0, mm: 9, voice: 'small' },
@@ -225,8 +227,8 @@ export const CLASSES = {
   carbine: { engage: 26, ideal: 13, burst: 0, refire: 1, barrel: 0.95, cells: [4, 2] },
   rifle: { engage: 30, ideal: 16, burst: 0, refire: 1, barrel: 1, cells: [5, 2] },
   battle: { engage: 32, ideal: 18, burst: 0, refire: 1.2, barrel: 1, cells: [6, 2] },
-  dmr: { engage: 38, ideal: 24, burst: 0, refire: 1.4, barrel: 1.02, cells: [6, 2] },
-  bolt: { engage: 40, ideal: 28, burst: 0, refire: 1, barrel: 1.02, cells: [6, 2] },
+  dmr: { engage: 38, ideal: 24, burst: 0, refire: 1.4, barrel: 1, cells: [6, 2] },
+  bolt: { engage: 40, ideal: 28, burst: 0, refire: 1, barrel: 1, cells: [6, 2] },
   shotgun: { engage: 11, ideal: 5, burst: 0, refire: 1.3, barrel: 1, cells: [6, 2] },
   lmg: { engage: 28, ideal: 15, burst: 0.5, refire: 1.6, barrel: 1, cells: [6, 2] },
 };

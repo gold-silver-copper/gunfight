@@ -56,7 +56,7 @@ export class Hud {
     if (this.said.length > 4) this.said.shift();
   }
 
-  update(session, view, frame) {
+  update(session, camera, menu) {
     const w = session.world, me = session.me, lines = session.lines();
     text(this.left, lines.left);
     text(this.right, lines.right);
@@ -83,14 +83,14 @@ export class Hud {
     text(this.state, bits.join('\n'));
     this.arms(w, me);
     this.quick(w, me);
-    this.pointer(w, me, view, frame);
+    this.pointer(w, me, camera, menu);
     text(this.prompt, this.prompting(session, w, me));
     const now = performance.now();
     for (const n of w.notes) this.note(n.text);
     w.notes = [];
     this.said = this.said.filter((n) => n.until > now);
     text(this.notes, this.said.map((n) => n.message).join('\n'));
-    this.hear(w, view, now);
+    this.hear(w, camera, now);
     const t = me.task;
     this.task.hidden = !t || t.time < 0.5;
     if (t) this.task.firstChild.style.width = `${Math.min(100, (t.t / t.time) * 100)}%`;
@@ -156,21 +156,22 @@ export class Hud {
   }
 
   /** The crosshair opens to where a shot may go. */
-  pointer(w, me, view, { x, y, menu }) {
+  pointer(w, me, camera, menu) {
+    const { x, y } = camera.pointer(me), aim = camera.aim(w);
     this.cursor.hidden = menu || me.state === 'dead';
     const gun = heldGun(me);
-    const d = apart(view.aim, me);
+    const d = apart(aim, me);
     const spread = gun ? wobble(me) + spreadOf(gun, me.held.f) + Math.hypot(me.recoil.p, me.recoil.y) * 0.7 : 0.02;
-    const gap = Math.min(70, Math.max(3, spread * d * view.ppc));
+    const gap = Math.min(70, Math.max(3, spread * d * camera.ppc));
     this.cursor.style.transform = `translate(${x}px, ${y}px)`;
     this.cursor.style.setProperty('--gap', `${gap.toFixed(1)}px`);
     this.cursor.classList.toggle('lowered', !gun || me.ready < 0.6 || !!me.task);
-    const over = w.people.find((p) => p !== me && p.surrendered && p.state !== 'dead' && p.vis > 0.3 && apart(p, view.aim) < 0.7);
+    const over = w.people.find((p) => p !== me && p.surrendered && p.state !== 'dead' && p.vis > 0.3 && apart(p, aim) < 0.7);
     text(this.cursor.lastChild, over ? 'SURRENDERED' : '');
   }
 
   /** Shouts are written where they came from, by how well they were heard. */
-  hear(w, view, now) {
+  hear(w, camera, now) {
     for (const s of w.sounds) {
       if (s.e.kind !== 'shout' || s.level < 34) continue;
       this.voices.push({ x: s.e.x, y: s.e.y, words: s.e.words, until: now + 1300, faint: s.level < 52 || s.loss > 20 });
@@ -184,7 +185,7 @@ export class Hud {
     [...this.shouts.children].forEach((el, i) => {
       const v = this.voices[i];
       if (!v) return;
-      const [sx, sy] = view.toScreen(v.x, v.y);
+      const [sx, sy] = camera.toScreen(v.x, v.y);
       el.style.transform = `translate(${Math.round(Math.max(60, Math.min(innerWidth - 60, sx)))}px, ${Math.round(Math.max(60, Math.min(innerHeight - 60, sy - 34)))}px) translate(-50%, -100%)`;
     });
   }

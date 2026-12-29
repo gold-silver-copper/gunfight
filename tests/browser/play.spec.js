@@ -87,8 +87,8 @@ test('a place on the screen and a place on the ground agree, lean and all', asyn
     await page.mouse.move(x, y);
     await page.waitForTimeout(300);
     const off = await page.evaluate(([mx, my]) => {
-      const { app } = globalThis.gunfight, a = app.look(), z = app.session.me.parts[8].a[2];
-      const [sx, sy] = app.toScreen(a.x, a.y, 1.38);
+      const { app } = globalThis.gunfight, a = app.camera.aim(app.session.world), z = app.session.me.parts[8].a[2];
+      const [sx, sy] = app.camera.toScreen(a.x, a.y, 1.38);
       return { off: Math.hypot(sx - mx, sy - my), z };
     }, [x, y]);
     expect(off.off).toBeLessThan(4);

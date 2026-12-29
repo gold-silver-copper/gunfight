@@ -22,7 +22,7 @@ helmet.bump|Bump helmet|head|bump|0.7|0.6|mil,civ|#3b4045
 helmet.highcut|High-cut helmet|head|helm|1.4|2.6|mil|#6a6852|ears
 helmet.steel_old|Steel pot helmet|head|pot|1.3|0.2|mil,old|#525a44
 helmet.polymer|Polymer helmet|head|helm|1|1.4|mil,police|#3c444c
-helmet.riot|Riot helmet|head|helm|1.8|1.2|police|#26303c|visor
+helmet.riot|Riot helmet|head|helm|1.8|1.2|police|#26303c
 helmet.assault|Assault helmet|head|rhelm|2.6|3.4|mil|#3e4238
 mask.goggles|Ballistic goggles|face|lmask|0.15|0.6|mil,civ|#2a2f33
 mask.half|Half mask|face|hmask|0.5|2|mil|#30353a
@@ -225,7 +225,6 @@ const armour = ARMOUR_ROWS.trim().split('\n').map((line) => {
   const [id, name, slot, cls, kg, tier, tags, colour, extra = ''] = line.split('|');
   const item = { id, name, kind: 'armour', slot, armour: cls || null, kg: +kg, tier: +tier, tags: tags.split(','), cells: worn[slot], colour };
   if (extra === 'ears') item.ears = 0.6;
-  if (extra === 'visor') item.visor = true;
   if (extra.startsWith('plates:')) {
     const [n, size] = extra.slice(7).split(',');
     item.plates = +n;

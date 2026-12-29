@@ -171,8 +171,8 @@ export class Audio {
       case 'broke': if (e.count > 7) play(`fall.${family}`, { gain: 1.4 }); else if (m?.breaks === BREAK.glass) play('hit.glass', { gain: 1.3 }); break;
       case 'struckBody': play(e.stopped ? 'plate' : 'flesh', { gain: 1.5 }); break;
       case 'plate': play('plate', { gain: 1.2 }); break;
-      case 'step': play(`step.${e.glass ? 'glass' : STEP_ON[e.ground] ?? 'hard'}`, { gain: own ? 0.9 : 2.2, take: -1 }); break;
-      case 'handled': play(e.what === 'magIn' || e.what === 'magOut' ? `act.${e.what}` : `act.${e.what}`, { gain: own ? 3 : 2.6 }); break;
+      case 'step': play(`step.${e.glass ? 'glass' : STEP_ON[e.ground] ?? 'hard'}`, { gain: own ? 0.9 : 2.2 }); break;
+      case 'handled': play(`act.${e.what}`, { gain: own ? 3 : 2.6 }); break;
       case 'cloth': play('cloth', { gain: own ? 3 : 1.5 }); break;
       case 'whoosh': play('whoosh', { gain: 3 }); break;
       case 'kick': play(e.on ? 'thump' : 'slam', { gain: 1.2 }); break;

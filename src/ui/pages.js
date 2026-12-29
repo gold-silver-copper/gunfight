@@ -1,11 +1,13 @@
 // The pages over the fight: title, the day's card, pause, the ends, settings.
 
+import { def } from '../data/catalogue.js';
 import { THEMES } from '../data/themes.js';
 import { SKIES } from '../map/ground.js';
 import { DAYS } from '../campaign/journey.js';
 import { ENDINGS, say } from '../modes/days.js';
 import { PRESETS, SANDBOX, clock } from '../modes/quick.js';
 import { h, fill } from './dom.js';
+import { plan } from './plan.js';
 import { ACTIONS, keyName } from './input.js';
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -25,6 +27,8 @@ export class Pages {
         list[(i + (e.code === 'ArrowDown' ? 1 : list.length - 1)) % list.length]?.focus();
       }
     });
+    // A letter shown on a button presses it, wherever the focus is.
+    addEventListener('keydown', (e) => { if (!e.repeat) root.querySelector(`[data-key="${e.code}"]`)?.click(); });
   }
 
   get open() {
@@ -52,8 +56,9 @@ export class Pages {
     fill(this.root);
   }
 
+  /** A button: `letter` presses it and is shown; `key` is only shown. */
   item(label, onclick, more = {}) {
-    return h('button.item', { type: 'button', onclick, 'data-first': more.first, disabled: more.off, id: more.id }, h('span', label), more.key ? h('kbd', more.key) : null, more.note ? h('small', more.note) : null);
+    return h('button.item', { type: 'button', onclick, 'data-key': more.letter && `Key${more.letter}`, 'data-first': more.first, disabled: more.off, id: more.id }, h('span', label), more.key ?? more.letter ? h('kbd', more.key ?? more.letter) : null, more.note ? h('small', more.note) : null);
   }
 
   title({ message = '', saved = null } = {}) {
@@ -129,10 +134,10 @@ export class Pages {
       h('dl', h('dt', 'The light'), h('dd', card.sky), h('dt', 'The ground'), h('dd', card.leaves), h('dt', 'You'), h('dd', card.condition), h('dt', 'In hand'), h('dd', card.hand), h('dt', 'Carried'), h('dd', `${card.rounds} rounds in all; ${card.dressings.length > 0 ? card.dressings.join(', ').toLowerCase() : 'no dressings'}`),
         !card.practice && card.coming > 0 ? [h('dt', 'Behind you'), h('dd', say(card.coming))] : null),
       card.post ? h('p.quiet', 'There is a field post near where you come in. A call from it is heard by everyone.') : null,
-      h('div.row', this.item('Go', () => a.beginDay(), { first: true, id: 'go', key: 'Enter' }), card.canRest ? this.item('Rest', () => a.rest(), { id: 'rest', key: 'H', note: '30 hit points for 40% of a medkit' }) : null,
-        card.choice ? this.item(card.column ? 'Take the garrison\'s road' : 'Follow the column instead', () => a.otherRoad(), { id: 'other-road', key: 'C', note: card.column ? 'More people, and full supply posts' : 'Half the people, and stripped supply posts' }) : null,
-        this.item('Title', () => a.toTitle(), { key: 'M' }))),
-    h('div.card-map', a.mapOf(card), strip, h('p.quiet', `${cap(card.out)}, on day ten. Journey ${card.seed}`)));
+      h('div.row', this.item('Go', () => a.beginDay(), { first: true, id: 'go', key: 'Enter' }), card.canRest ? this.item('Rest', () => a.rest(), { id: 'rest', letter: 'H', note: '30 hit points for 40% of a medkit' }) : null,
+        card.choice ? this.item(card.column ? 'Take the garrison\'s road' : 'Follow the column instead', () => a.otherRoad(), { id: 'other-road', letter: 'C', note: card.column ? 'More people, and full supply posts' : 'Half the people, and stripped supply posts' }) : null,
+        this.item('Title', () => a.toTitle(), { letter: 'M' }))),
+    h('div.card-map', plan(a.session, card.leaves), strip, h('p.quiet', `${cap(card.out)}, on day ten. Journey ${card.seed}`)));
   }
 
   pause(session) {
@@ -145,20 +150,20 @@ export class Pages {
 
   dead(session) {
     const a = this.app, me = session.me, k = me.killedBy ?? {}, w = session.world;
-    const by = k.by && w.person(k.by), gun = k.gun ? a.nameOf(k.gun) : null;
+    const by = k.by && w.person(k.by), gun = k.gun ? def(k.gun).name : null;
     const how = by && by !== me ? `${by.name ? cap(by.name) : `A ${by.kind.replace('_', ' ')}`} with ${gun ? `a ${gun}` : k.cause}${k.far > 1 ? `, from ${Math.round(k.far)} metres` : ''}` : cap(k.cause ?? 'blood loss');
     const places = [...new Set(me.wounds.filter((q) => q.damage > 2).map((q) => q.part.replace(/[LR]$/, '').replace(/([A-Z])/g, ' $1').toLowerCase()))];
     const days = session.kind === 'days';
     return h('main.sheet.end', h('h1', days ? `Dead on day ${session.day}` : 'Dead'), h('p.order', how), places.length > 0 ? h('p', `Hit in the ${places.join(', ')}.`) : null,
       days ? h('p', `${say(session.day - 1)[0].toUpperCase()}${say(session.day - 1).slice(1)} ${session.day === 2 ? 'day' : 'days'} behind you, ${clock(session.clock)} on your feet.`) : h('p', `Alive for ${clock(session.clock)}.`),
-      h('div.row', this.item(days ? 'Again, from day one' : 'Again', () => a.replay(), { first: true, id: 'again', key: 'R' }), this.item(days ? 'New journey' : 'New seed', () => a.reroll(), { key: 'N' }), a.hasSave && days && !session.practice ? this.item('Load the journey', () => a.loadJourney(), { key: keyName(a.input.keys.load) }) : null, this.item('Title', () => a.toTitle(), { key: 'M' })));
+      h('div.row', this.item(days ? 'Again, from day one' : 'Again', () => a.replay(), { first: true, id: 'again', letter: 'R' }), this.item(days ? 'New journey' : 'New seed', () => a.reroll(), { letter: 'N' }), a.hasSave && days && !session.practice ? this.item('Load the journey', () => a.loadJourney(), { key: keyName(a.input.keys.load) }) : null, this.item('Title', () => a.toTitle(), { letter: 'M' })));
   }
 
   cleared(session) {
     const a = this.app, best = a.settings.best[session.options.theme ?? 'drawn'];
     const down = session.world.people.filter((p) => p.team === 'hostile' && p.surrendered && p.state !== 'dead').length;
     return h('main.sheet.end', h('h1', 'Cleared'), h('p.order', clock(session.clock)), best ? h('p', `Best here: ${clock(best)}`) : null, down > 0 ? h('p', `${cap(say(down))} gave up and lived.`) : null,
-      h('div.row', this.item('Again', () => a.replay(), { first: true, id: 'again', key: 'R' }), this.item('New seed', () => a.reroll(), { key: 'N' }), this.item('Title', () => a.toTitle(), { key: 'M' })));
+      h('div.row', this.item('Again', () => a.replay(), { first: true, id: 'again', letter: 'R' }), this.item('New seed', () => a.reroll(), { letter: 'N' }), this.item('Title', () => a.toTitle(), { letter: 'M' })));
   }
 
   out(session) {
@@ -166,7 +171,7 @@ export class Pages {
     const total = (k) => j.log.reduce((n, l) => n + l[k], 0);
     return h('main.sheet.end.wide', h('h1', name), h('p.order', words), h('table', h('thead', h('tr', ['Day', 'Where', 'Time', 'Down', 'Left'].map((t) => h('th', t)))), h('tbody', j.log.map((l) => h('tr', h('td', l.day), h('td', l.title), h('td', clock(l.seconds)), h('td', l.down), h('td', l.left))))),
       h('p', `${clock(j.clock)} in all. ${total('down')} down, ${total('left')} left standing. Posts answered: ${j.posts.saved}.`),
-      h('div.row', this.item(j.practice ? 'New seed' : 'New journey', () => a.reroll(), { first: true, key: 'N' }), this.item('The same again', () => a.replay(), { key: 'R' }), this.item('Title', () => a.toTitle(), { key: 'M' })));
+      h('div.row', this.item(j.practice ? 'New seed' : 'New journey', () => a.reroll(), { first: true, letter: 'N' }), this.item('The same again', () => a.replay(), { letter: 'R' }), this.item('Title', () => a.toTitle(), { letter: 'M' })));
   }
 
   settings(back, ...rest) {
