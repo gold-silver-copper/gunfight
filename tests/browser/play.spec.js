@@ -174,3 +174,41 @@ for (const theme of ['open', 'cqb', 'office', 'home', 'warehouse', 'compound', '
     expect(errors).toEqual([]);
   });
 }
+
+test('every way of drawing the game, at one and the same moment', async ({ page }) => {
+  test.setTimeout(200_000);
+  const errors = watch(page);
+  await light(page);
+  await page.goto('/?theme=home&seed=2&weather=sun');
+  await steps(page, 5);
+  await page.evaluate(() => {
+    const s = globalThis.gunfight.app.session, z = s.g.rooms[0].zones.find((q) => q.name === 'living').r;
+    s.me.hp = 1e5;
+    s.me.x = (z[0] + z[2]) / 2 - 0.8;
+    s.me.y = (z[1] + z[3]) / 2;
+    s.world.people.filter((p) => p !== s.me).slice(0, 2).forEach((p, i) => { p.mind = null; p.x = s.me.x + 1.5 - i * 2.6; p.y = s.me.y + 1.3 - i * 0.4; });
+  });
+  await page.mouse.move(640, 60);
+  await steps(page, 30);
+  // Holes in the walls round about, by real shots.
+  for (const [x, y] of [[620, 40], [700, 40], [1240, 420], [1240, 300], [560, 770]]) {
+    await page.mouse.move(x, y);
+    await steps(page, 14);
+    await page.mouse.down();
+    await steps(page, 3);
+    await page.mouse.up();
+  }
+  await steps(page, 20);
+  for (let k = 0; k < 6; k++) {
+    await page.evaluate(async (look) => {
+      const { app } = globalThis.gunfight;
+      app.settings.look = look;
+      app.applySettings();
+      for (let i = 0; i < 3; i++) await new Promise((done) => { requestAnimationFrame(done); });
+    }, k + 1);
+    await shot(page, `look-${k + 1}`);
+  }
+  await page.keyboard.press('F2');
+  await expect(page.locator('.notes')).toContainText('1 OF 6');
+  expect(errors).toEqual([]);
+});

@@ -11,7 +11,8 @@ import { Days } from './modes/days.js';
 import { QuickFight, Sandbox } from './modes/quick.js';
 import { keepJourney, openJourney } from './campaign/keep.js';
 import { refused } from './sim/save.js';
-import { HIGH, Renderer } from './render/renderer.js';
+import { LOOKS } from './render/looks.js';
+import { Renderer } from './render/renderer.js';
 import { Effects } from './render/effects.js';
 import { Audio } from './audio/audio.js';
 import { Input } from './ui/input.js';
@@ -66,6 +67,10 @@ class App {
     this.applySettings();
     this.resize();
     const q = new URLSearchParams(location.search);
+    if (q.has('look')) {
+      this.settings.look = clamp(Number(q.get('look')) || 1, 1, LOOKS.length);
+      this.applySettings();
+    }
     const seed = q.has('seed') ? Number(q.get('seed')) >>> 0 : null;
     this.watch = q.has('watch');
     if (q.has('theme') || q.has('room') || q.has('weather')) await this.quick({ seed: seed ?? this.freshSeed(), theme: q.get('theme'), weather: q.get('weather'), room: Number(q.get('room') ?? 0) });
@@ -100,6 +105,7 @@ class App {
     this.fx.calm = s.steady;
     document.documentElement.style.setProperty('--ui', s.uiScale);
     document.documentElement.classList.toggle('contrast', s.contrast);
+    this.renderer?.wear(LOOKS[clamp(Math.round(s.look), 1, LOOKS.length) - 1]);
     saveSettings(s);
   }
 
@@ -303,7 +309,7 @@ class App {
     this.pointer = { x: mx, y: my };
     // The pointer is read at the height the gun is held, where shots fly: things
     // lean, and this is what keeps a shot under the pointer all the way.
-    const k = (1 - (me.z + gunHeight(me)) / HIGH) / ppc;
+    const k = (1 - (me.z + gunHeight(me)) / this.renderer.look.high) / ppc;
     const gx = this.cam.x + (mx - innerWidth / 2) * k, gy = this.cam.y - (my - innerHeight / 2) * k;
     this.aim = { x: gx, y: gy, z: this.heightOn(gx, gy) };
     return this.aim;
@@ -341,7 +347,7 @@ class App {
   }
 
   toScreen(x, y, z = 1.4) {
-    const ppc = this.ppc / (1 - z / HIGH);
+    const ppc = this.ppc / (1 - z / this.renderer.look.high);
     return [innerWidth / 2 + (x - this.cam.x) * ppc, innerHeight / 2 - (y - this.cam.y) * ppc];
   }
 
@@ -358,7 +364,7 @@ class App {
     const k = 1 - Math.exp(-10 * dt);
     this.cam.x += (tx - this.cam.x) * k;
     this.cam.y += (ty - this.cam.y) * k;
-    s.world.view = { x: this.cam.x, y: this.cam.y, hw: (innerWidth / (2 * ppc)) * (1 - 1.4 / HIGH), hh: (innerHeight / (2 * ppc)) * (1 - 1.4 / HIGH) };
+    s.world.view = { x: this.cam.x, y: this.cam.y, hw: (innerWidth / (2 * ppc)) * (1 - 1.4 / this.renderer.look.high), hh: (innerHeight / (2 * ppc)) * (1 - 1.4 / this.renderer.look.high) };
     s.world.fallback = { hw: Math.max(10, innerWidth / 80), hh: Math.max(8, innerHeight / 80) };
   }
 
@@ -376,6 +382,13 @@ class App {
     if (i.take('save')) this.saveJourney();
     if (i.take('load') && s?.kind === 'days' && (!this.pages.open || ['dead', 'day', 'pause'].includes(this.pages.name))) this.loadJourney();
     if (i.take('pace')) this.meter.toggle();
+    if (i.take('style') && s) {
+      this.settings.look = (this.settings.look % LOOKS.length) + 1;
+      this.applySettings();
+      const { look } = this.settings;
+      this.hud.said = [];
+      this.hud.note(`${look} OF ${LOOKS.length}   ${LOOKS[look - 1].name.toUpperCase()}`, 2.5);
+    }
     if (this.pages.open || !s) return;
     if (i.take('help')) this.pages.show('controls', 'close');
     if (i.take('journal')) this.pages.show('journal', s);

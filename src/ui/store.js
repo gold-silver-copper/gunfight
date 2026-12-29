@@ -2,7 +2,7 @@
 // browser's own database. A page that may keep nothing still plays.
 
 const NAME = 'gunfight', SHELF = 'saves';
-const DEFAULTS = { volume: 0.8, steady: false, calmAudio: false, contrast: false, uiScale: 1, bindings: {}, seenHelp: false, best: {} };
+const DEFAULTS = { volume: 0.8, steady: false, calmAudio: false, contrast: false, look: 2, uiScale: 1, bindings: {}, seenHelp: false, best: {} };
 
 export function loadSettings() {
   let kept = {};
