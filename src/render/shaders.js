@@ -97,38 +97,28 @@ const float RES = 32.0;
 /* Walks the bricks from o (voxels) along d until something solid. */
 bool walk(vec3 o, vec3 d, float t, float most, int steps, bool clearToo, out ivec3 cell, out int raw, out float at, out int axis) {
   vec3 inv = 1.0 / d;
-  vec3 up = step(0.0, d);
-  // Cells are read a hair ahead, so a ray lying on an edge always moves on.
-  vec3 ahead = (up * 2.0 - 1.0) * 0.003;
+  ivec3 up = ivec3(step(0.0, d));
   axis = 2;
+  ivec3 v = ivec3(floor(o + d * t));
   for (int i = 0; i < steps; i++) {
-    if (t > most) return false;
-    vec3 p = o + d * t;
-    ivec3 v = ivec3(floor(p + ahead));
-    if (any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, uSize))) return false;
+    if (t > most || any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, uSize))) return false;
     int s = texelFetch(uIndex, v >> 3, 0).r;
-    float size = 1.0;
-    int m = 0;
-    if (s == 0) size = 8.0;
-    else if (s < 0) m = -s;
-    else m = int(texelFetch(uBricks, ivec3(s & 63, (s >> 6) & 31, s >> 11) * 8 + (v & 7), 0).r);
-    vec3 c = size > 1.0 ? vec3((v >> 3) << 3) : vec3(v);
-    if (m != 0) {
-      bool clear1 = texelFetch(uPalette, ivec2(m & 127, 3), 0).b > 0.5;
-      if (!clear1 || clearToo) {
-        // The face is the one entered last, read from the cell itself: two edges
-        // crossed at once would otherwise name the wrong one.
-        vec3 near = (vec3(v) + (1.0 - up) - o) * inv;
-        float last = max(near.x, max(near.y, near.z));
-        axis = near.z == last ? 2 : near.x == last ? 0 : 1;
-        cell = v; raw = m; at = max(last, 0.0);
+    ivec3 lo = v, hi = v;
+    if (s == 0) { lo = (v >> 3) << 3; hi = lo + 7; }
+    else {
+      int m = s < 0 ? -s : int(texelFetch(uBricks, ivec3(s & 63, (s >> 6) & 31, s >> 11) * 8 + (v & 7), 0).r);
+      if (m != 0 && (clearToo || texelFetch(uPalette, ivec2(m & 127, 3), 0).b < 0.5)) {
+        cell = v; raw = m; at = t;
         return true;
       }
     }
-    vec3 e = (c + up * size - o) * inv;
-    float n = min(e.x, min(e.y, e.z));
-    axis = e.x == n ? 0 : e.y == n ? 1 : 2;
-    t = max(t, n);
+    // On to the next cell by whole numbers: only the crossed axis moves on, so
+    // rounding can neither stall a ray nor name the wrong face.
+    vec3 e = (vec3(lo + up * (hi - lo + 1)) - o) * inv;
+    t = max(t, min(e.x, min(e.y, e.z)));
+    axis = e.x <= t ? 0 : e.y <= t ? 1 : 2;
+    v = clamp(ivec3(floor(o + d * t)), lo, hi);
+    v[axis] = up[axis] == 1 ? hi[axis] + 1 : lo[axis] - 1;
   }
   return false;
 }
