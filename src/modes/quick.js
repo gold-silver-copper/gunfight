@@ -1,5 +1,6 @@
 // Quick play and the sandbox: one ground, no journey.
 
+import { apart } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
 import { THEMES } from '../data/themes.js';
 import { spec } from '../data/catalogue.js';
@@ -65,7 +66,7 @@ export class QuickFight extends Fight {
     this.stirAt = this.clock + AGAIN;
     const room = this.g.rooms.find((r) => !r.clear);
     const near = w.people.filter((p) => p.room === room?.n && p.mind && p.state === 'up' && fighting(p) && !p.mind.foe?.seen)
-      .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y));
+      .sort((a, b) => apart(a, me) - apart(b, me));
     for (const p of near.slice(0, 2)) sendAfter(w, p, me, 4);
   }
 
@@ -105,11 +106,11 @@ export class Sandbox extends Fight {
       rain: o.weather === 'rain' ? 0.9 : 0, fog: o.weather === 'fog' ? 0.95 : 0, snow: o.weather === 'snow' ? 0.8 : 0,
     };
     if (o.light === 'night') for (const l of w.lamps) l.on = false;
-    const far = rng.shuffle(this.g.rooms[0].open.filter((q) => Math.hypot(q.x - at.x, q.y - at.y) > 4 && !w.clearLine(at.x, at.y, 1.6, q.x, q.y, 1.5)));
+    const far = rng.shuffle(this.g.rooms[0].open.filter((q) => apart(q, at) > 4 && !w.clearLine(at.x, at.y, 1.6, q.x, q.y, 1.5)));
     const put = [];
     while (put.length < o.enemies && far.length > 0) {
       const q = far.pop();
-      if (put.some((p) => Math.hypot(p.x - q.x, p.y - q.y) < 1.2)) continue;
+      if (put.some((p) => apart(p, q) < 1.2)) continue;
       put.push(q);
       const beat = o.preset === 'tracking' ? [[q.x, q.y], ...[far[0], far[1]].filter(Boolean).map((k) => [k.x, k.y])] : null;
       const p = addHostile(w, rng, { x: q.x, y: q.y, kind: o.role, boost: THEMES[o.building].tier, band: 'armband.red', posture: 'guard', beat });

@@ -2,7 +2,7 @@
 // from. Level is the hearing rule's own; matter between dulls it; it is late
 // by the speed of sound.
 
-import { clamp } from '../core/math.js';
+import { apart, clamp } from '../core/math.js';
 import { BREAK, MATERIALS } from '../sim/materials.js';
 import { RATE, recipes } from './synth.js';
 
@@ -198,7 +198,7 @@ export class Audio {
     const me = world.player, s = world.sky, under = s.indoors || world.roofed(me.x, me.y);
     this.bed('rain', s.rain * (under ? 0.12 : 0.34), under ? 900 : 12000);
     this.bed('wind', (under ? 0.03 : 0.1) * (1 + s.snow), under ? 300 : 900);
-    this.bed('hum', under && world.lamps.some((l) => l.on && Math.hypot(l.x - me.x, l.y - me.y) < 5) ? 0.035 : 0, 900);
+    this.bed('hum', under && world.lamps.some((l) => l.on && apart(l, me) < 5) ? 0.035 : 0, 900);
     this.bed('ring', this.calm ? 0 : me.deaf * 0.16, 20000);
     this.bed('breath', this.calm || me.state === 'dead' ? 0 : clamp((0.55 - me.stamina) * 0.5 + me.limbs.lung * 0.3, 0, 0.3), 2400);
     this.dull.frequency.setTargetAtTime(this.calm ? 19000 : 19000 * Math.exp(-me.deaf * 3.4), this.ctx.currentTime, 0.05);

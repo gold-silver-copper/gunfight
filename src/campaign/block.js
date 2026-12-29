@@ -40,8 +40,8 @@ export function storey(day, floor) {
     const [inEnd, onEnd] = flip ? [ends[1], ends[0]] : ends;
     const inner = fit.theme === 'home' ? ['drywall', 0.1] : fit.theme === 'cells' ? ['block', 0.1] : fit.theme === 'ward' ? ['block', 0.1] : ['drywall', 0.1];
     const bays = Math.max(2, b.bays - (fit.theme === 'ward' ? 1 : 0));
-    const zones = L.zones;
-    zones.push({ name: 'corridor', r: [x0 + STAIR, mid - HALF_CORRIDOR, x1 - STAIR, mid + HALF_CORRIDOR], inside: true });
+    const { zones } = L;
+    L.room('corridor', [x0 + STAIR, mid - HALF_CORRIDOR, x1 - STAIR, mid + HALF_CORRIDOR]);
     for (const side of [0, 1]) {
       const a = side ? mid + HALF_CORRIDOR : y0, c = side ? y1 : mid - HALF_CORRIDOR, edge = side ? a : c;
       const from = x0 + STAIR, wide = (x1 - x0 - STAIR * 2) / bays;
@@ -63,8 +63,9 @@ export function storey(day, floor) {
         if (deep) {
           const cut = side ? a + (c - a) * 0.55 : a + (c - a) * 0.45;
           L.wall(p, cut, q, cut, inner[1], inner[0], { openings: [{ at: rng.range(1.1, wide - 1.1), wide: 1, kind: 'door', leaf: leaf(rng, floor) }] });
-          zones.push({ name, r: [p, a, q, cut], inside: true }, { name: rng.pick(fit.rooms), r: [p, cut, q, c], inside: true });
-        } else zones.push({ name, r: [p, a, q, c], inside: true });
+          L.room(name, [p, a, q, cut]);
+          L.room(rng.pick(fit.rooms), [p, cut, q, c]);
+        } else L.room(name, [p, a, q, c]);
       }
     }
     for (const z of zones) {

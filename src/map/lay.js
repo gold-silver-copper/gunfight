@@ -55,6 +55,22 @@ export class Lay {
     this.world.addLamp(...this.at(x, y), more);
   }
 
+  /** Open ground with a name, for cover and standing room. */
+  zone(name, r) {
+    this.zones.push({ name, r });
+  }
+
+  /** The same under a roof: it is furnished, and lit unless said otherwise. */
+  room(name, r, lit = true) {
+    this.zones.push({ name, r, inside: true, lit });
+  }
+
+  /** Walls round a rectangle, each side with its openings, in the order given. */
+  walls([x0, y0, x1, y1], { t, m }, sides, h = WALL_H) {
+    const line = { s: [x0, y0, x1, y0], n: [x0, y1, x1, y1], w: [x0, y0, x0, y1], e: [x1, y0, x1, y1] };
+    for (const [side, openings] of Object.entries(sides)) this.wall(...line[side], t, m, { h, openings });
+  }
+
   /** A leaf hung in a gap from (x, y), `length` along `a` (frame angle). */
   door(x, y, a, length, kind) {
     if (kind === 'broken' || kind === 'none') return;

@@ -58,4 +58,4 @@ export async function put(key, value) {
 }
 
 export const get = (key) => shelf('readonly', (s) => s.get(key));
-export const drop = (key) => shelf('readwrite', (s) => { s.delete(`${key}.old`); return s.delete(key); });
+

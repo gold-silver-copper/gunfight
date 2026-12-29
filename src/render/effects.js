@@ -1,26 +1,40 @@
 // What flies about for a moment: chips, sparks, dust, smoke, cases, tracers.
 // None of it is simulation; it is drawn from the step's events and forgotten.
 
+import { G } from '../core/math.js';
 import { BREAK, MATERIALS } from '../sim/materials.js';
 import { tint } from './figures.js';
 
 const MOST = 500;
 const r = (a, b) => a + (b - a) * Math.random();
 
+/** Something small falling until it lies: returns whether it met the ground. */
+function drop(world, q, dt, spring) {
+  if (q.rest) return false;
+  q.vz -= G * dt;
+  q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
+  const down = q.z < q.size;
+  if (down) {
+    q.z = q.size;
+    q.vz *= -spring;
+    q.vx *= 0.5; q.vy *= 0.5;
+    q.rest = Math.abs(q.vz) < 0.35;
+  } else if (world.vox.at(q.x, q.y, q.z) !== 0) {
+    q.vx *= -0.35; q.vy *= -0.35;
+    q.x += q.vx * dt * 2; q.y += q.vy * dt * 2;
+  }
+  return down;
+}
+
 export class Effects {
   constructor() {
-    this.bits = [];
-    this.puffs = [];
-    this.streaks = [];
-    this.lights = [];
-    this.cases = [];
-    this.flash = 0;
     this.calm = false;
+    this.clear();
   }
 
   bit(x, y, z, vx, vy, vz, size, colour, life, glow = 0) {
     if (this.bits.length > MOST) this.bits.shift();
-    this.bits.push({ x, y, z, vx, vy, vz, size, colour, life, age: 0, glow, a: Math.random() * 6 });
+    this.bits.push({ x, y, z, vx, vy, vz, size, colour, life, age: 0, glow });
   }
 
   puff(x, y, z, size, grow, colour, alpha, life, glow = 0, vx = 0, vy = 0) {
@@ -118,37 +132,16 @@ export class Effects {
 
   case(e) {
     if (this.cases.length > 260) this.cases.shift();
-    this.cases.push({ x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, a: Math.random() * 6, spin: r(-20, 20), shell: e.shell, long: e.long, rest: false });
+    this.cases.push({ x: e.x, y: e.y, z: e.z, vx: e.vx, vy: e.vy, vz: e.vz, a: Math.random() * 6, spin: r(-20, 20), shell: e.shell, long: e.long, size: 0.012 });
   }
 
   /** Moves everything on; `world` gives the matter bits land on. */
   move(world, dt) {
     const keep = (list) => list.filter((q) => (q.age += dt) < q.life);
-    for (const b of this.bits) {
-      if (b.rest) continue;
-      b.vz -= 9.8 * dt;
-      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-      if (b.z < b.size) {
-        b.z = b.size;
-        b.vz = -b.vz * 0.25;
-        b.vx *= 0.45; b.vy *= 0.45;
-        if (Math.abs(b.vz) < 0.4) b.rest = true;
-      } else if (world.vox.at(b.x, b.y, b.z) !== 0) {
-        b.vx *= -0.3; b.vy *= -0.3;
-        b.x += b.vx * dt * 2; b.y += b.vy * dt * 2;
-      }
-    }
+    for (const b of this.bits) drop(world, b, dt, 0.25);
     for (const c of this.cases) {
-      if (c.rest) continue;
-      c.vz -= 9.8 * dt;
-      c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
-      c.a += c.spin * dt;
-      if (c.z < 0.012) {
-        c.z = 0.012;
-        c.vz = -c.vz * 0.4;
-        c.vx *= 0.6; c.vy *= 0.6; c.spin *= 0.6;
-        if (Math.abs(c.vz) < 0.3) c.rest = true;
-      } else if (world.vox.at(c.x, c.y, c.z) !== 0) { c.vx *= -0.4; c.vy *= -0.4; c.x += c.vx * dt * 2; c.y += c.vy * dt * 2; }
+      if (!c.rest) c.a += c.spin * dt;
+      if (drop(world, c, dt, 0.4)) c.spin *= 0.6;
     }
     for (const p of this.puffs) {
       p.x += p.vx * dt; p.y += p.vy * dt;

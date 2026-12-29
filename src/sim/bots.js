@@ -1,7 +1,7 @@
 // The minds. A bot sees, hears and remembers, picks a plan a few times a
 // second, and writes the same intent a player's keys do.
 
-import { clamp, pointSegment, turn } from '../core/math.js';
+import { apart, clamp, pointSegment, turn } from '../core/math.js';
 import { ARCHETYPES } from '../data/minds.js';
 import { CLASSES } from '../data/guns.js';
 import { spec } from '../data/catalogue.js';
@@ -99,7 +99,7 @@ function look(world, p, m) {
     if (me && !shown && !(Math.abs(p.x - me.x) < f.hw + 1 && Math.abs(p.y - me.y) < f.hh + 1)) best = null;
   }
   if (best) {
-    const d = Math.max(0.5, Math.hypot(best.x - p.x, best.y - p.y));
+    const d = Math.max(0.5, apart(best, p));
     const lit = best.torch ? 2.4 : 1;
     m.notice += (STEP * share * Math.min(1, 1.82 / d / 0.082) * lit) / (alert ? ALERT_NOTICE : NOTICE);
     if (m.notice >= 1 || m.foe?.seen) {
@@ -141,14 +141,14 @@ function look(world, p, m) {
     m.alertUntil = world.time + ALERT_FOR;
     const by = world.person(p.lastHit?.by);
     if (by && !m.foe && by.team !== p.team) {
-      const d = Math.hypot(by.x - p.x, by.y - p.y);
+      const d = apart(by, p);
       m.foe = suspect(world, by.id, by.x + world.rng.normal() * d * 0.08, by.y + world.rng.normal() * d * 0.08);
       m.posture = 'free';
     }
     shout(world, p, 'underFire', by);
   }
   for (const f of friends(world, p)) {
-    const d = Math.hypot(f.x - p.x, f.y - p.y);
+    const d = apart(f, p);
     if (d > 12) continue;
     if (f.state === 'dead' && !m[`mourned${f.id}`] && d < 9 && world.clearLine(p.x, p.y, 1.5, f.x, f.y, 0.4)) {
       m[`mourned${f.id}`] = true;
@@ -169,7 +169,7 @@ function nerves(world, p, m) {
   const broken = m.nerve < 0.22 && (pinned || bereaved);
   const dry = !canFight(world, p);
   if (!m.foe || !(broken || dry) || !(alone || bereaved)) return;
-  const d = Math.hypot(m.foe.x - p.x, m.foe.y - p.y);
+  const d = apart(m.foe, p);
   const way = p.state === 'up' && !m.fleeing ? exitLane(world, p, m) : null;
   if (way) m.fleeing = { x: way[0], y: way[1], until: world.time + 14 };
   else if (!m.fleeing && d < 6 && m.foe.seen && world.time > m.shakenUntil && (dry || (bereaved && p.hp < 55))) giveUp(world, p);
@@ -200,7 +200,7 @@ function flee(world, p, m) {
   const f = m.fleeing;
   go(world, p, m, f.x, f.y, 'run');
   face(p, f.x, f.y);
-  const there = Math.hypot(p.x - f.x, p.y - f.y) < 1.2;
+  const there = apart(p, f) < 1.2;
   if (!there && world.time < f.until) return;
   if ((p.shown ?? 0) < 0.05 && world.time - p.seenAt > 2) {
     p.escaped = true;
@@ -284,7 +284,7 @@ function fight(world, p, m) {
   const spot = coverSpot(world, p, m, false);
   const usesCover = spot && d > c.ideal * 0.45 && !(m.a.holds && d < c.ideal * 0.55);
   if (usesCover) {
-    const away = Math.hypot(spot.x - p.x, spot.y - p.y);
+    const away = apart(spot, p);
     if (away > 0.35) {
       go(world, p, m, spot.x, spot.y, d > 9 ? 'run' : 'walk');
       if (m.poor < 0.8) i.trigger = shoot(world, p, m, d);
@@ -422,13 +422,13 @@ function fallBack(world, p, m, pinned) {
   const f = m.foe, i = p.intent;
   face(p, f.x, f.y);
   const spot = coverSpot(world, p, m, true);
-  if (spot && Math.hypot(spot.x - p.x, spot.y - p.y) > 0.4) go(world, p, m, spot.x, spot.y, pinned ? 'walk' : 'run');
+  if (spot && apart(spot, p) > 0.4) go(world, p, m, spot.x, spot.y, pinned ? 'walk' : 'run');
   else if (!spot) {
     const a = Math.atan2(p.y - f.y, p.x - f.x);
     const to = world.nav.near(p.x + Math.cos(a) * 7, p.y + Math.sin(a) * 7, 3);
     if (to) go(world, p, m, to[0], to[1], 'run');
   }
-  i.stance = pinned || (spot && Math.hypot(spot.x - p.x, spot.y - p.y) <= 0.4) ? 'crouch' : 'stand';
+  i.stance = pinned || (spot && apart(spot, p) <= 0.4) ? 'crouch' : 'stand';
   if (!canFight(world, p)) smokeOut(world, p, m, 0.3);
 }
 
@@ -436,7 +436,7 @@ function hunt(world, p, m) {
   m.plan = 'hunt';
   const f = m.foe, i = p.intent;
   const age = world.time - f.at;
-  const d = Math.hypot(f.x - p.x, f.y - p.y);
+  const d = apart(f, p);
   const holds = m.posture === 'guard' || m.posture === 'ambush' || m.a.holds;
   face(p, f.x, f.y);
   torch(world, p, m, m.posture !== 'ambush');
@@ -521,7 +521,7 @@ function throwAt(world, p, m, d, age) {
     return true;
   }
   if (p.task || age > 6 || d < 10 || d > 25 || world.time - m.threwAt < 15 || !world.rng.chance(0.33 * STEP)) return false;
-  if (friends(world, p).some((o) => o.state === 'up' && Math.hypot(o.x - f.x, o.y - f.y) < 13)) return false;
+  if (friends(world, p).some((o) => o.state === 'up' && apart(o, f) < 13)) return false;
   if (!lobClears(world, p, f, d)) return false;
   return takeGrenade(world, p, (g) => g.blast);
 }
@@ -555,7 +555,7 @@ function grenadesNear(world, p, m) {
   let worst = null, d = 7.5;
   for (const t of world.thrown) {
     if (!t.live || spec(t.item).smoke) continue;
-    const far = Math.hypot(t.x - p.x, t.y - p.y);
+    const far = apart(t, p);
     if (far < d && (far < 3 || world.vox.clear(p.x, p.y, 1.4, t.x, t.y, Math.max(0.15, t.z)))) { d = far; worst = t; }
   }
   if (worst && m.dive < world.time) {
@@ -580,14 +580,14 @@ function grenadesNear(world, p, m) {
 function crawl(world, p, m) {
   const i = p.intent;
   if (m.foe?.seen) {
-    const d = Math.hypot(m.foe.x - p.x, m.foe.y - p.y);
+    const d = apart(m.foe, p);
     aimAt(world, p, m, d);
     i.trigger = world.time > m.shakenUntil && shoot(world, p, m, d);
     if (i.trigger) return;
   }
   if (m.foe) {
     const spot = coverSpot(world, p, m, true);
-    if (spot && Math.hypot(spot.x - p.x, spot.y - p.y) > 0.5) go(world, p, m, spot.x, spot.y, 'walk');
+    if (spot && apart(spot, p) > 0.5) go(world, p, m, spot.x, spot.y, 'walk');
     else face(p, m.foe.x, m.foe.y);
   }
 }
@@ -601,14 +601,14 @@ function followBlood(world, p, m) {
   }
   go(world, p, m, b.x, b.y, 'creep');
   face(p, b.x, b.y);
-  if (Math.hypot(b.x - p.x, b.y - p.y) < 0.8) seekBlood(world, p, m, b.at);
+  if (apart(b, p) < 0.8) seekBlood(world, p, m, b.at);
 }
 
 function seekBlood(world, p, m, after = -99) {
   let best = null;
   for (const t of world.trails) {
     if (t.team === p.team || world.time - t.at > 25 || t.at <= after) continue;
-    if (Math.hypot(t.x - p.x, t.y - p.y) > 6 || lightAt(world, t.x, t.y) < 0.05) continue;
+    if (apart(t, p) > 6 || lightAt(world, t.x, t.y) < 0.05) continue;
     if (!world.clearLine(p.x, p.y, 1.6, t.x, t.y, 0.1)) continue;
     if (!best || t.at > best.at) best = t;
   }
@@ -782,7 +782,7 @@ export function heard(world, p, e, db) {
   if (e.kind === 'shout') {
     if (e.team !== p.team) return;
     m.alertUntil = world.time + ALERT_FOR;
-    const d = Math.hypot(e.x - p.x, e.y - p.y);
+    const d = apart(e, p);
     if ((e.what === 'manDown' || e.what === 'underFire') && d < 18 && !m.a.holds) m.posture = 'free';
     if (!m.foe && e.what !== 'reloading' && e.what !== 'grenade') {
       const a = e.toward + world.rng.normal() * 0.2;
@@ -795,7 +795,7 @@ export function heard(world, p, e, db) {
   if (e.kind === 'struck' && by) return void (m.alertUntil = Math.max(m.alertUntil, world.time + 10));
   if (db >= 80) m.alertUntil = world.time + ALERT_FOR;
   if (m.foe?.seen) return;
-  const d = Math.hypot(e.x - p.x, e.y - p.y);
+  const d = apart(e, p);
   const a = Math.atan2(e.y - p.y, e.x - p.x);
   const behind = Math.abs(turn(p.face, a)) / Math.PI;
   const err = 0.035 + (0.35 - 0.035) * behind;

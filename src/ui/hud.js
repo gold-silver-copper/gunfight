@@ -1,5 +1,6 @@
 // What the fight says about itself: the order, the body, the gun, the slots.
 
+import { apart } from '../core/math.js';
 import { spec } from '../data/catalogue.js';
 import { PARTS } from '../sim/people.js';
 import { bleeding, openWounds } from '../sim/health.js';
@@ -147,10 +148,10 @@ export class Hud {
     const item = w.underHand(me), k = keyName(this.input.keys.use);
     if (item) return `[${k}] TAKE ${spec(item).name.toUpperCase()}`;
     const own = session.prompt();
-    const near = w.people.find((p) => p !== me && (p.state === 'dead' || p.surrendered) && Math.hypot(p.x - me.x, p.y - me.y) < 1.4);
+    const near = w.people.find((p) => p !== me && (p.state === 'dead' || p.surrendered) && apart(p, me) < 1.4);
     if (own) return own;
     if (w.doorNear(me)) return `[${k}] DOOR`;
-    if (near || w.stores.some((s) => Math.hypot(s.place.x - me.x, s.place.y - me.y) < 1.5)) return `[${keyName(this.input.keys.kit)}] SEARCH`;
+    if (near || w.stores.some((s) => apart(s.place, me) < 1.5)) return `[${keyName(this.input.keys.kit)}] SEARCH`;
     return '';
   }
 
@@ -158,13 +159,13 @@ export class Hud {
   pointer(w, me, view, { x, y, menu }) {
     this.cursor.hidden = menu || me.state === 'dead';
     const gun = heldGun(me);
-    const d = Math.hypot(view.aim.x - me.x, view.aim.y - me.y);
+    const d = apart(view.aim, me);
     const spread = gun ? wobble(me) + spreadOf(gun, me.held.f) + Math.hypot(me.recoil.p, me.recoil.y) * 0.7 : 0.02;
     const gap = Math.min(70, Math.max(3, spread * d * view.ppc));
     this.cursor.style.transform = `translate(${x}px, ${y}px)`;
     this.cursor.style.setProperty('--gap', `${gap.toFixed(1)}px`);
     this.cursor.classList.toggle('lowered', !gun || me.ready < 0.6 || !!me.task);
-    const over = w.people.find((p) => p !== me && p.surrendered && p.state !== 'dead' && p.vis > 0.3 && Math.hypot(p.x - view.aim.x, p.y - view.aim.y) < 0.7);
+    const over = w.people.find((p) => p !== me && p.surrendered && p.state !== 'dead' && p.vis > 0.3 && apart(p, view.aim) < 0.7);
     text(this.cursor.lastChild, over ? 'SURRENDERED' : '');
   }
 

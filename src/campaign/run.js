@@ -1,6 +1,7 @@
 // A journey being walked: the ground of the day, what is asked there, what is
 // carried on, who comes after, and how it ends. No screen is needed here.
 
+import { apart } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
 import { ofKind, spec } from '../data/catalogue.js';
 import { GUN_ITEMS } from '../data/guns.js';
@@ -80,7 +81,7 @@ export class Journey {
     let start = g.start;
     if (d.wakes) {
       const inside = g.rooms[0].open.filter((q) => q.inside);
-      if (inside.length > 0) start = inside.sort((a, b) => Math.hypot(a.x - g.start.x, a.y - g.start.y) - Math.hypot(b.x - g.start.x, b.y - g.start.y))[Math.min(6, inside.length - 1)];
+      if (inside.length > 0) start = inside.sort((a, b) => apart(a, g.start) - apart(b, g.start))[Math.min(6, inside.length - 1)];
     }
     if (body) this.carry(body, w, start);
     else {
@@ -104,14 +105,14 @@ export class Journey {
     if (d.goal === 'eliminate' && g.last) {
       const there = w.people.filter((p) => p.team === 'hostile' && p.room === last.n);
       const all = there.length > 0 ? there : w.people.filter((p) => p.team === 'hostile');
-      const who = all.sort((a, b) => Math.hypot(b.x - g.start.x, b.y - g.start.y) - Math.hypot(a.x - g.start.x, a.y - g.start.y))[0];
+      const who = all.sort((a, b) => apart(b, g.start) - apart(a, g.start))[0];
       if (who) {
         who.name = d.what;
         who.quarry = true;
       }
     }
     if (d.goal === 'recover' && g.last) {
-      const far = [...last.open].sort((a, b) => Math.hypot(b.x - g.start.x, b.y - g.start.y) - Math.hypot(a.x - g.start.x, a.y - g.start.y));
+      const far = [...last.open].sort((a, b) => apart(b, g.start) - apart(a, g.start));
       const at = far[rng.int(0, Math.min(3, far.length - 1))];
       const item = w.items.make(THINGS[d.thing].item);
       dropAt(w, item, at.x, at.y);
@@ -124,9 +125,9 @@ export class Journey {
     const d = this.today, w = g.world, n = d.number;
     const used = w.people.map((p) => [p.x, p.y]);
     const far = (q, m) => used.every(([x, y]) => Math.hypot(x - q.x, y - q.y) > m);
-    const spots = rng.shuffle(g.rooms.flatMap((r) => r.open).filter((q) => Math.hypot(q.x - g.start.x, q.y - g.start.y) > 6));
+    const spots = rng.shuffle(g.rooms.flatMap((r) => r.open).filter((q) => apart(q, g.start) > 6));
     const next = (near = null) => {
-      const list = near ? spots.filter((q) => { const m = Math.hypot(q.x - g.arrived.x, q.y - g.arrived.y); return m > 1.4 && m < 7 && far(q, 1); }) : spots.filter((q) => far(q, 1.6));
+      const list = near ? spots.filter((q) => { const m = apart(q, g.arrived); return m > 1.4 && m < 7 && far(q, 1); }) : spots.filter((q) => far(q, 1.6));
       const q = list[0];
       if (q) {
         used.push([q.x, q.y]);
@@ -167,7 +168,7 @@ export class Journey {
     }
     this.stock(w, rng);
     if (n > 1 && n < DAYS && floor === 0) {
-      const at = [...g.rooms[0].open].filter((q) => far(q, 1.5)).sort((a, b) => Math.abs(Math.hypot(a.x - g.start.x, a.y - g.start.y) - 16) - Math.abs(Math.hypot(b.x - g.start.x, b.y - g.start.y) - 16))[0];
+      const at = [...g.rooms[0].open].filter((q) => far(q, 1.5)).sort((a, b) => Math.abs(apart(a, g.start) - 16) - Math.abs(apart(b, g.start) - 16))[0];
       if (at) g.post = { x: at.x, y: at.y };
     }
   }
@@ -277,7 +278,7 @@ export class Journey {
   pursue() {
     const me = this.me;
     if (this.coming <= 0 || this.today.building || this.dayClock < PURSUIT_AFTER) return;
-    if (Math.hypot(me.x - this.g.arrived.x, me.y - this.g.arrived.y) < PURSUIT_FAR) return;
+    if (apart(me, this.g.arrived) < PURSUIT_FAR) return;
     const n = this.arrive(this.coming);
     this.coming = 0;
     if (n > 0) this.world.say(me, `${n === 1 ? 'ONE HAS' : `${n} HAVE`} CAUGHT UP WITH YOU`);
@@ -304,7 +305,7 @@ export class Journey {
   /** The field post: a call that must be held, or is lost. */
   call() {
     const w = this.world, me = this.me, post = this.g.post;
-    if (!post || this.post !== 'none' || Math.hypot(me.x - post.x, me.y - post.y) > 2) return false;
+    if (!post || this.post !== 'none' || apart(me, post) > 2) return false;
     if (this.today.building !== null && this.floor !== 0) return false;
     const clinic = this.today.region === 'block' || (this.today.sites ?? []).includes('ward');
     if (clinic) {
@@ -325,7 +326,7 @@ export class Journey {
   calling() {
     if (this.post !== 'calling') return;
     const me = this.me, post = this.g.post;
-    if (!post || Math.hypot(me.x - post.x, me.y - post.y) > 2 || me.state !== 'up') {
+    if (!post || apart(me, post) > 2 || me.state !== 'up') {
       this.post = 'lost';
       this.posts.lost++;
       this.world.say(me, 'THE SIGNAL IS LOST');
@@ -367,7 +368,7 @@ export class Journey {
   /** What F answers here: stairs, or the way out. */
   at() {
     const me = this.me, g = this.g;
-    const by = (q) => q && Math.hypot(me.x - q.x, me.y - q.y) < 1.7;
+    const by = (q) => q && apart(me, q) < 1.7;
     if (this.today.building) {
       if (by(g.on)) return BUILDINGS[this.today.building].down ? 'down' : 'up';
       if (by(g.back)) return this.floor === 0 ? 'out' : BUILDINGS[this.today.building].down ? 'up back' : 'down back';

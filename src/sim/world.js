@@ -1,7 +1,7 @@
 // The world: every fact of a fight in one object, moved on in fixed steps of a
 // sixtieth of a second. The same seed and the same intents give the same fight.
 
-import { clamp } from '../core/math.js';
+import { apart, clamp } from '../core/math.js';
 import { Rng } from '../core/rng.js';
 import { GROUND, MAT, OPAQUE } from './materials.js';
 import { Voxels } from './voxels.js';
@@ -221,7 +221,7 @@ export class World {
   ruptures() {
     for (const e of this.events) {
       if (e.kind !== 'broke' || !e.fuel) continue;
-      const tank = [...this.fuel.values()].find((f) => !f.gone && Math.hypot(f.x - e.x, f.y - e.y) < f.r + 0.4);
+      const tank = [...this.fuel.values()].find((f) => !f.gone && apart(f, e) < f.r + 0.4);
       if (!tank) continue;
       tank.gone = true;
       tank.lit = this.time + 0.12 + this.rng.next() * 0.25;
@@ -253,7 +253,7 @@ export class World {
     for (const i of this.items.list.values()) {
       const q = i.place;
       if (!q || q.at !== 'floor') continue;
-      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      const d = apart(q, p);
       if (d > 1.35) continue;
       const s = d + 0.8 * Math.min(1.5, Math.hypot(q.x - p.aimX, q.y - p.aimY));
       if (s < score && near(this, p, q.x, q.y, 1.35)) { score = s; best = i; }

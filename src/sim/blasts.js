@@ -1,6 +1,6 @@
 // Thrown things in the air, what goes off, and smoke.
 
-import { G, clamp } from '../core/math.js';
+import { G, apart, clamp } from '../core/math.js';
 import { spec } from '../data/catalogue.js';
 import { dropAt, put } from './items.js';
 import { blow } from './bodies.js';
@@ -77,7 +77,7 @@ export function thrown(world, dt) {
 function bump(world, t, v) {
   if (v < 2.5) return;
   for (const p of world.people) {
-    if (p.id === t.by || p.state === 'dead' || Math.hypot(p.x - t.x, p.y - t.y) > 0.42 || t.z > p.z + 1.9) continue;
+    if (p.id === t.by || p.state === 'dead' || apart(p, t) > 0.42 || t.z > p.z + 1.9) continue;
     t.struck = true;
     const heft = Math.min(1.4, Math.sqrt(t.kg));
     hurt(world, p, { damage: 20 * (1 + 0.45 * heft) * 0.6, flat: true, part: 'torso', x: t.x, y: t.y, z: t.z, dx: t.vx / v, dy: t.vy / v, by: t.by, cause: spec(t.item).name, bleed: 0, stopped: true });
@@ -190,13 +190,15 @@ function shatter(world, { x, y, z, size, scars }) {
   }
 }
 
+/** How wide smoke has spread by now (m). */
+export const spread = (s, age) => s.r * (0.28 + 0.72 * Math.sqrt(Math.min(1, age / 2.4)));
+
 /** How thick smoke is at a point, 0 to 1. */
-export function smokeAt(world, x, y) {
+function smokeAt(world, x, y) {
   let k = 0;
   for (const s of world.smokes) {
     const age = world.time - s.born;
-    const r = s.r * (0.28 + 0.72 * Math.sqrt(Math.min(1, age / 2.4)));
-    if (Math.hypot(x - s.x, y - s.y) > r * 0.85) continue;
+    if (Math.hypot(x - s.x, y - s.y) > spread(s, age) * 0.85) continue;
     k = Math.max(k, Math.min(age / 1.4, 1) * Math.min(1, (s.life - age) / 5));
   }
   return k;

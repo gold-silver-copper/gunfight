@@ -1,5 +1,6 @@
 // The journey as the screen needs it: its lines, its prompt, its card.
 
+import { apart } from '../core/math.js';
 import { BUILDINGS } from '../campaign/scenarios.js';
 import { DAYS, order, skyOf } from '../campaign/journey.js';
 import { Journey, nightCost } from '../campaign/run.js';
@@ -48,7 +49,7 @@ export class Days extends Journey {
     }
     if (at) return `[F] STAIRS ${at.startsWith('up') ? 'UP' : 'DOWN'}`;
     if (post && j.post !== 'saved' && j.post !== 'lost') {
-      const d = Math.hypot(post.x - me.x, post.y - me.y);
+      const d = apart(post, me);
       if (j.post === 'calling') return `HOLD THE POST   ${Math.max(0, 5 - (j.dayClock - j.postAt)).toFixed(1)}`;
       if (d < 2) return '[F6] CALL FROM THE FIELD POST   IT WILL BE HEARD';
       if (d < 9 && this.world.clearLine(me.x, me.y, 1.6, post.x, post.y, 0.8)) return 'FIELD POST';

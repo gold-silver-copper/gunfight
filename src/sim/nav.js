@@ -4,9 +4,10 @@
 import { RES } from './voxels.js';
 
 /** Fine cells a metre, for bodies; and coarse ones, for routes. */
-export const FINE = 8;
+const FINE = 8;
 export const CELL = 4;
-const BODY = 0.25;
+/** Half a body's width (m). */
+export const RADIUS = 0.25;
 
 export const OPEN = 0, LOW = 1, SHUT = 2;
 const STEP_TOP = Math.round(0.3 * RES), VAULT_TOP = Math.round(1.05 * RES), HEAD = Math.round(1.8 * RES);
@@ -112,10 +113,10 @@ export class Nav {
   }
 
   /**
-   * Moves a circle out of cells at least as shut as `least`. Returns the
-   * place it can have.
+   * Moves a circle out of cells that are not open. Returns the place it can
+   * have.
    */
-  slide(x, y, r, least = LOW) {
+  slide(x, y, r) {
     for (let pass = 0; pass < 3; pass++) {
       const x0 = Math.floor((x - r) * FINE), x1 = Math.floor((x + r) * FINE);
       const y0 = Math.floor((y - r) * FINE), y1 = Math.floor((y + r) * FINE);
@@ -123,7 +124,7 @@ export class Nav {
       for (let b = y0; b <= y1; b++) {
         for (let a = x0; a <= x1; a++) {
           const f = a < 0 || b < 0 || a >= this.fw || b >= this.fh ? SHUT : this.fine[a + this.fw * b];
-          if (f < least) continue;
+          if (f < LOW) continue;
           const nx = Math.max(a / FINE, Math.min(x, (a + 1) / FINE)), ny = Math.max(b / FINE, Math.min(y, (b + 1) / FINE));
           let dx = x - nx, dy = y - ny;
           let d = Math.hypot(dx, dy);
@@ -246,7 +247,7 @@ export class Nav {
   }
 
   /** Every cell that can be walked to from a point, as a mask. */
-  flood(x, y, { vault = true } = {}) {
+  flood(x, y) {
     const seen = new Uint8Array(this.w * this.h);
     const s = this.near(x, y, 2);
     if (!s) return seen;
@@ -259,7 +260,7 @@ export class Nav {
         const a = cx + DX[k], b = cy + DY[k];
         if (a < 0 || b < 0 || a >= this.w || b >= this.h) continue;
         const j = a + this.w * b;
-        if (seen[j] || this.way[j] === SHUT || (!vault && this.way[j] === LOW)) continue;
+        if (seen[j] || this.way[j] === SHUT) continue;
         seen[j] = 1;
         list.push(j);
       }
@@ -320,5 +321,3 @@ class Heap {
     return top;
   }
 }
-
-export const RADIUS = BODY;
