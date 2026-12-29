@@ -79,7 +79,8 @@ export function hurt(world, p, hit) {
   world.emit({ kind: 'wounded', x: hit.x ?? p.x, y: hit.y ?? p.y, z: hit.z ?? p.z + 1, person: p.id, by: hit.by ?? null, damage, dx: hit.dx ?? 0, dy: hit.dy ?? 0, stopped: !!hit.stopped });
   // A hit breaks off what the hands were doing to a wound.
   if (p.task?.kind === 'treat') p.task = null;
-  if (p.hp <= 0) return die(world, p, hit);
+  // The player hangs on to the last point; others are done for just over it.
+  if (p.hp <= (p === world.player ? 0 : 2)) return die(world, p, hit);
   if (p.hp <= DOWN_HP && p.state === 'up') goDown(world, p);
 }
 
@@ -133,8 +134,8 @@ export function vitals(world, p, dt) {
   }
   if (p.hp <= 0) return die(world, p, { cause: 'blood loss' });
   if (p.state === 'down' && rate === 0) {
-    p.hp = Math.min(DOWN_HP + 6, p.hp + dt * 0.9);
-    if (p.hp > DOWN_HP + 4 && p.shock < 0.75 && !p.surrendered) {
+    p.hp = Math.min(DOWN_HP + 1, p.hp + dt * 2);
+    if (p.hp > DOWN_HP && !p.surrendered) {
       p.state = 'up';
       p.stagger = 0.8;
       world.emit({ kind: 'rose', x: p.x, y: p.y, z: 0.6, person: p.id });
@@ -158,17 +159,17 @@ export function apply(world, p, item, wound) {
   const d = ITEMS.get(item.def);
   if (wound.limb) {
     p.limbs[wound.limb] = Math.max(0, p.limbs[wound.limb] - 0.45);
-    item.uses -= 15;
+    item.uses -= 30;
   } else if (wound.hp) {
     p.hp = Math.min(60, p.hp + 8);
-    item.uses -= 15;
+    item.uses -= 30;
   } else if (d.treats === 'tourniquet') {
     const limb = LIMB[wound.part];
     for (const w of p.wounds) if (LIMB[w.part] === limb) w.tied = true;
     item.uses -= 1;
   } else {
     wound.open = false;
-    item.uses -= d.treats === 'kit' ? 20 : 1;
+    item.uses -= d.treats === 'kit' ? 30 : 1;
   }
   world.emit({ kind: 'handled', what: 'bandage', x: p.x, y: p.y, z: 1, by: p.id });
   if (item.uses <= 0) world.useUp(item);

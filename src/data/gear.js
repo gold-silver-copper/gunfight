@@ -161,22 +161,22 @@ const ARMBANDS = [['blue', '#3b78c2'], ['white', '#e3e2dc'], ['red', '#c23b34'],
 
 // id, name, treats, seconds a use, uses, kg, cells, tier
 const MEDICAL_ROWS = `
-bandage|Pressure dressing|dress|3|1|0.06|1x1|1
-gauze|Gauze roll|dress|4|1|0.05|1x1|0
-field_dressing|Field dressing|dress|3|2|0.15|1x1|1.2
-hemostatic|Hemostatic dressing|dress|1.6|1|0.04|1x1|1
-hemostat_gauze|Haemostatic gauze|dress|1.4|3|0.1|1x1|2.8
-tourniquet|Tourniquet|tourniquet|2.2|1|0.09|1x1|1
-medkit|Medkit|kit|2.6|100|0.4|2x2|1
-trauma_kit|Trauma kit|kit|2|220|0.9|2x2|2.4
+bandage|Pressure dressing|dress|1|3|0.06|1x1|1
+gauze|Gauze roll|dress|1.2|4|0.05|1x1|0
+field_dressing|Field dressing|dress|1|3|0.15|1x1|1.2
+hemostatic|Hemostatic dressing|dress|1|3|0.04|1x1|1
+hemostat_gauze|Haemostatic gauze|dress|1.5|2|0.1|1x1|2.8
+tourniquet|Tourniquet|tourniquet|4|1|0.09|1x1|1
+medkit|Medkit|kit|1|100|0.4|2x2|1
+trauma_kit|Trauma kit|kit|1.2|125|0.9|2x2|2.4
 `;
 
 const GRENADES = [
-  { id: 'grenade.frag', name: 'Fragmentation grenade', fuse: 3.5, blast: 0.25, fragments: 90, reach: 15, kg: 0.4, tier: 1.2, tags: ['mil'], colour: '#4c5447' },
+  { id: 'grenade.frag', name: 'Fragmentation grenade', fuse: 3.5, blast: 0.25, fragments: 100, reach: 15, kg: 0.4, tier: 1.2, tags: ['mil'], colour: '#4c5447' },
   { id: 'grenade.smoke', name: 'Smoke grenade', fuse: 2, smoke: 22, kg: 0.45, tier: 1.5, tags: ['mil'], colour: '#8c8c80' },
-  { id: 'grenade.mini', name: 'Mini grenade', fuse: 3, blast: 0.12, fragments: 60, reach: 11, kg: 0.25, tier: 2, tags: ['mil'], colour: '#3e4740' },
-  { id: 'grenade.egg', name: 'Egg grenade', fuse: 4, blast: 0.2, fragments: 60, reach: 13, kg: 0.4, tier: 0.3, tags: ['old', 'mil'], colour: '#5b5f45' },
-  { id: 'grenade.stick', name: 'Stick grenade', fuse: 4.5, blast: 0.3, fragments: 34, reach: 12, kg: 0.6, tier: 0.1, tags: ['old'], colour: '#6c5b41' },
+  { id: 'grenade.mini', name: 'Mini grenade', fuse: 3, blast: 0.12, fragments: 75, reach: 11, kg: 0.25, tier: 2, tags: ['mil'], colour: '#3e4740' },
+  { id: 'grenade.egg', name: 'Egg grenade', fuse: 4, blast: 0.2, fragments: 88, reach: 13, kg: 0.4, tier: 0.3, tags: ['old', 'mil'], colour: '#5b5f45' },
+  { id: 'grenade.stick', name: 'Stick grenade', fuse: 5, blast: 0.3, fragments: 48, reach: 12, kg: 0.6, tier: 0.1, tags: ['old'], colour: '#6c5b41' },
 ];
 
 // id, name, fits, kg, tier, cells, what it changes
