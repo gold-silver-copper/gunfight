@@ -2,7 +2,7 @@
 // turns it by quarters and may mirror it, and every box, leaf, lamp and prop
 // goes through the same turn.
 
-import { GROUND, MAT, MATERIALS } from '../sim/materials.js';
+import { GROUND, MAT } from '../sim/materials.js';
 import { hang } from '../sim/doors.js';
 import { PROPS } from '../data/props.js';
 
@@ -152,5 +152,3 @@ export class Lay {
     }
   }
 }
-
-export const isTall = (m) => MATERIALS[m] !== undefined;

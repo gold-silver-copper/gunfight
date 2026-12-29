@@ -2,8 +2,7 @@
 // leaves zones behind: rooms with a name and a rectangle, for furniture, lamps
 // and the people who hold them.
 
-import { WALL_H } from './lay.js';
-import { Lay } from './lay.js';
+import { Lay, WALL_H } from './lay.js';
 import { PROPS } from '../data/props.js';
 
 const between = (rng, [a, b]) => rng.int(a, b);

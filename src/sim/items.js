@@ -463,3 +463,6 @@ export function refresh(world, person) {
     person.held = { item: item.id, long: d.long, barrel, support: d.long ? Math.min(0.38, barrel * 0.62) : 0.05, shape: d.shape, f, kg: world.items.weight(item) + (item.mag ? world.items.weight(world.items.get(item.mag)) : 0) };
   } else person.held = { item: item.id, long: d.kind === 'melee', barrel: d.length ?? 0.15, support: 0.15, shape: d.kind, f: null, kg: d.kg };
 }
+
+/** Whether an action fires straight from its feed, chambering nothing. */
+export const chamberless = (action) => action === 'open' || action === 'belt' || action === 'revolver' || action === 'break';
