@@ -74,11 +74,11 @@ export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36, 
 
 /**
  * Spreads a blast's energy through the matter within `radius` metres of its
- * middle, along rays, so that what stands in front shelters what is behind.
+ * middle, along `rays` rays, so that what stands in front shelters what is
+ * behind. Enough of them and a thin wall opens in one piece, not in holes.
  */
-export function burst(world, x, y, z, energy, radius) {
+export function burst(world, x, y, z, energy, radius, rays) {
   const v = world.vox;
-  const rays = 220;
   const share = energy / rays;
   let broken = 0;
   for (let i = 0; i < rays; i++) {

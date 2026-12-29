@@ -148,6 +148,8 @@ export class Lay {
     }
     for (let k = 0; k < 7; k++) {
       const a = rng.next() * 6.28, d = rng.range(0.35, 1), s = rng.range(0.22, 0.42), z = rng.range(2.05, 2.6);
+      // A branch out to each spray of leaves, so it hangs from something.
+      for (let q = r * 0.7; q < d; q += 0.03) vox.box(x + Math.cos(a) * q - 0.03, y + Math.sin(a) * q - 0.03, z + 0.03, x + Math.cos(a) * q + 0.03, y + Math.sin(a) * q + 0.03, z + 0.1, MAT.trunk);
       vox.drum(x + Math.cos(a) * d, y + Math.sin(a) * d, s, z, z + rng.range(0.15, 0.35), MAT.leaves);
     }
   }
