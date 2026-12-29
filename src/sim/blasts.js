@@ -156,7 +156,7 @@ export function explode(world, { x, y, z, charge, fragments = 0, reach = 12, by 
     else swing(world, d, ((mx - x) * -Math.sin(a) + (my - y) * Math.cos(a) >= 0 ? 1 : -1) * 7);
   }
   for (const l of world.lamps) if (l.on && Math.hypot(l.x - x, l.y - y) < 4.5 * size && world.vox.clear(x, y, 0.5, l.x, l.y, l.z - 0.1)) world.breakLamp(l, [0, 0, 2]);
-  burst(world, x, y, Math.max(z, 0.7), 1.15e6 * charge, 1.95 * size);
+  burst(world, x, y, Math.max(z, 0.7), 1.6e6 * charge, 1.95 * size);
   // Glass goes much further off than walls do.
   for (let i = 0; i < 48; i++) {
     const a = (i / 48) * Math.PI * 2;
