@@ -1,0 +1,219 @@
+// Loose matter: pieces of the world that fell away. Each is a small voxel grid
+// with a place, a turn and a spin. Pieces fall, knock about, and once they lie
+// still they become part of the still matter again.
+
+import { G } from '../core/math.js';
+import { MATERIALS } from './materials.js';
+import { RES, VOX } from './voxels.js';
+
+/** At most this many pieces move at once; the oldest are laid down. */
+const LIVE = 48;
+/** A piece is cut into parts no wider than this many voxels. */
+const WIDEST = 40;
+const SUB = 3;
+
+/** Lifts voxels out of the still matter as one or more falling pieces. */
+export function looseFrom(world, voxels) {
+  const v = world.vox;
+  const parts = new Map();
+  for (const p of voxels) {
+    const key = `${Math.floor(p[0] / WIDEST)},${Math.floor(p[1] / WIDEST)},${Math.floor(p[2] / WIDEST)}`;
+    let part = parts.get(key);
+    if (!part) parts.set(key, (part = []));
+    part.push([p[0], p[1], p[2], v.raw(p[0], p[1], p[2])]);
+  }
+  for (const p of voxels) v.set(p[0], p[1], p[2], 0);
+  for (const part of parts.values()) {
+    // A few crumbs are dust, not a body.
+    if (part.length < 6) {
+      const [x, y, z, m] = part[0];
+      world.emit({ kind: 'crumbs', x: x * VOX, y: y * VOX, z: (z - v.ground) * VOX, m: m & 127, count: part.length });
+      continue;
+    }
+    addPiece(world, part);
+  }
+  while (world.pieces.length > LIVE) settle(world, world.pieces.shift());
+}
+
+function addPiece(world, part) {
+  let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  let mass = 0;
+  const c = [0, 0, 0];
+  for (const p of part) {
+    const row = MATERIALS[p[3] & 127];
+    const kg = row.density * row.fill * VOX ** 3;
+    mass += kg;
+    for (let i = 0; i < 3; i++) {
+      lo[i] = Math.min(lo[i], p[i]);
+      hi[i] = Math.max(hi[i], p[i]);
+      c[i] += (p[i] + 0.5) * kg;
+    }
+  }
+  const mid = c.map((s) => s / mass);
+  const cells = part.map((p) => [p[0] + 0.5 - mid[0], p[1] + 0.5 - mid[1], p[2] + 0.5 - mid[2], p[3]]);
+  const size = hi.map((h, i) => (h - lo[i] + 1) * VOX);
+  const rng = world.rng;
+  const piece = {
+    id: world.nextId++,
+    x: mid[0] * VOX, y: mid[1] * VOX, z: (mid[2] - world.vox.ground) * VOX,
+    vx: rng.range(-0.3, 0.3), vy: rng.range(-0.3, 0.3), vz: 0,
+    q: [0, 0, 0, 1], w: [rng.range(-0.6, 0.6), rng.range(-0.6, 0.6), rng.range(-0.2, 0.2)],
+    mass, cells, size,
+    inertia: Math.max(1e-4, (mass * (size[0] ** 2 + size[1] ** 2 + size[2] ** 2)) / 18),
+    contacts: outer(cells), still: 0, age: 0, boxes: boxes(cells), version: 0, struck: 0,
+  };
+  world.pieces.push(piece);
+  return piece;
+}
+
+/** A spread of outermost cells, the points a piece touches the world with. */
+function outer(cells) {
+  const picks = new Map();
+  for (let i = 0; i < 26; i++) {
+    const h = 1 - (2 * (i + 0.5)) / 26, a = i * 2.399963, r = Math.sqrt(1 - h * h);
+    const d = [r * Math.cos(a), r * Math.sin(a), h];
+    let best = -Infinity, at = 0;
+    for (let k = 0; k < cells.length; k++) {
+      const s = cells[k][0] * d[0] + cells[k][1] * d[1] + cells[k][2] * d[2];
+      if (s > best) { best = s; at = k; }
+    }
+    picks.set(at, cells[at]);
+  }
+  return [...picks.values()].map((c) => [c[0] * VOX, c[1] * VOX, c[2] * VOX]);
+}
+
+/** Runs of like cells along x, so a piece is drawn with fewer boxes. */
+export function boxes(cells) {
+  const rows = [...cells].sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
+  const out = [];
+  let run = null;
+  for (const c of rows) {
+    if (run && run.y === c[1] && run.z === c[2] && run.m === c[3] && Math.abs(c[0] - run.x1 - 1) < 1e-3) run.x1 = c[0];
+    else out.push((run = { x0: c[0], x1: c[0], y: c[1], z: c[2], m: c[3] }));
+  }
+  return out.map((r) => ({
+    x: ((r.x0 + r.x1) / 2) * VOX, y: r.y * VOX, z: r.z * VOX,
+    sx: (r.x1 - r.x0 + 1) * VOX, sy: VOX, sz: VOX, m: r.m,
+  }));
+}
+
+export function rotate(q, p) {
+  const [x, y, z, w] = q;
+  const tx = 2 * (y * p[2] - z * p[1]), ty = 2 * (z * p[0] - x * p[2]), tz = 2 * (x * p[1] - y * p[0]);
+  return [p[0] + w * tx + y * tz - z * ty, p[1] + w * ty + z * tx - x * tz, p[2] + w * tz + x * ty - y * tx];
+}
+
+function spin(q, w, dt) {
+  const [x, y, z, s] = q;
+  const h = dt / 2;
+  const n = [
+    x + h * (w[0] * s + w[1] * z - w[2] * y), y + h * (w[1] * s + w[2] * x - w[0] * z),
+    z + h * (w[2] * s + w[0] * y - w[1] * x), s - h * (w[0] * x + w[1] * y + w[2] * z),
+  ];
+  const l = Math.hypot(...n);
+  return n.map((c) => c / l);
+}
+
+/** Moves every loose piece on by dt. */
+export function pieces(world, dt) {
+  const v = world.vox;
+  for (let i = world.pieces.length - 1; i >= 0; i--) {
+    const p = world.pieces[i];
+    p.age += dt;
+    const h = dt / SUB;
+    let touched = false;
+    for (let s = 0; s < SUB; s++) {
+      p.vz -= G * h;
+      p.x += p.vx * h;
+      p.y += p.vy * h;
+      p.z += p.vz * h;
+      p.q = spin(p.q, p.w, h);
+      for (const c of p.contacts) {
+        const r = rotate(p.q, c);
+        const x = p.x + r[0], y = p.y + r[1], z = p.z + r[2];
+        if (v.at(x, y, z) === 0) continue;
+        touched = true;
+        push(world, p, r, x, y, z);
+      }
+    }
+    // Falling on someone hurts by its momentum.
+    const fast = Math.hypot(p.vx, p.vy, p.vz);
+    if (fast > 2 && p.mass > 4 && p.struck < 6) crush(world, p, fast);
+    if (touched) {
+      p.vx *= 0.97; p.vy *= 0.97;
+      for (let k = 0; k < 3; k++) p.w[k] *= 0.94;
+    }
+    const slow = fast < 0.25 && Math.hypot(...p.w) < 0.6;
+    p.still = touched && slow ? p.still + dt : 0;
+    if (p.still > 0.35 || p.age > 8) {
+      world.pieces.splice(i, 1);
+      settle(world, p);
+    }
+  }
+}
+
+/** Pushes one touching point out of the matter, with friction. */
+function push(world, p, r, x, y, z) {
+  const v = world.vox;
+  let nx = 0, ny = 0, nz = 0;
+  const e = VOX * 1.5;
+  if (v.at(x + e, y, z) === 0) nx += 1;
+  if (v.at(x - e, y, z) === 0) nx -= 1;
+  if (v.at(x, y + e, z) === 0) ny += 1;
+  if (v.at(x, y - e, z) === 0) ny -= 1;
+  if (v.at(x, y, z + e) === 0) nz += 1;
+  if (v.at(x, y, z - e) === 0) nz -= 1;
+  const l = Math.hypot(nx, ny, nz);
+  if (l === 0) nz = 1;
+  else { nx /= l; ny /= l; nz /= l; }
+  const w = p.w;
+  const cvx = p.vx + w[1] * r[2] - w[2] * r[1];
+  const cvy = p.vy + w[2] * r[0] - w[0] * r[2];
+  const cvz = p.vz + w[0] * r[1] - w[1] * r[0];
+  const vn = cvx * nx + cvy * ny + cvz * nz;
+  p.x += nx * VOX * 0.25;
+  p.y += ny * VOX * 0.25;
+  p.z += nz * VOX * 0.25;
+  if (vn >= 0) return;
+  const rn = [r[1] * nz - r[2] * ny, r[2] * nx - r[0] * nz, r[0] * ny - r[1] * nx];
+  const k = 1 / p.mass + (rn[0] ** 2 + rn[1] ** 2 + rn[2] ** 2) / p.inertia;
+  const j = (-(1 + (vn < -1 ? 0.2 : 0)) * vn) / k;
+  let tx = cvx - vn * nx, ty = cvy - vn * ny, tz = cvz - vn * nz;
+  const tl = Math.hypot(tx, ty, tz) || 1;
+  const f = Math.min(0.6 * j, (tl / k) * 0.8) / tl;
+  const jx = nx * j - tx * f, jy = ny * j - ty * f, jz = nz * j - tz * f;
+  p.vx += jx / p.mass; p.vy += jy / p.mass; p.vz += jz / p.mass;
+  w[0] += (r[1] * jz - r[2] * jy) / p.inertia;
+  w[1] += (r[2] * jx - r[0] * jz) / p.inertia;
+  w[2] += (r[0] * jy - r[1] * jx) / p.inertia;
+  if (vn < -1.5 && p.struck < 12) {
+    p.struck++;
+    world.emit({ kind: 'thud', x, y, z, m: p.cells[0][3] & 127, mass: p.mass, speed: -vn });
+  }
+}
+
+function crush(world, p, speed) {
+  for (const who of world.people) {
+    if (who.state === 'dead' || p.z > who.z + 1.8 || p.z < who.z) continue;
+    const reach = Math.max(p.size[0], p.size[1]) / 2 + 0.2;
+    if (Math.hypot(who.x - p.x, who.y - p.y) > reach) continue;
+    p.struck = 99;
+    world.hurt(who, { damage: Math.min(70, (p.mass * speed) / 6), part: 'head', x: p.x, y: p.y, z: p.z, cause: 'falling debris', bleed: 0.3 });
+  }
+}
+
+/** Lays a piece down: its cells become still matter where they lie. */
+export function settle(world, p) {
+  const v = world.vox;
+  let laid = 0;
+  for (const c of p.cells) {
+    // Broken things pack down: a third of a light piece is lost as dust.
+    const r = rotate(p.q, [c[0] * VOX, c[1] * VOX, c[2] * VOX]);
+    const x = Math.floor((p.x + r[0]) * RES), y = Math.floor((p.y + r[1]) * RES);
+    const z = Math.floor((p.z + r[2]) * RES) + v.ground;
+    if (z < v.ground || v.raw(x, y, z) !== 0) continue;
+    v.set(x, y, z, c[3]);
+    laid++;
+  }
+  world.emit({ kind: 'settled', x: p.x, y: p.y, z: p.z, m: p.cells[0][3] & 127, count: laid });
+}

@@ -1,0 +1,317 @@
+// The walking grid, read from the matter: quarter-metre cells, each open, low
+// (to be vaulted) or shut. Feet collide with a finer grid of eighths.
+
+import { RES } from './voxels.js';
+
+/** Fine cells a metre, for bodies; and coarse ones, for routes. */
+export const FINE = 8;
+export const CELL = 4;
+const BODY = 0.25;
+
+export const OPEN = 0, LOW = 1, SHUT = 2;
+const STEP_TOP = Math.round(0.3 * RES), VAULT_TOP = Math.round(1.05 * RES), HEAD = Math.round(1.8 * RES);
+
+export class Nav {
+  constructor(vox) {
+    this.vox = vox;
+    this.fw = vox.nx / (RES / FINE);
+    this.fh = vox.ny / (RES / FINE);
+    this.fine = new Uint8Array(this.fw * this.fh);
+    /** The ground's height under each fine cell (cm, craters and ditches). */
+    this.level = new Int8Array(this.fw * this.fh);
+    this.w = this.fw / (FINE / CELL);
+    this.h = this.fh / (FINE / CELL);
+    this.way = new Uint8Array(this.w * this.h);
+    this.version = 0;
+    const n = this.w * this.h;
+    this.cost = new Float32Array(n);
+    this.from = new Int32Array(n);
+    this.mark = new Uint32Array(n);
+    this.done = new Uint32Array(n);
+    this.turn = 0;
+    for (let i = 0; i < vox.bx * vox.by; i++) this.column(i);
+    vox.columns.clear();
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) this.widen(x, y);
+  }
+
+  /** Reads one brick column's four fine cells from the matter. */
+  column(i) {
+    const v = this.vox;
+    const bx = i % v.bx, by = (i / v.bx) | 0;
+    const g = v.ground;
+    let any = false;
+    for (let bz = g >> 3; bz < v.bz; bz++) if (v.index[v.brickAt(bx, by, bz)] !== 0) any = true;
+    const top = v.index[v.brickAt(bx, by, (g >> 3) - 1)];
+    for (let cy = 0; cy < 2; cy++) {
+      for (let cx = 0; cx < 2; cx++) {
+        const fi = bx * 2 + cx + this.fw * (by * 2 + cy);
+        const x0 = bx * 8 + cx * 4, y0 = by * 8 + cy * 4;
+        this.level[fi] = top < 0 ? 0 : Math.round(this.vox.floor((x0 + 2) / RES, (y0 + 2) / RES) * 100);
+        if (!any) {
+          this.fine[fi] = OPEN;
+          continue;
+        }
+        let low = 0, high = 0;
+        for (let z = g + STEP_TOP; z < g + HEAD; z++) {
+          let here = 0;
+          for (let k = 0; k < 16; k++) if (v.raw(x0 + (k & 3), y0 + (k >> 2), z) !== 0) here++;
+          if (here === 0) continue;
+          if (z < g + VAULT_TOP) low += here;
+          else high += here;
+        }
+        this.fine[fi] = high >= 5 ? SHUT : low >= 5 ? LOW : OPEN;
+      }
+    }
+  }
+
+  /** What a body's width makes of a route cell. */
+  widen(x, y) {
+    let worst = OPEN;
+    const x0 = x * 2 - 1, y0 = y * 2 - 1;
+    for (let b = y0; b < y0 + 4; b++) {
+      for (let a = x0; a < x0 + 4; a++) {
+        if (a < 0 || b < 0 || a >= this.fw || b >= this.fh) return void (this.way[x + this.w * y] = SHUT);
+        const f = this.fine[a + this.fw * b];
+        if (f > worst) worst = f;
+      }
+    }
+    this.way[x + this.w * y] = worst;
+  }
+
+  /** Catches up with what changed in the matter. */
+  follow() {
+    const { columns, bx } = this.vox;
+    if (columns.size === 0) return;
+    for (const i of columns) {
+      this.column(i);
+      const x = i % bx, y = (i / bx) | 0;
+      for (let b = y - 1; b <= y + 1; b++) {
+        for (let a = x - 1; a <= x + 1; a++) if (a >= 0 && b >= 0 && a < this.w && b < this.h) this.widen(a, b);
+      }
+    }
+    columns.clear();
+    this.version++;
+  }
+
+  fineAt(x, y) {
+    const a = Math.floor(x * FINE), b = Math.floor(y * FINE);
+    return a < 0 || b < 0 || a >= this.fw || b >= this.fh ? SHUT : this.fine[a + this.fw * b];
+  }
+
+  levelAt(x, y) {
+    const a = Math.floor(x * FINE), b = Math.floor(y * FINE);
+    return a < 0 || b < 0 || a >= this.fw || b >= this.fh ? 0 : this.level[a + this.fw * b] / 100;
+  }
+
+  wayAt(x, y) {
+    const a = Math.floor(x * CELL), b = Math.floor(y * CELL);
+    return a < 0 || b < 0 || a >= this.w || b >= this.h ? SHUT : this.way[a + this.w * b];
+  }
+
+  /**
+   * Moves a circle out of cells at least as shut as `least`. Returns the
+   * place it can have.
+   */
+  slide(x, y, r, least = LOW) {
+    for (let pass = 0; pass < 3; pass++) {
+      const x0 = Math.floor((x - r) * FINE), x1 = Math.floor((x + r) * FINE);
+      const y0 = Math.floor((y - r) * FINE), y1 = Math.floor((y + r) * FINE);
+      let deep = 0, px = 0, py = 0;
+      for (let b = y0; b <= y1; b++) {
+        for (let a = x0; a <= x1; a++) {
+          const f = a < 0 || b < 0 || a >= this.fw || b >= this.fh ? SHUT : this.fine[a + this.fw * b];
+          if (f < least) continue;
+          const nx = Math.max(a / FINE, Math.min(x, (a + 1) / FINE)), ny = Math.max(b / FINE, Math.min(y, (b + 1) / FINE));
+          let dx = x - nx, dy = y - ny;
+          let d = Math.hypot(dx, dy);
+          if (d >= r) continue;
+          if (d < 1e-6) {
+            dx = x - (a + 0.5) / FINE;
+            dy = y - (b + 0.5) / FINE;
+            d = Math.hypot(dx, dy) || 1;
+            if (r > deep) { deep = r; px = dx / d; py = dy / d; }
+          } else if (r - d > deep) {
+            deep = r - d; px = dx / d; py = dy / d;
+          }
+        }
+      }
+      if (deep === 0) break;
+      x += px * (deep + 1e-4);
+      y += py * (deep + 1e-4);
+    }
+    return [x, y];
+  }
+
+  /** The nearest walkable cell's middle to a point, within `reach` metres. */
+  near(x, y, reach = 3) {
+    const cx = Math.floor(x * CELL), cy = Math.floor(y * CELL);
+    const most = Math.ceil(reach * CELL);
+    for (let r = 0; r <= most; r++) {
+      let best = null, far = Infinity;
+      for (let b = cy - r; b <= cy + r; b++) {
+        for (let a = cx - r; a <= cx + r; a++) {
+          if (Math.max(Math.abs(a - cx), Math.abs(b - cy)) !== r) continue;
+          if (a < 0 || b < 0 || a >= this.w || b >= this.h || this.way[a + this.w * b] !== OPEN) continue;
+          const d = Math.hypot((a + 0.5) / CELL - x, (b + 0.5) / CELL - y);
+          if (d < far) { far = d; best = [(a + 0.5) / CELL, (b + 0.5) / CELL]; }
+        }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+
+  /**
+   * A route from (ax, ay) to (bx, by): points in metres, the last the goal,
+   * or null. `price(cellX, cellY)` adds to a cell's cost; low cover costs
+   * `vault` cells to cross. The search gives up after `most` cells.
+   */
+  route(ax, ay, bx, by, { price = null, vault = 5, most = 40000 } = {}) {
+    const start = this.near(ax, ay, 1.5), goal = this.near(bx, by, 2.5);
+    if (!start || !goal) return null;
+    const { w, h, way, cost, from, mark, done } = this;
+    const turn = ++this.turn;
+    const s = Math.floor(start[0] * CELL) + w * Math.floor(start[1] * CELL);
+    const gx = Math.floor(goal[0] * CELL), gy = Math.floor(goal[1] * CELL);
+    const g = gx + w * gy;
+    const guess = (i) => {
+      const dx = Math.abs((i % w) - gx), dy = Math.abs(((i / w) | 0) - gy);
+      return Math.max(dx, dy) + 0.4142 * Math.min(dx, dy);
+    };
+    const heap = new Heap();
+    cost[s] = 0; from[s] = -1; mark[s] = turn;
+    heap.push(s, guess(s));
+    let looked = 0;
+    while (heap.size > 0) {
+      const i = heap.pop();
+      if (done[i] === turn) continue;
+      done[i] = turn;
+      if (i === g) return this.trace(g, bx, by);
+      if (++looked > most) return null;
+      const x = i % w, y = (i / w) | 0;
+      for (let k = 0; k < 8; k++) {
+        const a = x + DX[k], b = y + DY[k];
+        if (a < 0 || b < 0 || a >= w || b >= h) continue;
+        const j = a + w * b;
+        const c = way[j];
+        if (c === SHUT || done[j] === turn) continue;
+        if (k > 3 && (way[x + w * b] !== OPEN || way[a + w * y] !== OPEN)) continue;
+        let step = k > 3 ? 1.4142 : 1;
+        if (c === LOW) step += vault;
+        if (price) step += price(a, b);
+        const total = cost[i] + step;
+        if (mark[j] === turn && total >= cost[j]) continue;
+        mark[j] = turn; cost[j] = total; from[j] = i;
+        heap.push(j, total + guess(j));
+      }
+    }
+    return null;
+  }
+
+  trace(end, bx, by) {
+    const cells = [];
+    for (let i = end; i >= 0; i = this.from[i]) cells.push(i);
+    cells.reverse();
+    const at = (i) => [((i % this.w) + 0.5) / CELL, (((i / this.w) | 0) + 0.5) / CELL];
+    // Keep only the corners a straight walk cannot cut.
+    const out = [];
+    let a = 0;
+    while (a < cells.length - 1) {
+      let b = Math.min(cells.length - 1, a + 24);
+      while (b > a + 1 && !this.straight(at(cells[a]), at(cells[b]))) b--;
+      out.push(at(cells[b]));
+      a = b;
+    }
+    if (this.wayAt(bx, by) === OPEN && out.length > 0) out[out.length - 1] = [bx, by];
+    return out.length > 0 ? out : [[bx, by]];
+  }
+
+  /** Whether a body can walk the straight line between two points. */
+  straight(p, q) {
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const n = Math.ceil(l * CELL * 2);
+    for (let i = 0; i <= n; i++) {
+      const t = n === 0 ? 0 : i / n;
+      if (this.wayAt(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t) !== OPEN) return false;
+    }
+    return true;
+  }
+
+  /** Every cell that can be walked to from a point, as a mask. */
+  flood(x, y, { vault = true } = {}) {
+    const seen = new Uint8Array(this.w * this.h);
+    const s = this.near(x, y, 2);
+    if (!s) return seen;
+    const list = [Math.floor(s[0] * CELL) + this.w * Math.floor(s[1] * CELL)];
+    seen[list[0]] = 1;
+    while (list.length > 0) {
+      const i = list.pop();
+      const cx = i % this.w, cy = (i / this.w) | 0;
+      for (let k = 0; k < 4; k++) {
+        const a = cx + DX[k], b = cy + DY[k];
+        if (a < 0 || b < 0 || a >= this.w || b >= this.h) continue;
+        const j = a + this.w * b;
+        if (seen[j] || this.way[j] === SHUT || (!vault && this.way[j] === LOW)) continue;
+        seen[j] = 1;
+        list.push(j);
+      }
+    }
+    return seen;
+  }
+
+  reached(mask, x, y) {
+    const a = Math.floor(x * CELL), b = Math.floor(y * CELL);
+    return a >= 0 && b >= 0 && a < this.w && b < this.h && mask[a + this.w * b] === 1;
+  }
+}
+
+const DX = [1, -1, 0, 0, 1, 1, -1, -1];
+const DY = [0, 0, 1, -1, 1, -1, 1, -1];
+
+/** A binary heap of (item, key), least key first. */
+class Heap {
+  constructor() {
+    this.items = [];
+    this.keys = [];
+  }
+
+  get size() {
+    return this.items.length;
+  }
+
+  push(item, key) {
+    const { items, keys } = this;
+    let i = items.length;
+    items.push(item);
+    keys.push(key);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (keys[p] <= key) break;
+      items[i] = items[p]; keys[i] = keys[p];
+      i = p;
+    }
+    items[i] = item; keys[i] = key;
+  }
+
+  pop() {
+    const { items, keys } = this;
+    const top = items[0];
+    const item = items.pop(), key = keys.pop();
+    const n = items.length;
+    if (n > 0) {
+      let i = 0;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= n) break;
+        if (c + 1 < n && keys[c + 1] < keys[c]) c++;
+        if (keys[c] >= key) break;
+        items[i] = items[c]; keys[i] = keys[c];
+        i = c;
+      }
+      items[i] = item; keys[i] = key;
+    }
+    return top;
+  }
+}
+
+export const RADIUS = BODY;

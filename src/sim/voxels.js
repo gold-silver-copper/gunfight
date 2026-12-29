@@ -1,0 +1,224 @@
+// The still matter: 32 voxels a metre, kept as sparse bricks of 8 x 8 x 8.
+// A brick is absent (0), one material throughout (negative), or a slot in the
+// shared store (positive). Rounds, eyes, ears, feet and the picture all read
+// this one grid.
+
+import { OPAQUE } from './materials.js';
+
+export const RES = 32;
+export const VOX = 1 / RES;
+export const BRICK = 8;
+/** Earth below the ground's surface (m); craters and ditches are cut in it. */
+export const DEPTH = 0.75;
+/** Matter stands no higher than this over the ground (m). */
+export const TOP = 3;
+export const CRACK = 128;
+const NUDGE = 1e-4;
+
+export class Voxels {
+  /** An empty world w by h metres with solid earth under it. */
+  constructor(w, h, earth) {
+    this.bx = Math.ceil((w * RES) / BRICK);
+    this.by = Math.ceil((h * RES) / BRICK);
+    this.bz = Math.ceil(((DEPTH + TOP) * RES) / BRICK);
+    this.nx = this.bx * BRICK;
+    this.ny = this.by * BRICK;
+    this.nz = this.bz * BRICK;
+    this.w = this.nx * VOX;
+    this.h = this.ny * VOX;
+    this.ground = Math.round(DEPTH * RES);
+    this.index = new Int32Array(this.bx * this.by * this.bz);
+    this.store = new Uint8Array(512 * 4096);
+    this.used = 1;
+    this.free = [];
+    /** Bricks changed since the picture last read them. */
+    this.dirty = new Set();
+    /** Brick columns changed since the walking grid last read them. */
+    this.columns = new Set();
+    this.index.fill(-earth, 0, this.bx * this.by * (this.ground / BRICK));
+    this.edits = 0;
+  }
+
+  brickAt(bx, by, bz) {
+    return bx + this.bx * (by + this.by * bz);
+  }
+
+  /** The material at voxel (x, y, z), its crack bit included; 0 is air. */
+  raw(x, y, z) {
+    if (x < 0 || y < 0 || z < 0 || x >= this.nx || y >= this.ny || z >= this.nz) return 0;
+    const slot = this.index[(x >> 3) + this.bx * ((y >> 3) + this.by * (z >> 3))];
+    if (slot === 0) return 0;
+    if (slot < 0) return -slot;
+    return this.store[slot * 512 + (x & 7) + 8 * ((y & 7) + 8 * (z & 7))];
+  }
+
+  get(x, y, z) {
+    return this.raw(x, y, z) & 127;
+  }
+
+  /** The material at a place in metres, z over the ground's surface. */
+  at(x, y, z) {
+    return this.get(Math.floor(x * RES), Math.floor(y * RES), Math.floor(z * RES) + this.ground);
+  }
+
+  slotFor(brick) {
+    const now = this.index[brick];
+    if (now > 0) return now;
+    let slot = this.free.pop();
+    if (slot === undefined) {
+      slot = this.used++;
+      if (this.used * 512 > this.store.length) {
+        const grown = new Uint8Array(this.store.length * 2);
+        grown.set(this.store);
+        this.store = grown;
+      }
+    }
+    this.store.fill(now < 0 ? -now : 0, slot * 512, slot * 512 + 512);
+    this.index[brick] = slot;
+    return slot;
+  }
+
+  set(x, y, z, m) {
+    if (x < 0 || y < 0 || z < 0 || x >= this.nx || y >= this.ny || z >= this.nz) return;
+    const brick = (x >> 3) + this.bx * ((y >> 3) + this.by * (z >> 3));
+    const now = this.index[brick];
+    if (now <= 0 && -now === m) return;
+    const slot = this.slotFor(brick);
+    const cell = slot * 512 + (x & 7) + 8 * ((y & 7) + 8 * (z & 7));
+    if (this.store[cell] === m) return;
+    this.store[cell] = m;
+    this.edits++;
+    this.dirty.add(brick);
+    this.columns.add((x >> 3) + this.bx * (y >> 3));
+  }
+
+  /** Fills a box given in voxels, high ends left out. */
+  fill(x0, y0, z0, x1, y1, z1, m) {
+    x0 = Math.max(0, x0); y0 = Math.max(0, y0); z0 = Math.max(0, z0);
+    x1 = Math.min(this.nx, x1); y1 = Math.min(this.ny, y1); z1 = Math.min(this.nz, z1);
+    if (x0 >= x1 || y0 >= y1 || z0 >= z1) return;
+    for (let bz = z0 >> 3; bz <= (z1 - 1) >> 3; bz++) {
+      for (let by = y0 >> 3; by <= (y1 - 1) >> 3; by++) {
+        for (let bx = x0 >> 3; bx <= (x1 - 1) >> 3; bx++) {
+          const ax = Math.max(x0, bx * 8), ex = Math.min(x1, bx * 8 + 8);
+          const ay = Math.max(y0, by * 8), ey = Math.min(y1, by * 8 + 8);
+          const az = Math.max(z0, bz * 8), ez = Math.min(z1, bz * 8 + 8);
+          const brick = this.brickAt(bx, by, bz);
+          if ((ex - ax) * (ey - ay) * (ez - az) === 512) {
+            if (this.index[brick] > 0) this.free.push(this.index[brick]);
+            this.index[brick] = -m;
+          } else {
+            const base = this.slotFor(brick) * 512;
+            for (let z = az; z < ez; z++) {
+              for (let y = ay; y < ey; y++) {
+                const row = base + 8 * ((y & 7) + 8 * (z & 7));
+                this.store.fill(m, row + (ax & 7), row + (ax & 7) + ex - ax);
+              }
+            }
+          }
+          this.dirty.add(brick);
+          this.columns.add(bx + this.bx * by);
+        }
+      }
+    }
+    this.edits++;
+  }
+
+  /** Fills a box in metres (z over the ground), at least one voxel thick. */
+  box(x0, y0, z0, x1, y1, z1, m) {
+    const lo = (v) => Math.round(v * RES);
+    const ax = lo(x0), ay = lo(y0), az = lo(z0);
+    this.fill(ax, ay, az + this.ground, Math.max(ax + 1, lo(x1)), Math.max(ay + 1, lo(y1)), Math.max(az + 1, lo(z1)) + this.ground, m);
+  }
+
+  /** An upright cylinder in metres. */
+  drum(cx, cy, r, z0, z1, m) {
+    const g = this.ground;
+    const a = Math.floor((cx - r) * RES), b = Math.ceil((cx + r) * RES);
+    const c = Math.floor((cy - r) * RES), d = Math.ceil((cy + r) * RES);
+    const r2 = (r * RES) ** 2;
+    for (let y = c; y <= d; y++) {
+      for (let x = a; x <= b; x++) {
+        if ((x + 0.5 - cx * RES) ** 2 + (y + 0.5 - cy * RES) ** 2 > r2) continue;
+        for (let z = Math.round(z0 * RES); z < Math.round(z1 * RES); z++) this.set(x, y, z + g, m);
+      }
+    }
+  }
+
+  /**
+   * Walks the matter along a ray in metres (`d` a unit vector), calling
+   * visit(material, tIn, tOut, x, y, z) for each solid voxel until it returns
+   * true or `most` metres are passed. Returns the distance reached, or `most`.
+   */
+  walk(ox, oy, oz, dx, dy, dz, most, visit) {
+    const g = this.ground;
+    const px = ox * RES, py = oy * RES, pz = oz * RES + g;
+    const ix = dx === 0 ? Infinity : 1 / dx, iy = dy === 0 ? Infinity : 1 / dy, iz = dz === 0 ? Infinity : 1 / dz;
+    const end = most * RES;
+    let t = 0;
+    // Come down to the top of the matter if the ray starts over it.
+    if (pz >= this.nz) {
+      if (dz >= 0) return most;
+      t = (this.nz - pz) * iz + NUDGE;
+    }
+    const { nx, ny, nz, bx, by, index, store } = this;
+    for (let guard = 0; guard < 20000 && t < end; guard++) {
+      const x = Math.floor(px + dx * t), y = Math.floor(py + dy * t), z = Math.floor(pz + dz * t);
+      if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) return most;
+      const slot = index[(x >> 3) + bx * ((y >> 3) + by * (z >> 3))];
+      let size = 1, m = 0;
+      if (slot === 0) size = 8;
+      else m = slot < 0 ? -slot : store[slot * 512 + (x & 7) + 8 * ((y & 7) + 8 * (z & 7))] & 127;
+      const cx = size === 8 ? x & ~7 : x, cy = size === 8 ? y & ~7 : y, cz = size === 8 ? z & ~7 : z;
+      const tx = dx === 0 ? Infinity : ((dx > 0 ? cx + size : cx) - px) * ix;
+      const ty = dy === 0 ? Infinity : ((dy > 0 ? cy + size : cy) - py) * iy;
+      const tz = dz === 0 ? Infinity : ((dz > 0 ? cz + size : cz) - pz) * iz;
+      const out = Math.max(t, Math.min(tx, ty, tz));
+      if (m !== 0 && visit(m, t * VOX, Math.min(out, end) * VOX, x, y, z)) return t * VOX;
+      t = out + NUDGE;
+    }
+    return most;
+  }
+
+  /** How far a look goes before opaque matter stops it (m). */
+  see(ox, oy, oz, dx, dy, dz, most) {
+    return this.walk(ox, oy, oz, dx, dy, dz, most, (m) => OPAQUE[m] === 1);
+  }
+
+  /** Whether nothing opaque stands between two points. */
+  clear(ax, ay, az, bx, by, bz) {
+    const dx = bx - ax, dy = by - ay, dz = bz - az;
+    const l = Math.hypot(dx, dy, dz);
+    if (l < 1e-6) return true;
+    return this.see(ax, ay, az, dx / l, dy / l, dz / l, l) >= l - 1e-6;
+  }
+
+  /**
+   * The first solid voxel along a ray: { t, m, x, y, z, nx, ny, nz } with the
+   * face's normal, or null.
+   */
+  hit(ox, oy, oz, dx, dy, dz, most) {
+    let found = null;
+    this.walk(ox, oy, oz, dx, dy, dz, most, (m, t, _out, x, y, z) => {
+      found = { t, m, x, y, z, ...this.face(ox, oy, oz, dx, dy, dz, x, y, z) };
+      return true;
+    });
+    return found;
+  }
+
+  /** The normal of the face by which a ray enters voxel (x, y, z). */
+  face(ox, oy, oz, dx, dy, dz, x, y, z) {
+    const near = (o, d, c) => (d === 0 ? -Infinity : ((d > 0 ? c : c + 1) - o) / d);
+    const tx = near(ox * RES, dx, x), ty = near(oy * RES, dy, y), tz = near(oz * RES + this.ground, dz, z);
+    if (tx >= ty && tx >= tz) return { nx: -Math.sign(dx), ny: 0, nz: 0 };
+    if (ty >= tz) return { nx: 0, ny: -Math.sign(dy), nz: 0 };
+    return { nx: 0, ny: 0, nz: -Math.sign(dz) };
+  }
+
+  /** The height of the ground's surface under a point (m), craters counted. */
+  floor(x, y) {
+    const vx = Math.floor(x * RES), vy = Math.floor(y * RES);
+    for (let z = this.ground - 1; z >= 0; z--) if (this.raw(vx, vy, z) !== 0) return (z + 1 - this.ground) * VOX;
+    return -DEPTH;
+  }
+}
