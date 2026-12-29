@@ -31,7 +31,7 @@ export function icon(world, item) {
   const k = Math.min((w * 2 - 14) / (x1 - x0), (hh * 2 - 20) / (y1 - y0), 900);
   const ox = w - ((x0 + x1) / 2) * k, oy = hh + ((y0 + y1) / 2) * k;
   for (const [a, h, c] of boxes.sort((p, q) => (top ? p[0][2] - q[0][2] : q[0][1] - p[0][1]))) {
-    const rgb = c.map((n) => Math.round(255 * Math.min(1, n * 1.5 + 0.09)));
+    const rgb = c.map((n) => Math.round(255 * Math.min(1, n ** 0.75 * 0.95 + 0.07)));
     g.fillStyle = `rgb(${rgb})`;
     const px = ox + (a[0] - h[0]) * k, py = oy - (a[v] + h[v]) * k, pw = Math.max(2, h[0] * 2 * k), ph = Math.max(2, h[v] * 2 * k);
     g.fillRect(px, py, pw, ph);

@@ -98,11 +98,13 @@ const float RES = 32.0;
 bool walk(vec3 o, vec3 d, float t, float most, int steps, bool clearToo, out ivec3 cell, out int raw, out float at, out int axis) {
   vec3 inv = 1.0 / d;
   vec3 up = step(0.0, d);
+  // Cells are read a hair ahead, so a ray lying on an edge always moves on.
+  vec3 ahead = (up * 2.0 - 1.0) * 0.003;
   axis = 2;
   for (int i = 0; i < steps; i++) {
     if (t > most) return false;
     vec3 p = o + d * t;
-    ivec3 v = ivec3(floor(p));
+    ivec3 v = ivec3(floor(p + ahead));
     if (any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, uSize))) return false;
     int s = texelFetch(uIndex, v >> 3, 0).r;
     float size = 1.0;
@@ -121,7 +123,7 @@ bool walk(vec3 o, vec3 d, float t, float most, int steps, bool clearToo, out ive
     vec3 e = (c + up * size - o) * inv;
     float n = min(e.x, min(e.y, e.z));
     axis = e.x == n ? 0 : e.y == n ? 1 : 2;
-    t = max(t, n) + 0.004;
+    t = max(t, n);
   }
   return false;
 }
@@ -225,12 +227,14 @@ void main() {
   float face = dot(n, uSunDir);
   if (uSun.r + uSun.g + uSun.b > 0.02 && face > 0.02) {
     float free = 1.0;
-    if (uQuality > 0) {
+    // Without walls' shadows a roof's would float: then only what is under one is shaded.
+    if (uQuality == 0) free = roofed ? 0.0 : 1.0;
+    else {
       ivec3 sv; int sr; float sa; int sx;
       vec3 so = p + n * 0.6 + uSunDir * 0.3;
       if (walk(so, uSunDir, 0.0, 420.0, uQuality > 1 ? 110 : 56, false, sv, sr, sa, sx)) free = 0.0;
     }
-    if (free > 0.0) {
+    if (free > 0.0 && uQuality > 0) {
       // Out over the walls' tops: is there a roof where the ray leaves?
       float up = (2.75 - w.z) / max(0.05, uSunDir.z);
       if (up > 0.0) {
@@ -245,7 +249,7 @@ void main() {
   if (shine > 0.05) c += lit * shine * 0.10 * (0.4 + hash(v / 2));
   c += tone(0, m) * glow * (isGround ? 0.0 : 1.4);
   if (pane > 0.5) c = c * vec3(0.86, 0.94, 0.95) + vec3(0.05, 0.07, 0.075) * lit;
-  oColour = vec4(finish(c, w.xy, s, axis == 2 && !isGround ? 0.5 : 0.36), 1.0);
+  oColour = vec4(finish(c, w.xy, s, axis == 2 && !isGround ? 0.54 : 0.42), 1.0);
   gl_FragDepth = depthOf(w.z);
 }`;
 
