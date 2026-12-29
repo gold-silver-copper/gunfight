@@ -1,5 +1,7 @@
 // The page in a real browser, played with real keys and a real mouse.
 
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
@@ -75,13 +77,17 @@ test('a journey is saved, and comes back after the page is opened again', async 
   await page.keyboard.press('F5');
   await expect(page.locator('.notes')).toContainText('JOURNEY SAVED');
   const was = await status(page);
-  page.on('dialog', (d) => d.accept());
+  const context = page.context();
+  await page.close();
+  page = await context.newPage();
+  const reopened = watch(page);
   await page.goto('./');
   await page.locator('#continue').click();
   await expect.poll(async () => (await status(page)).kind).toBe('days');
   const now = await status(page);
   expect(Math.abs(now.me.x - was.me.x)).toBeLessThan(2);
   expect(now.gun).toBe(was.gun);
+  expect(reopened).toEqual([]);
   expect(errors).toEqual([]);
 });
 
@@ -177,17 +183,25 @@ test('the pages are reached, a key is bound afresh, and it works', async ({ page
   expect(errors).toEqual([]);
 });
 
-test('the game opens with no connection once it has been seen', async ({ page, context }) => {
+test('the game opens with no connection once it has been seen', async ({ page, context, browserName }) => {
   await light(page);
   // Another app at the same address, whose shelf is there first.
   await page.addInitScript(() => caches.open('neighbour-1').then((c) => c.put('/neighbour', new Response('theirs'))));
-  await page.goto('./');
-  await page.evaluate(() => navigator.serviceWorker.ready.then((r) => new Promise((done) => {
-    if (r.active?.state === 'activated') return done();
-    (r.active ?? r.installing).addEventListener('statechange', (e) => { if (e.target.state === 'activated') done(); });
-  })));
-  expect(await page.evaluate(async () => [(await navigator.serviceWorker.ready).scope, (await caches.keys()).sort()])).toEqual(['http://localhost:8080/gunfight/', ['gunfight-1', 'neighbour-1']]);
-  await context.setOffline(true);
+  // Stop the server for WebKit: its emulated offline mode aborts the reload.
+  const server = browserName === 'webkit' && spawn('python3', ['-u', '-m', 'http.server', '8081', '--bind', '127.0.0.1', '--directory', '_site']);
+  const scope = server ? 'http://localhost:8081/gunfight/' : 'http://localhost:8080/gunfight/';
+  try {
+    if (server) await once(server.stdout, 'data');
+    await page.goto(scope);
+    await page.evaluate(() => navigator.serviceWorker.ready.then((r) => new Promise((done) => {
+      if (r.active?.state === 'activated') return done();
+      (r.active ?? r.installing).addEventListener('statechange', (e) => { if (e.target.state === 'activated') done(); });
+    })));
+    expect(await page.evaluate(async () => [(await navigator.serviceWorker.ready).scope, (await caches.keys()).sort()])).toEqual([scope, ['gunfight-1', 'neighbour-1']]);
+  } finally {
+    if (server && server.kill()) await once(server, 'exit');
+  }
+  if (!server) await context.setOffline(true);
   await page.reload();
   await expect(page.locator('#new-journey')).toBeVisible();
   await page.locator('#quick').click();
