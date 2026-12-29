@@ -44,15 +44,25 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
+        with: { ref: "${{ github.event.pull_request.base.sha }}", path: base }
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
-      - name: Bot fights in every quick-play theme
+      - name: Bot fights in every quick-play theme, here and on the base
         run: |
           mkdir -p artifacts
-          for theme in open cqb office home warehouse compound market; do
-            for seed in 1 2 3; do node tools/sim.mjs quick --seed $seed --theme $theme --seconds 90 | tee -a artifacts/fights.jsonl; done
+          for tree in . base; do
+            [ -d $tree/tools ] || continue
+            out=artifacts/fights${tree#.}.jsonl
+            for theme in open cqb office home warehouse compound market; do
+              for seed in 1 2 3; do node $tree/tools/sim.mjs quick --seed $seed --theme $theme --seconds 90 >> $out; done
+            done
+            for day in 1 5 9; do node $tree/tools/sim.mjs days --seed 4 --day $day --seconds 90 >> $out; done
+            node $tree/tools/bank.mjs artifacts/sounds${tree#.} && (cd artifacts/sounds${tree#.} && sha256sum * > ../sounds${tree#.}.txt); rm -r artifacts/sounds${tree#.}
           done
-          for day in 1 5 9; do node tools/sim.mjs days --seed 4 --day $day --seconds 90 | tee -a artifacts/fights.jsonl; done
+          node tools/compare.mjs artifacts/fights.jsonl artifacts/fightsbase.jsonl
+          [ ! -f artifacts/soundsbase.txt ] || diff -q artifacts/sounds.txt artifacts/soundsbase.txt || echo "sounds differ"
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: fights, path: artifacts/ }
