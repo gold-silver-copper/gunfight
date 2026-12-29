@@ -91,8 +91,9 @@ function look(world, p, m) {
   }
   if (best && p.team === 'hostile') {
     // It notices only from inside what the player's picture could show.
-    const f = world.fallback;
-    if (Math.abs(p.x - world.view.x) > Math.max(f.hw, world.view.hw) + 1 || Math.abs(p.y - world.view.y) > Math.max(f.hh, world.view.hh) + 1) best = null;
+    const f = world.fallback, v = world.view, me = world.player;
+    const shown = Math.abs(p.x - v.x) < v.hw + 1 && Math.abs(p.y - v.y) < v.hh + 1;
+    if (me && !shown && !(Math.abs(p.x - me.x) < f.hw + 1 && Math.abs(p.y - me.y) < f.hh + 1)) best = null;
   }
   if (best) {
     const d = Math.max(0.5, Math.hypot(best.x - p.x, best.y - p.y));
@@ -679,7 +680,8 @@ function go(world, p, m, x, y, pace, shun = null) {
   i.pace = pace;
   const moved = !m.goalAt || Math.hypot(m.goalAt[0] - x, m.goalAt[1] - y) > 2;
   if (!m.path || moved || (world.time - m.pathAt > 0.75 && (m.leg >= m.path.length || m.navVersion !== world.nav.version))) {
-    if (world.time - m.pathAt < 0.3 && !moved) return;
+    if ((world.time - m.pathAt < 0.3 && !moved) || world.searches <= 0) return;
+    world.searches -= shun ? 2 : 1;
     m.pathAt = world.time;
     m.navVersion = world.nav.version;
     m.goalAt = [x, y];

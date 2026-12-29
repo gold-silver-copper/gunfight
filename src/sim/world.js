@@ -206,7 +206,7 @@ export class World {
   stain(x, y, r, kind, more = {}) {
     const mark = { x, y, r, kind, seed: this.rng.next(), ...more };
     this.stains.push(mark);
-    this.emit({ kind: 'stain', ...mark, mark: kind });
+    this.emit({ ...mark, kind: 'stain', mark: kind });
     if (this.stains.length > 3000) this.stains.splice(0, 500);
   }
 
@@ -307,6 +307,8 @@ export class World {
   /** One step: every stage in order. */
   step() {
     this.events = [];
+    // Long searches are shared out over steps, so a shout is not a stutter.
+    this.searches = 2;
     this.smokes = this.smokes.filter((s) => this.time - s.born < s.life);
     think(this, DT);
     for (const p of this.people) hands(this, p, DT);

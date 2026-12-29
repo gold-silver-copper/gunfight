@@ -30,7 +30,7 @@ test('the same seed is the same fight, step for step', () => {
 });
 
 test('fights happen, stay finite, and no shot is ever unfair', () => {
-  let shots = 0, dead = 0;
+  let shots = 0, theirs = 0, dead = 0;
   for (const [seed, theme] of [[1, 'office'], [2, 'cqb'], [3, 'market']]) {
     const unfair = [];
     const r = autoplay({ mode: 'quick', seed, theme, seconds: 60, watch: (s) => {
@@ -42,9 +42,11 @@ test('fights happen, stay finite, and no shot is ever unfair', () => {
     assert.ok(r.finite, `${theme}: a place that is no number`);
     assert.deepEqual(unfair, [], `${theme}: fired from outside the picture`);
     shots += r.shots;
+    theirs += r.theirs;
     dead += r.dead + (r.over === 'dead' ? 1 : 0);
   }
   assert.ok(shots > 30, `${shots} shots in three minutes`);
+  assert.ok(theirs > 5, `they fired ${theirs}`);
   assert.ok(dead > 0, 'nobody was hit at all');
 });
 

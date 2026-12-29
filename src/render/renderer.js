@@ -259,7 +259,7 @@ export class Renderer {
       if (d.kind === 'gun') {
         const c = Math.cos(q.a), s = Math.sin(q.a);
         gun(world, i, [q.x, q.y, z + 0.035], { x: [c, s, 0], y: [0, 0, 1], z: [s, -c, 0] }, this.put, more);
-      } else thing(i, [q.x, q.y, z], flat(q.a), this.put, more);
+      } else thing(world, i, [q.x, q.y, z], flat(q.a), this.put, more);
     }
     for (const d of world.doors) {
       if (d.gone || !near(d.x, d.y, 2)) continue;
@@ -414,11 +414,11 @@ export class Renderer {
     const angle = s.angle ?? 2.25;
     const high = lerp(0.42, 1.15, d);
     const dir = [Math.cos(angle) * Math.cos(high), Math.sin(angle) * Math.cos(high), Math.sin(high)];
-    const amb = lerp(0.035, 0.62, d ** 0.85) * lerp(1, 0.94, clear);
+    const amb = lerp(0.04, 0.62, d ** 0.55) * lerp(1, 0.94, clear);
     const sky = [amb * lerp(0.86, 1, d), amb * lerp(0.94, 1, d), amb * lerp(1.25, 1.02, d)];
     const k = 1.05 * d ** 0.8 * clear;
     const sun = [k * lerp(1.15, 1, 1 - low), k * lerp(0.7, 0.93, 1 - low), k * lerp(0.42, 0.8, 1 - low)];
-    const ind = s.indoors ? lerp(0.05, 0.4, d) : lerp(0.02, 0.36, d);
+    const ind = s.indoors ? lerp(0.05, 0.4, d) : lerp(0.025, 0.36, d ** 0.7);
     return { dir, sky, sun, indoor: [ind * 0.98, ind, ind * 1.04] };
   }
 

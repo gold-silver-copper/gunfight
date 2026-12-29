@@ -336,6 +336,10 @@ class App {
 
   keys() {
     const i = this.input, s = this.session;
+    if (!this.pages.open && s && i.take('kit')) {
+      if (this.kit.open) this.kit.hide();
+      else if (s.me.state !== 'dead') this.kit.show(s.world);
+    }
     if (i.take('pause')) {
       if (this.kit.open) this.kit.hide();
       else if (this.pages.name === 'pause' || this.pages.name === 'journal' || (this.pages.name === 'controls' && s?.begun)) this.resume();
@@ -347,10 +351,6 @@ class App {
     if (i.take('help')) this.pages.show('controls', 'close');
     if (i.take('journal')) this.pages.show('journal', s);
     if (i.take('call') && s.kind === 'days' && !this.kit.open) s.j.call();
-    if (i.take('kit')) {
-      if (this.kit.open) this.kit.hide();
-      else if (s.me.state !== 'dead') this.kit.show(s.world);
-    }
     if (this.kit.open) {
       if (i.take('reload')) this.kit.key1('turn');
       if (i.take('rack')) this.kit.key1('unload');

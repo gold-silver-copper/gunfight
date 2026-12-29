@@ -31,6 +31,7 @@ export function autoplay({ mode, seed, theme = null, day = 1, seconds = 60, colu
   let theirs = 0, near = 0, worst = 0, worstWas = '', finite = true, quiet = 0, longest = 0, shots = 0;
   for (let k = 0; k < seconds * 60 && !s.over; k++) {
     lead(s, me);
+    s.world.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
     const t = performance.now();
     s.step();
     const cost = performance.now() - t;

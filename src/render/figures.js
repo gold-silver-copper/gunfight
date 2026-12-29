@@ -207,7 +207,7 @@ function scope(box, x) {
 const KIND_COLOURS = { medical: '#dcdad2', ammo: '#b98a3e', magazine: '#24282b', part: '#2c3033', food: '#6d93a8', phone: '#1b2024', salvage: '#8b8f92', goal: '#d9a93c' };
 
 /** Anything but a gun, lying or held: a small box or two that says what it is. */
-export function thing(item, at, f, put, more) {
+export function thing(_world, item, at, f, put, more) {
   const d = ITEMS.get(item.def);
   const box = (x, y, z, hx, hy, hz, colour, extra) => put(from(at, f, x, y, z), [hx, hy, hz], f, colour, extra ? { ...more, ...extra } : more);
   const c = tint(d.colour ?? KIND_COLOURS[d.kind] ?? '#7a7f83');

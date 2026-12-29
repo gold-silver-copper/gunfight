@@ -228,3 +228,14 @@ test('counting rounds never makes or loses one', () => {
   assert.equal(total(), all);
   refresh(w, me);
 });
+
+test('blood and soot reach the picture as marks', () => {
+  const { w, me } = room1();
+  me.hp = 60;
+  hurt(w, me, { damage: 30, part: 'torso' });
+  const seen = new Set();
+  for (let k = 0; k < 120; k++) { w.step(); for (const e of w.events) if (e.kind === 'stain') seen.add(e.mark); }
+  explode(w, { x: 20, y: 10, z: 0.2, charge: 0.25 });
+  for (const e of w.events) if (e.kind === 'stain') seen.add(e.mark);
+  assert.deepEqual([...seen].sort(), ['blood', 'soot']);
+});
