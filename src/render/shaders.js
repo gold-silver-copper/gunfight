@@ -108,8 +108,14 @@ void main() {
     float top = high(q);
     if (z > 0.5 && top >= z) {
       // Met below its top: its side, darker, and by which way that faces.
-      if (top >= above) side = was.x != q.x ? 0.7 : 0.54;
-      h = side > 0.0 ? z : top;
+      h = top;
+      if (top >= above) {
+        // Just how high: where the line crosses into this pixel's column.
+        bool across = was.x != q.x;
+        side = across ? 0.7 : 0.54;
+        float cross1 = across ? (float(max(was.x, q.x)) - mid.x) / out1.x : (float(max(was.y, q.y)) - mid.y) / out1.y;
+        h = clamp(tall * (1.0 - cross1), 0.6, top);
+      }
       p = q;
       break;
     }
@@ -142,7 +148,7 @@ void main() {
   float n = high(p + ivec2(0, 1)), s = high(p - ivec2(0, 1)), e = high(p + ivec2(1, 0)), w = high(p - ivec2(1, 0));
   float least = min(min(n, s), min(e, w)), most = max(max(n, s), max(e, w));
   if (side > 0.0) c *= side * (mod(floor(h), 6.0) < 1.0 ? 0.86 : 1.0);
-  else if (h - least > 7.0) c *= 0.72;
+  else if (h - least > 7.0) c *= 0.88;
   else if (most - h > 7.0) c *= 0.8;
   vec3 light = under ? uIndoor : uSky;
   if (!under && uShade.z > 0.0) {
