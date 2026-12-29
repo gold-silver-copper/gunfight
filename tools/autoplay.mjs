@@ -26,13 +26,23 @@ export function autoplay({ mode, seed, theme = null, day = 1, seconds = 60, colu
   const makeMs = performance.now() - made;
   const me = s.me;
   giveMind(s.world, me, 'operator', { posture: 'free' });
+  me.mind.hurry = true;
   const times = [], began = s.world.people.filter((p) => p.team === 'hostile').length;
-  let finite = true, quiet = 0, longest = 0, shots = 0;
+  let theirs = 0, near = 0, worst = 0, worstWas = '', finite = true, quiet = 0, longest = 0, shots = 0;
   for (let k = 0; k < seconds * 60 && !s.over; k++) {
     lead(s, me);
     const t = performance.now();
     s.step();
-    times.push(performance.now() - t);
+    const cost = performance.now() - t;
+    times.push(cost);
+    if (cost > worst && k > 60) {
+      worst = cost;
+      worstWas = `${k}: ${[...new Set(s.world.events.map((e) => e.kind))].join(' ')}`;
+    }
+    for (const e of s.world.events) {
+      if (e.kind === 'shot' && e.by !== me.id) theirs++;
+      if (e.kind === 'nearMiss' && e.person === me.id) near++;
+    }
     if (s.world.shots > shots) { shots = s.world.shots; quiet = 0; } else longest = Math.max(longest, ++quiet / 60);
     if (k % 60 === 0 && !s.world.finite()) finite = false;
     watch?.(s, k);
@@ -42,7 +52,7 @@ export function autoplay({ mode, seed, theme = null, day = 1, seconds = 60, colu
   const w = s.world, foes = w.people.filter((p) => p.team === 'hostile');
   return {
     mode, seed, theme, day: mode === 'days' ? day : undefined, over: s.over, seconds: +(times.length / 60).toFixed(1), people: began, dead: foes.filter((p) => p.state === 'dead').length, gaveUp: foes.filter((p) => p.surrendered).length,
-    hp: +me.hp.toFixed(1), shots: w.shots, edits: w.vox.edits, finite, longestQuiet: +longest.toFixed(1), makeMs: Math.round(makeMs), stepMs: { median: at(0.5), p95: at(0.95), p99: at(0.99), worst: at(1) }, bricks: w.vox.used, digest: w.digest(),
+    hp: +me.hp.toFixed(1), shots: w.shots, theirs, near, worstWas, edits: w.vox.edits, finite, longestQuiet: +longest.toFixed(1), makeMs: Math.round(makeMs), stepMs: { median: at(0.5), p95: at(0.95), p99: at(0.99), worst: at(1) }, bricks: w.vox.used, digest: w.digest(),
   };
 }
 

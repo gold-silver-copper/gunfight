@@ -235,7 +235,7 @@ const rows = (text) => text.trim().split('\n').map((line) => line.split('|'));
 
 export const AMMO_ITEMS = rows(AMMO).map(([id, name, cartridge, load, g, mps, round, tier, heap]) => ({
   id: `ammo.${id}`, name, kind: 'ammo', cartridge, load, bullet: g / 1000, mps: +mps, kg: round / 1000,
-  tier: +tier, cells: [1, 1], heap: +heap, pellets: load !== 'buck' ? 1 : cartridge === '12ga' ? 9 : 8, tags: [],
+  tier: +tier, cells: [1, 1], heap: +heap, pellets: load === 'buck' ? 9 : 1, tags: [],
 }));
 
 export const MAGAZINE_ITEMS = rows(MAGAZINES).map(([id, name, cartridge, family, rounds, kg, tier, wide]) => ({
@@ -266,5 +266,10 @@ function sockets(cls, cartridge, shape, action) {
   if (['carbine', 'rifle', 'battle', 'dmr', 'smg', 'shotgun', 'bolt', 'lmg'].includes(cls)) out.side = 'small';
   if (['carbine', 'rifle', 'smg'].includes(cls)) out.stock = 'stock';
   if (['carbine', 'rifle'].includes(cls) && cartridge === '5.56x45') out.barrel = 'barrel556';
+  if (['carbine', 'rifle', 'dmr'].includes(cls)) {
+    if (cartridge === '5.56x45') out.bolt = 'bolt556';
+    if (cartridge === '5.45x39' || cartridge === '7.62x39') out.bolt = 'boltold';
+  }
+  if (action === 'belt') out.barrel = 'barrellmg';
   return out;
 }

@@ -16,7 +16,9 @@ const SEEDS = Array.from({ length: 300 }, (_, i) => i * 7919 + 1);
 test('the catalogue has the whole range of kit', () => {
   const n = (kind) => ofKind(kind).length;
   assert.equal(n('gun'), 71);
-  assert.ok(n('ammo') >= 41 && n('magazine') >= 52 && n('part') >= 33 && n('medical') === 8 && n('grenade') === 5);
+  for (const [kind, count] of [['ammo', 41], ['magazine', 56], ['part', 33], ['medical', 8], ['grenade', 5]]) assert.equal(n(kind), count, kind);
+  const mounts = new Set(ofKind('gun').flatMap((g) => Object.values(g.sockets)));
+  for (const p of ofKind('part')) assert.ok(mounts.has(p.fits), `nothing takes ${p.id}`);
   assert.ok(ofKind('armour').length >= 34 && ofKind('carry').length === 20 && ofKind('clothing').length >= 77);
   assert.deepEqual(faults([...ITEMS.values()]), []);
   assert.ok(faults([{ id: 'x', name: 'x', kind: 'gun', kg: 1, cells: [1, 1], cartridge: 'none' }]).length > 0, 'a bad row is caught');
@@ -97,9 +99,8 @@ test('a journey can be walked to its end, carrying what it carries', () => {
         if (d.building) top();
         const item = j.world.items.get(j.g.wanted);
         assert.ok(item, 'the thing is there');
-        item.place = { at: 'hands', by: j.me.id };
-        if (j.me.hands) j.world.items.get(j.me.hands).place = { at: 'floor', x: j.me.x, y: j.me.y, a: 0 };
-        j.me.hands = item.id;
+        item.place = { at: 'worn', by: j.me.id, slot: 'thing' };
+        j.me.worn.thing = item.id;
       }
       if (d.goal === 'eliminate') { const who = j.world.person(j.g.quarry); assert.ok(who.name); who.state = 'dead'; }
       if (d.goal === 'clear') for (const p of j.world.people) if (p.team === 'hostile') p.state = 'dead';

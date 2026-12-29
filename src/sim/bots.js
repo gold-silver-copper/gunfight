@@ -659,7 +659,7 @@ function idleAbout(world, p, m) {
     m.path = null;
     return;
   }
-  go(world, p, m, m.goal[0], m.goal[1], 'creep');
+  go(world, p, m, m.goal[0], m.goal[1], m.hurry ? 'walk' : 'creep');
 }
 
 function torch(world, p, m, wants) {

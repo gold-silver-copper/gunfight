@@ -211,8 +211,9 @@ barrel_long|5.56 long barrel|barrel556|0.95|1|4x1|mps:1.06,length:0.13,moa:0.8,r
 handguard_rail|Railed handguard|under|0.26|1|3x1|recoil:0.95
 handguard_plain|Plain handguard|under|0.15|1|3x1|ready:1.05
 handguard_ak|Old railed handguard|under|0.28|1|3x1|recoil:0.95
-bolt_light|Light bolt group|barrel556|0.32|1|2x1|rate:1.08
-barrel_lmg|Heavy barrel|barrel556|1.9|1|4x1|moa:0.75,recoil:0.85,ready:0.85
+bolt_light|5.56 bolt group|bolt556|0.32|1|2x1|rate:1.05
+bolt_old|Old bolt group|boltold|0.38|1|2x1|rate:1.04,recoil:0.97
+barrel_lmg|Heavy barrel|barrellmg|1.9|1|4x1|moa:0.75,recoil:0.85,ready:0.85
 `;
 
 const colourOf = (id) => ({ colour: id });

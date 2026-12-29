@@ -68,7 +68,7 @@ test('rounds lose more to more matter, and rifles pass what pistols do not', () 
   let last = Infinity;
   for (let k = 0; k < 10; k++) {
     const e = left('ammo.556_fmj', 'wood', k * 0.04);
-    assert.ok(e < last && e >= 0);
+    assert.ok(e >= 0 && (e < last || last === 0), `${e} after ${last}`);
     last = e;
   }
   assert.ok(left('ammo.556_fmj', 'drywall', 0.03) > 800);

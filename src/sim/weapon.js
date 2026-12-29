@@ -146,7 +146,8 @@ function trigger(world, p, dt) {
   if (!pull) return;
   // A pull stops shells going in one by one.
   if (p.task?.kind === 'shells' && loaded(world, item) > 0 && !p.pulled) p.task = null;
-  if (p.task || p.kick > 0 || p.vault || world.time < (item.next ?? 0)) return;
+  // A gun that has only just come to hand is not aimed until it is posed.
+  if (!p.hold || p.task || p.kick > 0 || p.vault || world.time < (item.next ?? 0)) return;
   const mode = d.modes[item.mode] ?? 'semi';
   if (p.pulled && mode === 'semi') return;
   if (p.pulled && mode === 'burst' && p.burst >= 3) return;
