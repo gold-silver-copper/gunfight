@@ -491,4 +491,4 @@ class App {
 const app = new App();
 globalThis.gunfight = { status: () => app.status(), app };
 app.start();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
