@@ -16,6 +16,8 @@ import { lightAt, shows, sightOf } from './sight.js';
 import { along } from './doors.js';
 
 const EVERY = 4, STEP = EVERY / 60;
+/** Cells looked at for a way out of sight, and for any way across the ground. */
+const SLY = 9000, FAR = 60000;
 const NOTICE = 0.75, ALERT_NOTICE = 0.35, ACQUIRE = 0.5, SURPRISED = 1.5, FORGET = 25, LOOK_ROUND = 5, ALERT_FOR = 35;
 
 export function giveMind(world, p, kind, { posture = 'free', post = null, beat = null, home = null } = {}) {
@@ -799,7 +801,9 @@ function go(world, p, m, x, y, pace, shun = null) {
         return world.vox.clear(cx, cy, 1.4, shun.x, shun.y, 1.4) ? 5 : 0;
       };
     }
-    m.path = world.nav.route(p.x, p.y, x, y, { price, most: shun ? 4000 : 14000, vault: use(p, 'legL') < 0.4 ? 60 : 5 });
+    const vault = use(p, 'legL') < 0.4 ? 60 : 5;
+    // Out of sight if there is such a way, by any way if not.
+    m.path = (price && world.nav.route(p.x, p.y, x, y, { price, most: SLY, vault })) || world.nav.route(p.x, p.y, x, y, { most: FAR, vault });
     m.leg = 0;
     if (!m.path) {
       m.pathAt = world.time + 1;

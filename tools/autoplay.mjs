@@ -44,7 +44,7 @@ export function autoplay({ mode, seed, theme = null, day = 1, seconds = 60, colu
     if (s.world.shots > shots) { shots = s.world.shots; quiet = 0; } else longest = Math.max(longest, ++quiet / 60);
     if (k % 15 === 0) {
       // From how many quarters those who know of the player are upon them.
-      const near = s.world.people.filter((p) => p.team === 'hostile' && p.state === 'up' && p.mind?.foe && Math.hypot(p.x - me.x, p.y - me.y) < 22);
+      const near = s.world.people.filter((p) => p.team === 'hostile' && p.state === 'up' && p.mind?.foe && Math.hypot(p.x - me.x, p.y - me.y) < 22 && s.world.time - p.mind.foe.at < 6);
       if (near.length > 1) { pressed++; sides += new Set(near.map((p) => Math.floor(((Math.atan2(p.y - me.y, p.x - me.x) + Math.PI) / Math.PI) * 2) % 4)).size; }
     }
     if (k % 60 === 0 && !s.world.finite()) finite = false;

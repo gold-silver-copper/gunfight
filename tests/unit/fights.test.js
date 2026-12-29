@@ -105,7 +105,7 @@ test('a crowd keeps walking while walls break and few may ask the way', () => {
   w.sky.fog = 1;
   const crowd = Array.from({ length: 44 }, (_, k) => addHostile(w, rng, { x: 2 + (k % 3) * 1.5, y: 4 + Math.floor(k / 3) * 3, kind: 'rifleman', posture: 'free' }));
   const still = new Map(crowd.map((p) => [p, 0])), at = new Map();
-  let worst = 0;
+  let worst = 0, who = '';
   for (let k = 0; k < 20 * 60; k++) {
     for (const p of crowd) p.mind.foe = { id: me.id, x: 52, y: 5 + (p.id % 9) * 5, vx: 0, vy: 0, at: w.time, seen: false, far: false };
     // Something breaks every few steps, far from most of them.
@@ -116,10 +116,14 @@ test('a crowd keeps walking while walls break and few may ask the way', () => {
       const o = at.get(p) ?? [p.x, p.y], going = Math.hypot(p.x - 52, p.y - p.mind.foe.y) > 8;
       still.set(p, going && Math.hypot(p.x - o[0], p.y - o[1]) < 0.3 ? still.get(p) + 1 : 0);
       at.set(p, [p.x, p.y]);
-      worst = Math.max(worst, still.get(p));
+      if (still.get(p) > worst) {
+        const m = p.mind;
+        worst = still.get(p);
+        who = `at ${p.x.toFixed(1)}, ${p.y.toFixed(1)} for ${p.mind.foe.y}: ${m.plan}, path ${m.path ? `${m.leg}/${m.path.length}` : 'none'}, asked ${(w.time - m.pathAt).toFixed(1)} s ago, stuck ${m.stuck.toFixed(1)}, walks ${p.intent.walkX.toFixed(1)} ${p.intent.walkY.toFixed(1)}, ${p.state}, flank ${JSON.stringify(m.flank)}, speed ${p.speed.toFixed(2)}, way ${w.nav.wayAt(p.x, p.y)}`;
+      }
     }
   }
-  assert.ok(worst <= 4, `someone stood for ${worst} s with somewhere to go`);
+  assert.ok(worst <= 4, `someone stood for ${worst} s with somewhere to go: ${who}`);
 });
 
 test('squads that cannot press give up their turn to those who can', () => {
