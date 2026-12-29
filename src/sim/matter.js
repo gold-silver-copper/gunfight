@@ -139,37 +139,43 @@ export function burst(world, { x, y, z, todo }, energy, most) {
 const LOOKS = 500;
 /** A hanging piece followed through more parts than this counts as held. */
 const LARGE = 6000;
-/** The six ways on, down last: a stack takes the last first. */
-const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-/** For each way on, the 64 cells of a brick's face and those they meet. */
-const FACES = SIDES.map((_, s) => {
-  const step = 8 ** (s >> 1), out = [];
-  for (let i = 0; i < 512; i++) if (Math.floor(i / step) % 8 === (s & 1 ? 0 : 7)) out.push([i, s & 1 ? i + 7 * step : i - 7 * step]);
-  return out;
-});
-const AIR = new Uint8Array(512), SOLID = new Uint8Array(512).fill(1);
+/** For each way on, the 64 cells of a brick's face, and those of the next brick that they meet. */
+const FACE = new Int16Array(384), MEETS = new Int16Array(384);
+for (let s = 0, k = 0; s < 6; s++) {
+  const step = 8 ** (s >> 1);
+  for (let i = 0; i < 512; i++) {
+    if (Math.floor(i / step) % 8 !== (s & 1 ? 0 : 7)) continue;
+    FACE[k] = i;
+    MEETS[k++] = s & 1 ? i + 7 * step : i - 7 * step;
+  }
+}
+/** A brick's parts end with how many there are. */
+const AIR = new Uint8Array(513), SOLID = new Uint8Array(513).fill(1);
+const STACK = new Int16Array(512);
 
 /** Which joined part of a brick each voxel is in, from 1; 0 is air. */
 function partsOf(v, brick) {
   const slot = v.index[brick];
   if (slot <= 0) return slot === 0 ? AIR : SOLID;
-  const out = new Uint8Array(512), base = slot * 512, stack = [];
+  const out = new Uint8Array(513), m = v.store.subarray(slot * 512, slot * 512 + 512);
   let n = 0;
   for (let from = 0; from < 512; from++) {
-    if (out[from] !== 0 || v.store[base + from] === 0) continue;
-    n = Math.min(255, n + 1);
+    if (m[from] === 0 || out[from] !== 0) continue;
+    if (n < 255) n++;
+    let top = 1;
+    STACK[0] = from;
     out[from] = n;
-    stack.push(from);
-    while (stack.length > 0) {
-      const i = stack.pop();
-      for (let s = 0; s < 6; s++) {
-        const step = 8 ** (s >> 1), at = Math.floor(i / step) % 8;
-        if (at === (s & 1 ? 0 : 7)) continue;
-        const j = s & 1 ? i - step : i + step;
-        if (out[j] === 0 && v.store[base + j] !== 0) { out[j] = n; stack.push(j); }
-      }
+    while (top > 0) {
+      const i = STACK[--top], x = i & 7, y = i & 56;
+      if (x < 7 && m[i + 1] !== 0 && out[i + 1] === 0) { out[i + 1] = n; STACK[top++] = i + 1; }
+      if (x > 0 && m[i - 1] !== 0 && out[i - 1] === 0) { out[i - 1] = n; STACK[top++] = i - 1; }
+      if (y < 56 && m[i + 8] !== 0 && out[i + 8] === 0) { out[i + 8] = n; STACK[top++] = i + 8; }
+      if (y > 0 && m[i - 8] !== 0 && out[i - 8] === 0) { out[i - 8] = n; STACK[top++] = i - 8; }
+      if (i < 448 && m[i + 64] !== 0 && out[i + 64] === 0) { out[i + 64] = n; STACK[top++] = i + 64; }
+      if (i > 63 && m[i - 64] !== 0 && out[i - 64] === 0) { out[i - 64] = n; STACK[top++] = i - 64; }
     }
   }
+  out[512] = n;
   return out;
 }
 
@@ -186,16 +192,23 @@ export function collapse(world) {
     world.asking = { bricks: [...world.loosened], parts: new Map(), seen: new Map(), search: 0, starts: [], stack: [], mine: [], loose: [] };
     world.loosened = new Set();
   }
-  const v = world.vox, q = world.asking, layer = v.bx * v.by, footing = v.ground >> 3;
+  const v = world.vox, q = world.asking, layer = v.bx * v.by, footing = (v.ground >> 3) * layer;
   const parts = (brick) => {
     let p = q.parts.get(brick);
     if (!p) q.parts.set(brick, (p = partsOf(v, brick)));
     return p;
   };
-  /** The brick on side `s` of another, or -1 off the grid. */
+  /** The brick on side `s` of another, or -1 off the grid. Down is last: a stack takes the last first. */
   const beside = (brick, s) => {
-    const x = (brick % v.bx) + SIDES[s][0], y = (Math.floor(brick / v.bx) % v.by) + SIDES[s][1], z = Math.floor(brick / layer) + SIDES[s][2];
-    return x < 0 || y < 0 || z < 0 || x >= v.bx || y >= v.by || z >= v.bz ? -1 : v.brickAt(x, y, z);
+    const x = brick % v.bx, y = ((brick / v.bx) | 0) % v.by;
+    switch (s) {
+      case 0: return x + 1 < v.bx ? brick + 1 : -1;
+      case 1: return x > 0 ? brick - 1 : -1;
+      case 2: return y + 1 < v.by ? brick + v.bx : -1;
+      case 3: return y > 0 ? brick - v.bx : -1;
+      case 4: return brick + layer < v.index.length ? brick + layer : -1;
+      default: return brick - layer;
+    }
   };
   for (let looks = 0; looks < LOOKS; looks++) {
     if (q.stack.length === 0) {
@@ -205,8 +218,9 @@ export function collapse(world) {
       if (q.starts.length === 0) {
         if (q.bricks.length === 0) return letFall(world, q);
         const brick = q.bricks.pop();
-        for (const b of [brick, ...SIDES.map((_, s) => beside(brick, s))]) {
-          if (b >= 0 && b >= footing * layer) for (let n = Math.max(...parts(b)); n > 0; n--) q.starts.push(b * 256 + n);
+        for (let s = -1; s < 6; s++) {
+          const b = s < 0 ? brick : beside(brick, s);
+          if (b >= footing && v.index[b] !== 0) for (let n = parts(b)[512]; n > 0; n--) q.starts.push(b * 256 + n);
         }
         continue;
       }
@@ -217,15 +231,15 @@ export function collapse(world) {
     }
     const node = q.stack.pop(), brick = Math.floor(node / 256), part = node % 256, here = parts(brick);
     q.mine.push(node);
-    let held = brick < footing * layer || q.mine.length > LARGE;
+    let held = brick < footing || q.mine.length > LARGE;
     for (let s = 0; s < 6 && !held; s++) {
       const b = beside(brick, s);
       if (b < 0 || v.index[b] === 0) continue;
       const there = parts(b);
       let last = 0;
-      for (const [i, j] of FACES[s]) {
-        const n = there[j];
-        if (here[i] !== part || n === 0 || n === last) continue;
+      for (let k = s * 64; k < s * 64 + 64; k++) {
+        const n = there[MEETS[k]];
+        if (n === 0 || n === last || here[FACE[k]] !== part) continue;
         last = n;
         const next = b * 256 + n, by = q.seen.get(next);
         if (by === undefined) {

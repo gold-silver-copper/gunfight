@@ -110,6 +110,7 @@ test('a rifle round goes through plasterboard and leaves a hole to see through',
 });
 
 test('nothing is laid hanging in the air: every prop and every site stands by itself', () => {
+  const falls = [];
   for (const name of Object.keys(PROPS)) {
     const L = new Lay(24, 16), w = new World({ w: 24, h: 16, seed: 3 });
     L.world = w;
@@ -117,9 +118,10 @@ test('nothing is laid hanging in the air: every prop and every site stands by it
     w.ready();
     const g = w.vox.ground;
     for (let z = g; z < w.vox.nz; z += 2) for (let y = 128; y < 384; y += 3) for (let x = 250; x < 520; x += 3) if (w.vox.raw(x, y, z)) w.loosen(x, y, z - 1);
-    for (let k = 0; k < 200 && (w.loosened.size > 0 || w.asking); k++) w.step();
-    assert.equal(w.pieces.length, 0, `${name} falls when touched`);
+    for (let k = 0; k < 400 && (w.loosened.size > 0 || w.asking); k++) w.step();
+    if (w.pieces.length > 0) falls.push(name);
   }
+  assert.deepEqual(falls, []);
 });
 
 test('a grenade by a thin wall opens a way through; brick keeps standing', () => {
