@@ -5,9 +5,13 @@ import { THEMES } from '../data/themes.js';
 import { ITEMS } from '../data/catalogue.js';
 import { addHostile, makeGround, quickFight } from '../map/ground.js';
 import { fighting } from '../sim/world.js';
+import { sendAfter } from '../sim/bots.js';
 import { hurt } from '../sim/health.js';
 import { issue } from '../sim/loadout.js';
 import { refresh } from '../sim/items.js';
+
+/** A fight this quiet (s) brings someone looking, and again this much later. */
+const QUIET = 14, AGAIN = 9;
 
 export class QuickFight {
   constructor(options) {
@@ -17,6 +21,8 @@ export class QuickFight {
     this.clock = 0;
     this.over = null;
     this.begun = true;
+    this.shots = 0;
+    this.stirAt = QUIET + 6;
   }
 
   get world() {
@@ -33,6 +39,22 @@ export class QuickFight {
     this.clock += 1 / 60;
     if (this.me.state === 'dead') this.over = 'dead';
     else if (this.g.rooms.every((r) => r.clear)) this.over = 'cleared';
+    else this.stir();
+  }
+
+  /** Keeps a fight from going cold: the nearest two of the room come looking. */
+  stir() {
+    const w = this.world, me = this.me;
+    if (w.shots !== this.shots) {
+      this.shots = w.shots;
+      this.stirAt = Math.max(this.stirAt, this.clock + QUIET);
+    }
+    if (this.clock < this.stirAt) return;
+    this.stirAt = this.clock + AGAIN;
+    const room = this.g.rooms.find((r) => !r.clear);
+    const near = w.people.filter((p) => p.room === room?.n && p.mind && p.state === 'up' && fighting(p) && !p.mind.foe?.seen)
+      .sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y));
+    for (const p of near.slice(0, 2)) sendAfter(w, p, me);
   }
 
   lines() {

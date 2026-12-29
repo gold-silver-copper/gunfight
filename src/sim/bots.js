@@ -225,7 +225,8 @@ function tend(world, p, m) {
   if (p.task) return;
   const g = heldGun(world, p);
   const seen = m.foe?.seen;
-  if (!seen && bleeding(p) > 0.3 && world.time > m.shakenUntil - 0.6) {
+  // A scratch can wait while someone is near; nothing waits for a man down.
+  if (!seen && bleeding(p) > (m.foe && p.state === 'up' ? 0.3 : 0.02) && world.time > m.shakenUntil - 0.6) {
     for (const i of world.items.ownedBy(p)) {
       const d = ITEMS.get(i.def);
       if (d.kind !== 'medical') continue;
@@ -758,6 +759,14 @@ function shout(world, p, what, about, urgent = false) {
   m.shoutAt = world.time;
   const a = about ? Math.atan2(about.y - p.y, about.x - p.x) : m.foe ? Math.atan2(m.foe.y - p.y, m.foe.x - p.x) : p.face;
   world.emit({ kind: 'shout', what, words: world.rng.pick(WORDS[what]), x: p.x, y: p.y, z: 1.6, by: p.id, db: 88, toward: a, team: p.team, voice: p.id % 5 });
+}
+
+/** Tells a bot roughly where to look for someone, and to go and do it. */
+export function sendAfter(world, p, who, off = 4) {
+  const m = p.mind;
+  m.posture = 'free';
+  m.alertUntil = world.time + ALERT_FOR;
+  m.foe = { id: who.id, x: clamp(who.x + world.rng.range(-off, off), 1, world.w - 1), y: clamp(who.y + world.rng.range(-off, off), 1, world.h - 1), z: 0, vx: 0, vy: 0, at: world.time, seen: false };
 }
 
 /** A bot hears something: it may learn roughly where a foe is. */

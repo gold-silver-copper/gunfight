@@ -69,3 +69,18 @@ test('a quick fight is won when its last room is clear', () => {
   for (let k = 0; k < 30; k++) s.step();
   assert.equal(s.over, 'cleared');
 });
+
+test('a fight that goes quiet comes to you', () => {
+  for (const seed of [1, 4]) {
+    const s = new QuickFight({ seed, theme: 'home' });
+    s.me.hp = 1e6;
+    const near = () => Math.min(...s.world.people.filter(fighting).map((p) => Math.hypot(p.x - s.me.x, p.y - s.me.y)));
+    const before = near();
+    let fired = false;
+    for (let k = 0; k < 75 * 60 && !fired; k++) {
+      s.step();
+      fired = s.world.shots > 0;
+    }
+    assert.ok(fired || near() < before - 4, `seed ${seed}: nobody came, ${near().toFixed(1)} m off from ${before.toFixed(1)}`);
+  }
+});
