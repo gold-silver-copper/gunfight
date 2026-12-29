@@ -304,6 +304,8 @@ test('a walk keeps its step when the pace changes', () => {
 test('a hit rocks the body from its feet and lets it back, with no jump', () => {
   const { w } = room1();
   const foe = w.add({ team: 'hostile', x: 14, y: 10 });
+  foe.intent.aimX = 24;
+  foe.intent.aimY = 10;
   run(w, 0.2);
   const head = foe.parts[0].b[0], foot = foe.parts[11].a[0];
   hurt(w, foe, { damage: 34, part: 'torso', dx: 1, dy: 0 });
@@ -319,7 +321,7 @@ test('a hit rocks the body from its feet and lets it back, with no jump', () => 
   assert.ok(far > 0.08 && far < 0.3, `the head goes ${far.toFixed(3)} m`);
   assert.ok(most < 0.09, `${most.toFixed(3)} m in one step`);
   assert.ok(slid < 0.03, `a foot slides ${slid.toFixed(3)} m`);
-  assert.ok(Math.abs(last - head) < 0.02, 'it comes back');
+  assert.ok(Math.abs(last - head) < 0.02, `it comes back to within ${Math.abs(last - head).toFixed(3)} m`);
 });
 
 test('breaking into a run does not jerk the shoulders', () => {
@@ -404,7 +406,9 @@ test('a drum of fuel shot open goes up', () => {
   arm(w, me);
   let fire = false;
   const watch = (seconds) => { for (let k = 0; k < seconds * 60; k++) { w.step(); fire ||= w.events.some((e) => e.kind === 'blast' && e.fuel); } };
+  // Down at the drum, which stands lower than a gun is held.
   me.intent.aimX = 14;
+  me.intent.aimZ = 0.45;
   watch(0.5);
   for (let shot = 0; shot < 4; shot++) {
     me.intent.trigger = true;

@@ -323,10 +323,21 @@ class App {
       const along = (p.x - me.x) * dx + (p.y - me.y) * dy;
       if (along > 0.4 && along < near && Math.abs((p.x - me.x) * dy - (p.y - me.y) * dx) < 0.42) { near = along; who = p; }
     }
-    if (!who) return null;
+    if (!who) return this.tankAt(x, y);
     const from = me.z + gunHeight(me), tall = eyeHeight(who);
     const at = [0.76, 0.98].map((k) => who.z + tall * k).find((z) => w.clearLine(me.x, me.y, from, who.x, who.y, z)) ?? who.z + tall * 0.76;
     return from + ((at - from) * far) / near;
+  }
+
+  /** The height to aim at a drum or tank of fuel under the pointer, or null. */
+  tankAt(x, y) {
+    const { world: w, me } = this.session, { cam } = this;
+    // It stands lower than the plane the pointer is read on, so it leans less.
+    const k = (1 - (me.z + gunHeight(me)) / HIGH) / (1 - 0.7 / HIGH);
+    for (const f of w.fuel.values()) {
+      if (!f.gone && Math.hypot(cam.x + (f.x - cam.x) * k - x, cam.y + (f.y - cam.y) * k - y) < f.r + 0.1) return 0.5;
+    }
+    return null;
   }
 
   /** Screen pixels to one of the picture's: always whole, so pixels stay square. */
