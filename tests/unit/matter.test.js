@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { World } from '../../src/sim/world.js';
+import { MAT, MATERIALS } from '../../src/sim/materials.js';
+import { VOX } from '../../src/sim/voxels.js';
+import { strike } from '../../src/sim/matter.js';
+import { after, launch } from '../../src/sim/rounds.js';
+import { def } from '../../src/data/catalogue.js';
+import { CARTRIDGES, LOADS } from '../../src/data/guns.js';
+
+/** A bare field with one wall across x = 10, of a material and thickness. */
+function field(material = null, thick = 0.2) {
+  const w = new World({ w: 24, h: 16, seed: 1 });
+  if (material) w.vox.box(10, 2, 0, 10 + thick, 14, 2.7, MAT[material]);
+  w.ready();
+  return w;
+}
+
+test('every material has its own id and a paint keeps its parent\'s strength', () => {
+  MATERIALS.slice(1).forEach((m, i) => assert.equal(m.id, i + 1));
+  assert.equal(MATERIALS[MAT.rust].strength, MATERIALS[MAT['sheet steel']].strength);
+  assert.notEqual(MAT.rust, MAT['sheet steel']);
+});
+
+test('voxels keep what is put in them, and boxes agree with single cells', () => {
+  const { vox: v } = field();
+  v.fill(3, 5, 30, 21, 19, 41, MAT.brick);
+  for (const [x, y, z, want] of [[3, 5, 30, MAT.brick], [20, 18, 40, MAT.brick], [21, 18, 40, 0], [2, 5, 30, 0], [10, 10, 41, 0]]) assert.equal(v.get(x, y, z), want);
+  v.set(10, 10, 35, 0);
+  assert.equal(v.get(10, 10, 35), 0);
+  assert.equal(v.get(11, 10, 35), MAT.brick);
+});
+
+test('a look stops at brick, passes glass, and measures the way to a wall', () => {
+  const brick = field('brick').vox, glass = field('glass', 0.03).vox;
+  assert.ok(Math.abs(brick.see(4, 8, 1.5, 1, 0, 0, 20) - 6) < 2 * VOX);
+  assert.ok(brick.clear(4, 8, 1.5, 9.5, 8, 1.5));
+  assert.ok(!brick.clear(4, 8, 1.5, 12, 8, 1.5));
+  assert.ok(glass.clear(4, 8, 1.5, 12, 8, 1.5));
+});
+
+test('rays at any angle agree with stepping through the voxels', () => {
+  const { vox: v } = field('brick');
+  for (let k = 0; k < 60; k++) {
+    const a = k * 0.21 + 0.01, dx = Math.cos(a), dy = Math.sin(a);
+    const t = v.see(5, 8, 1.1, dx, dy, 0, 14);
+    let slow = 0;
+    while (slow < 14 && v.at(5 + dx * slow, 8 + dy * slow, 1.1) === 0) slow += 0.002;
+    const inside = 5 + dx * slow < v.w && 5 + dx * slow > 0 && 8 + dy * slow > 0 && 8 + dy * slow < v.h;
+    if (inside) assert.ok(Math.abs(t - slow) < 0.02, `angle ${a}: ${t} and ${slow}`);
+  }
+});
+
+test('energy takes voxels for their price and the rest is strain', () => {
+  const w = field('drywall', 0.03);
+  assert.equal(strike(w, 10.01, 8, 1.4, 3).count, 0);
+  const cheap = strike(w, 10.01, 8, 1.4, 60).count;
+  assert.ok(cheap >= 5 && cheap <= 8, `${cheap} voxels of plasterboard`);
+  const hard = strike(field('concrete'), 10.01, 8, 1.4, 60);
+  assert.equal(hard.count, 0);
+});
+
+test('rounds lose more to more matter, and rifles pass what pistols do not', () => {
+  const left = (id, m, length) => {
+    const a = def(id), c = CARTRIDGES[a.cartridge], l = LOADS[a.load];
+    return after(0.5 * a.bullet * a.mps ** 2, a.bullet, Math.PI * (c.mm / 2000) ** 2, l.spread * (c.threat >= 2 ? 1.6 : 1.25), c.threat >= 2 ? 1.3 : 0.75, MAT[m], length);
+  };
+  let last = Infinity;
+  for (let k = 0; k < 10; k++) {
+    const e = left('ammo.556_fmj', 'wood', k * 0.04);
+    assert.ok(e < last && e >= 0);
+    last = e;
+  }
+  assert.ok(left('ammo.556_fmj', 'drywall', 0.03) > 800);
+  assert.equal(left('ammo.556_fmj', 'concrete', 0.2), 0);
+  assert.equal(left('ammo.9x19_fmj', 'brick', 0.2), 0);
+  assert.ok(left('ammo.556_ap', 'brick', 0.09) > left('ammo.556_fmj', 'brick', 0.09));
+});
+
+test('what loses its footing falls and becomes still matter again', () => {
+  const w = field();
+  w.vox.box(8, 8, 0, 8.2, 8.2, 1.2, MAT.wood);
+  w.vox.box(7.6, 7.6, 1.2, 8.6, 8.6, 1.3, MAT.wood);
+  w.ready();
+  w.vox.box(8, 8, 0.4, 8.2, 8.2, 0.6, 0);
+  w.loosened.push([260, 260, w.vox.ground + 18]);
+  w.step();
+  assert.equal(w.pieces.length, 1);
+  assert.equal(w.vox.at(7.8, 7.8, 1.25), 0, 'the top has left its place');
+  for (let k = 0; k < 600 && w.pieces.length > 0; k++) w.step();
+  assert.equal(w.pieces.length, 0);
+  let low = 0;
+  for (let x = 6.5; x < 9.7; x += VOX) for (let y = 6.5; y < 9.7; y += VOX) for (let z = 0.02; z < 0.8; z += VOX) if (w.vox.at(x, y, z) === MAT.wood) low++;
+  assert.ok(low > 200, `${low} voxels lie on the floor`);
+});
+
+test('a rifle round goes through plasterboard and leaves a hole to see through', () => {
+  const w = field('drywall', 0.03);
+  const by = { id: -1, team: 'player' };
+  launch(w, by, 'gun.maple_m4', 'ammo.556_fmj', [6, 8, 1.4], [1, 0, 0], 900);
+  w.step();
+  assert.ok(w.rounds.length === 0 || w.rounds[0].x > 10.1);
+  assert.ok(w.vox.clear(9, 8, 1.4, 11, 8, 1.4));
+});

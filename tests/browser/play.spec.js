@@ -1,0 +1,161 @@
+// The page in a real browser, played with real keys and a real mouse.
+
+import { mkdirSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+
+mkdirSync('artifacts', { recursive: true });
+const status = (page) => page.evaluate(() => globalThis.gunfight.status());
+const shot = (page, name) => page.screenshot({ path: `artifacts/${name}.png` });
+const steps = async (page, n) => {
+  const from = (await status(page)).steps;
+  await expect.poll(async () => (await status(page)).steps, { timeout: 120_000 }).toBeGreaterThan(from + n);
+};
+
+/** Fails a test on any error the page throws or logs. */
+function watch(page) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  return errors;
+}
+
+/** The software renderer is slow: draw small so the fight keeps its pace. */
+const light = (page) => page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ quality: 'low', seenHelp: true })));
+
+test('the title opens a journey, and its first day is walked and shot in', async ({ page }) => {
+  const errors = watch(page);
+  await light(page);
+  await page.goto('/');
+  await expect(page.locator('#new-journey')).toBeVisible();
+  await shot(page, 'title');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#go')).toBeVisible({ timeout: 120_000 });
+  await shot(page, 'day-card');
+  await page.keyboard.press('Enter');
+  await steps(page, 10);
+  const a = await status(page);
+  expect(a.day).toBe(1);
+  await page.mouse.move(900, 400);
+  await page.keyboard.down('KeyD');
+  await steps(page, 60);
+  await page.keyboard.up('KeyD');
+  const b = await status(page);
+  expect(Math.hypot(b.me.x - a.me.x, b.me.y - a.me.y)).toBeGreaterThan(0.3);
+  await page.mouse.down();
+  await steps(page, 20);
+  await page.mouse.up();
+  const c = await status(page);
+  expect(c.shots).toBeGreaterThan(0);
+  expect(c.sounds).toBeGreaterThan(0);
+  await shot(page, 'day-one');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.inv')).toBeVisible();
+  await shot(page, 'kit');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#resume')).toBeVisible();
+  const held = (await status(page)).steps;
+  await page.waitForTimeout(400);
+  expect((await status(page)).steps).toBe(held);
+  expect(errors).toEqual([]);
+});
+
+test('a journey is saved, and comes back after the page is opened again', async ({ page }) => {
+  const errors = watch(page);
+  await light(page);
+  await page.goto('/?seed=12');
+  await page.locator('#go').click({ timeout: 120_000 });
+  await steps(page, 30);
+  await page.keyboard.press('F5');
+  await expect(page.locator('.notes')).toContainText('JOURNEY SAVED');
+  const was = await status(page);
+  page.on('dialog', (d) => d.accept());
+  await page.goto('/');
+  await page.locator('#continue').click();
+  await expect.poll(async () => (await status(page)).kind).toBe('days');
+  const now = await status(page);
+  expect(Math.abs(now.me.x - was.me.x)).toBeLessThan(2);
+  expect(now.gun).toBe(was.gun);
+  expect(errors).toEqual([]);
+});
+
+test('things are dragged from one place to another', async ({ page }) => {
+  const errors = watch(page);
+  await light(page);
+  await page.goto('/?theme=home&seed=3');
+  await steps(page, 10);
+  await page.keyboard.press('Tab');
+  const from = page.locator('.inv-carried .tile').first();
+  const id = await from.getAttribute('data-item');
+  const a = await from.boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(1150, 560, { steps: 6 });
+  await page.mouse.move(1150, 600, { steps: 3 });
+  await page.mouse.up();
+  await expect(page.locator(`.inv-around [data-item="${id}"]`)).toBeVisible();
+  await page.locator(`.inv-around [data-item="${id}"]`).click({ button: 'right' });
+  await expect(page.locator(`.inv-carried [data-item="${id}"]`)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the pages are reached, a key is bound afresh, and it works', async ({ page }) => {
+  const errors = watch(page);
+  await light(page);
+  await page.goto('/');
+  await page.locator('#sandbox').click();
+  await shot(page, 'sandbox');
+  await page.locator('#box-enemies').selectOption('0');
+  await page.locator('#start-sandbox').click();
+  await steps(page, 5);
+  await page.keyboard.press('F1');
+  await page.getByRole('button', { name: /^crouch:/ }).click();
+  await page.keyboard.press('KeyO');
+  await shot(page, 'controls');
+  await page.keyboard.press('Escape');
+  await steps(page, 5);
+  await page.keyboard.press('KeyO');
+  await steps(page, 10);
+  expect((await status(page)).me.stance).toBe('crouch');
+  expect(errors).toEqual([]);
+});
+
+test('the game opens with no connection once it has been seen', async ({ page, context }) => {
+  await light(page);
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready.then((r) => new Promise((done) => {
+    if (r.active?.state === 'activated') return done();
+    (r.active ?? r.installing).addEventListener('statechange', (e) => { if (e.target.state === 'activated') done(); });
+  })));
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('#new-journey')).toBeVisible();
+  await page.locator('#quick').click();
+  await page.locator('#fight').click();
+  await steps(page, 5);
+});
+
+for (const theme of ['open', 'cqb', 'office', 'home', 'warehouse', 'compound', 'market', 'base', 'woods', 'railyard', 'bridge']) {
+  test(`${theme}, as it looks`, async ({ page }) => {
+    const errors = watch(page);
+    await page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ quality: 'high', seenHelp: true })));
+    await page.goto(`/?theme=${theme}&seed=4&room=1`);
+    await expect.poll(async () => (await status(page)).kind, { timeout: 120_000 }).toBe('quick');
+    // Stand in the middle of the first site, everything shown.
+    await page.evaluate(() => {
+      const { app } = globalThis.gunfight, s = app.session, r = s.g.rooms[0];
+      const mid = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
+      const at = [...r.open].sort((a, b) => Math.hypot(a.x - mid[0], a.y - mid[1]) - Math.hypot(b.x - mid[0], b.y - mid[1]))[0];
+      s.me.x = at.x;
+      s.me.y = at.y;
+      app.zoom = 0.9;
+    });
+    await page.mouse.move(820, 330);
+    await steps(page, 6);
+    await shot(page, `site-${theme}`);
+    await page.evaluate(() => { globalThis.gunfight.app.renderer.seeAll = true; });
+    await steps(page, 2);
+    await shot(page, `site-${theme}-all`);
+    expect(errors).toEqual([]);
+  });
+}

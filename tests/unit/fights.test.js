@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { THEMES } from '../../src/data/themes.js';
+import { quickFight } from '../../src/map/ground.js';
+import { QuickFight, PRESETS, Sandbox } from '../../src/modes/quick.js';
+import { fair } from '../../src/sim/bots.js';
+import { fighting } from '../../src/sim/world.js';
+import { autoplay } from '../../tools/autoplay.mjs';
+
+test('every theme lays a ground that can be crossed, with nobody in sight at the start', () => {
+  for (const theme of Object.keys(THEMES)) {
+    for (const seed of [1, 2, 3]) {
+      const g = quickFight({ seed, theme }), w = g.world, me = w.player;
+      assert.ok(w.nav.reached(g.reach, g.exit.x, g.exit.y), `${theme} ${seed}`);
+      const foes = w.people.filter(fighting);
+      assert.ok(foes.length >= 2, `${theme} ${seed}: ${foes.length} hostiles`);
+      for (const p of foes) {
+        assert.ok(w.nav.reached(g.reach, p.x, p.y), `${theme} ${seed}: someone cannot be reached`);
+        assert.ok(!(w.clearLine(me.x, me.y, 1.6, p.x, p.y, 1.6) && w.clearLine(me.x, me.y, 1.6, p.x, p.y, 1)), `${theme} ${seed}: someone is in sight`);
+        assert.ok(p.hands, `${theme} ${seed}: a ${p.kind} with empty hands`);
+      }
+    }
+  }
+});
+
+test('the same seed is the same fight, step for step', () => {
+  const a = autoplay({ mode: 'quick', seed: 6, theme: 'home', seconds: 12 }), b = autoplay({ mode: 'quick', seed: 6, theme: 'home', seconds: 12 });
+  assert.equal(a.digest, b.digest);
+  assert.notEqual(autoplay({ mode: 'quick', seed: 7, theme: 'home', seconds: 12 }).digest, a.digest);
+});
+
+test('fights happen, stay finite, and no shot is ever unfair', () => {
+  let shots = 0, dead = 0;
+  for (const [seed, theme] of [[1, 'office'], [2, 'cqb'], [3, 'market']]) {
+    const unfair = [];
+    const r = autoplay({ mode: 'quick', seed, theme, seconds: 60, watch: (s) => {
+      for (const e of s.world.events) if (e.kind === 'shot') {
+        const p = s.world.person(e.by);
+        if (p.team === 'hostile' && !fair(s.world, p)) unfair.push(e.step);
+      }
+    } });
+    assert.ok(r.finite, `${theme}: a place that is no number`);
+    assert.deepEqual(unfair, [], `${theme}: fired from outside the picture`);
+    shots += r.shots;
+    dead += r.dead + (r.over === 'dead' ? 1 : 0);
+  }
+  assert.ok(shots > 30, `${shots} shots in three minutes`);
+  assert.ok(dead > 0, 'nobody was hit at all');
+});
+
+test('the sandbox makes what it is asked for', () => {
+  for (const [preset, o] of Object.entries(PRESETS)) {
+    const s = new Sandbox({ ...o, preset, seed: 5 });
+    assert.equal(s.world.people.filter(fighting).length, o.enemies, preset);
+    if (o.injury !== 'healthy') assert.ok(s.me.wounds.length > 0, preset);
+    for (let k = 0; k < 120; k++) s.step();
+    assert.ok(s.world.finite());
+  }
+  assert.equal(new Sandbox({ ...PRESETS.practice, enemies: 0, seed: 5 }).world.people.length, 1);
+});
+
+test('a quick fight is won when its last room is clear', () => {
+  const s = new QuickFight({ seed: 9, theme: 'open' });
+  s.step();
+  assert.equal(s.over, null);
+  for (const p of s.world.people) if (p.team === 'hostile') p.state = 'dead';
+  for (let k = 0; k < 30; k++) s.step();
+  assert.equal(s.over, 'cleared');
+});
