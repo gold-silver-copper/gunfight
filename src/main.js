@@ -16,6 +16,7 @@ import { Audio } from './audio/audio.js';
 import { Input } from './ui/input.js';
 import { Hud } from './ui/hud.js';
 import { Inventory } from './ui/inventory.js';
+import { Pace } from './ui/pace.js';
 import { Pages } from './ui/pages.js';
 import { get, loadSettings, put, saveSettings } from './ui/store.js';
 
@@ -33,6 +34,7 @@ class App {
     this.pages = new Pages($('pages'), this);
     this.hud = new Hud($('hud'), this.input);
     this.kit = new Inventory($('kit'), (a) => { this.queued = a; });
+    this.meter = new Pace(document.body);
     this.session = null;
     this.queued = null;
     this.owed = 0;
@@ -347,6 +349,7 @@ class App {
     }
     if (i.take('save')) this.saveJourney();
     if (i.take('load') && s?.kind === 'days' && (!this.pages.open || ['dead', 'day', 'pause'].includes(this.pages.name))) this.loadJourney();
+    if (i.take('pace')) this.meter.toggle();
     if (this.pages.open || !s) return;
     if (i.take('help')) this.pages.show('controls', 'close');
     if (i.take('journal')) this.pages.show('journal', s);
@@ -446,12 +449,19 @@ class App {
     const shock = this.settings.steady ? 0 : clamp(Math.max(me.shock * 1.1 - 0.05, (35 - me.hp) / 70), 0, 0.85);
     this.renderer.scale = this.auto.scale;
     this.renderer.quality = this.auto.quality;
-    this.renderer.draw(w, this.fx, { x: this.cam.x, y: this.cam.y, ppm: 40 * this.zoom * this.dpr }, { shock, pulse: 5 + shock * 5, contrast: this.settings.contrast }, now / 1000);
+    this.paint = () => this.renderer.draw(w, this.fx, { x: this.cam.x, y: this.cam.y, ppm: 40 * this.zoom * this.dpr }, { shock, pulse: 5 + shock * 5, contrast: this.settings.contrast }, now / 1000);
+    this.paint();
+    if (this.meter.on && !this.meter.gpu) this.meter.measure(this.renderer, this.paint);
+    if (!this.meter.on) this.meter.gpu = null;
     if (this.pointer === undefined) this.look();
     this.hud.update(s, { aim: this.aim, ppc: 40 * this.zoom, toScreen: (x, y) => this.toScreen(x, y) }, { ...this.pointer, menu: this.pages.open || this.kit.open });
     this.kit.refresh(w);
     this.audio.ambient(w, now / 1000);
-    if (running) this.pace(dt, stepped - began, performance.now() - stepped);
+    if (running) {
+      this.pace(dt, stepped - began, performance.now() - stepped);
+      this.meter.add(dt * 1000, stepped - began, performance.now() - stepped);
+    }
+    if (w.steps % 10 === 0) this.meter.show(this.renderer, this.auto);
   }
 
   /** Keeps count of the frame's cost, and gives up finery to stay smooth. */

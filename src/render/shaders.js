@@ -116,7 +116,12 @@ bool walk(vec3 o, vec3 d, float t, float most, int steps, bool clearToo, out ive
     if (m != 0) {
       bool clear1 = texelFetch(uPalette, ivec2(m & 127, 3), 0).b > 0.5;
       if (!clear1 || clearToo) {
-        cell = v; raw = m; at = t;
+        // The face is the one entered last, read from the cell itself: two edges
+        // crossed at once would otherwise name the wrong one.
+        vec3 near = (vec3(v) + (1.0 - up) - o) * inv;
+        float last = max(near.x, max(near.y, near.z));
+        axis = near.z == last ? 2 : near.x == last ? 0 : 1;
+        cell = v; raw = m; at = max(last, 0.0);
         return true;
       }
     }
@@ -189,7 +194,14 @@ void main() {
   oColour = vec4(0.02, 0.025, 0.03, 1.0);
   gl_FragDepth = 1.0;
   bool found = walk(o, d, t, 1e6, 220, false, v, raw, at, axis);
-  if (!found) return;
+  if (!found) {
+    // Past the edge of the ground: more of the same, out of sight.
+    ivec3 far = ivec3(floor(g * RES), 0);
+    float edge = min(min(g.x, g.y), min(uExtent.x - g.x, uExtent.y - g.y));
+    vec3 c = groundLook(0, far + ivec3(8192, 8192, 0)) * uSky;
+    oColour = vec4(finish(c, g, 0.0, 0.3 * exp(edge * 0.09)), 1.0);
+    return;
+  }
   vec3 p = o + d * at;
   vec3 w = vec3(p.xy / RES, (p.z - float(uBase)) / RES);
   // Glass on the way tints what is behind it.

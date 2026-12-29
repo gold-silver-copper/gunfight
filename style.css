@@ -61,6 +61,8 @@ kbd { font: inherit; }
 .cursor.lowered { opacity: 0.35; }
 .cursor u { position: absolute; top: 1.6rem; left: 0; transform: translateX(-50%); text-decoration: none; font-size: 0.85rem; color: var(--green); }
 
+.pace { position: fixed; left: 50%; top: 0.6rem; transform: translateX(-50%); margin: 0; padding: 0.6rem 0.9rem; background: #14181ae0; color: var(--bone); font: 12px/1.45 ui-monospace, monospace; pointer-events: none; z-index: 9; }
+
 /* Pages. */
 #pages { position: fixed; inset: 0; overflow: auto; background: #14181ae0; display: grid; }
 #pages[data-page="title"], #pages[data-page="wait"], #pages[data-page="broken"] { background: var(--ink); }

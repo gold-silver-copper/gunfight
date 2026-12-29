@@ -73,6 +73,8 @@ export class World {
     /** Set by a mode to answer F where there is no item or door. */
     this.onInteract = null;
     this.onEat = null;
+    /** Called with each stage's name as it ends, when something measures. */
+    this.probe = null;
   }
 
   /** Reads the walking grid once the matter is laid. */
@@ -311,20 +313,27 @@ export class World {
     this.searches = 2;
     this.smokes = this.smokes.filter((s) => this.time - s.born < s.life);
     think(this, DT);
+    this.probe?.('minds');
     for (const p of this.people) hands(this, p, DT);
     for (const p of this.people) walk(this, p, DT);
+    this.probe?.('bodies');
     doors(this, DT);
     thrown(this, DT);
+    this.probe?.('doors and throws');
     rounds(this, DT);
+    this.probe?.('rounds');
     this.ruptures();
     collapse(this);
+    this.probe?.('collapse');
     pieces(this, DT);
+    this.probe?.('pieces');
     for (const p of this.people) {
       vitals(this, p, DT);
       settleBody(this, p, DT);
       if (p.ragdoll) ragdoll(this, p, DT);
       else pose(this, p);
     }
+    this.probe?.('vitals and poses');
     for (const e of this.events) {
       if (e.kind === 'broke' && e.m === MAT.glass) this.glass.add(Math.floor(e.x * 2) + 10000 * Math.floor(e.y * 2));
       if (e.kind === 'broke' && e.m !== MAT.glass && e.count > 3 && e.z < 2.6) this.rubble(e.x, e.y, e.m);
@@ -334,8 +343,11 @@ export class World {
       this.nav.follow();
       this.sightVersion++;
     }
+    this.probe?.('walking grid');
     sense(this, DT);
+    this.probe?.('sight');
     hear(this);
+    this.probe?.('hearing');
     this.judge();
     this.steps++;
     this.time = this.steps * DT;

@@ -12,7 +12,7 @@ export const FORMAT = 1;
 /** Changes whenever an item is added, dropped or changed. */
 export const CONTENT = hash(...[...ITEMS.values()].map((d) => JSON.stringify(d)));
 
-const SKIP = new Set(['nav', 'onInteract', 'onEat', 'vox', 'items', 'rng', 'events', 'sounds', 'player']);
+const SKIP = new Set(['nav', 'onInteract', 'onEat', 'probe', 'vox', 'items', 'rng', 'events', 'sounds', 'player']);
 
 export function pack(world) {
   const out = {};
@@ -39,6 +39,7 @@ export function unpack(data) {
   world.sounds = [];
   world.onInteract = null;
   world.onEat = null;
+  world.probe = null;
   delete world.playerId;
   world.player = world.people.find((p) => p.id === kept.playerId) ?? null;
   world.ready();
