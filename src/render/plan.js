@@ -45,7 +45,7 @@ function tone(pattern, x, y) {
 function floorTone(g, x, y) {
   switch (g) {
     case 0: { const n = roll(x >> 1, y >> 2); return n > 246 ? 2 : n < 12 || patch(x, y) > 166 ? 1 : 0; }
-    case 1: case 3: { const n = roll(x >> 1, y >> 1); return n > 238 ? 2 : n < 22 ? 1 : 0; }
+    case 1: case 3: { const n = roll(x >> 1, y >> 1); return n > 249 ? 2 : n < 9 ? 1 : 0; }
     case 2: return roll(x >> 1, y >> 1) > 247 ? 2 : 0;
     case 4: return x % 96 === 0 || y % 96 === 0 ? 1 : roll(x >> 1, y >> 1) > 250 ? 1 : 0;
     case 5: return ((x >> 4) + (y >> 4)) & 1 ? 1 : 0;

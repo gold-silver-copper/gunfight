@@ -180,10 +180,11 @@ void main() {
   if (!s && vColour.a > 0.5) discard;
   vec3 c = vColour.rgb;
   ivec2 v = ivec2(floor(vLocal * 32.0 + 64.0));
-  if (pattern > 0.5 && pattern < 1.5) { float k = hash(v / 3); c *= k > 0.7 ? 1.25 : k > 0.42 ? 0.7 : 1.0; }
+  if (pattern > 0.5 && pattern < 1.5) { float k = hash(v / 3); c *= k > 0.7 ? 1.14 : k > 0.42 ? 0.82 : 1.0; }
   else if (pattern > 1.5 && pattern < 2.5) c *= ((v.x / 2 + v.y / 2) & 1) == 0 ? 0.75 : 1.1;
   else if (pattern > 2.5 && (v.y / 2) % 4 == 1) c = vec3(0.9, 0.92, 0.84);
-  c *= vUp > 0.6 ? 1.0 : 0.74;
+  // People and things stand a shade brighter than the ground they are on.
+  c *= (vUp > 0.6 ? 1.0 : 0.74) * (vColour.a > 0.5 ? 1.22 : 1.0);
   vec3 light = (roofed(vWorld.xy) ? uIndoor : uSky + uSun) + steps(lamps(vWorld.xy), p);
   oColour = vec4(max(shown(c, light, vWorld.xy, p, s), c * min(glow, 1.0)), vColour.a);
 }`;
