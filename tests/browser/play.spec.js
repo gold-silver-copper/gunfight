@@ -203,6 +203,31 @@ for (const theme of ['open', 'cqb', 'office', 'home', 'warehouse', 'compound', '
   });
 }
 
+for (const seed of [3, 4, 7]) {
+  test(`district ${seed}, as it looks`, async ({ page }) => {
+    test.setTimeout(200_000);
+    const errors = watch(page);
+    await light(page);
+    await page.goto(`/?here&weather=sun&seed=${seed}`);
+    await steps(page, 5);
+    await shot(page, `district-${seed}-start`);
+    // From above and whole: what was laid, not how it is played.
+    await page.evaluate(async () => {
+      const { app } = globalThis.gunfight, w = app.far.host.session.world, { plan } = await import('/src/ui/plan.js'), s = app.far.host.session;
+      const c = plan({ g: { arrived: s.g.start, exit: s.g.exit }, world: w, today: {} }, '');
+      const x = c.getContext('2d');
+      x.fillStyle = '#d5402f';
+      for (const p of w.people) if (p !== w.player) x.fillRect(p.x * 4 - 2, (w.h - p.y) * 4 - 2, 5, 5);
+      x.strokeStyle = '#e0b13e'; x.lineWidth = 3; x.font = '14px sans-serif'; x.fillStyle = '#fff';
+      for (const r of s.g.rooms) { if (r.hold) x.strokeRect(r.x0 * 4, (w.h - r.y1) * 4, (r.x1 - r.x0) * 4, (r.y1 - r.y0) * 4); x.fillText(r.name, r.x0 * 4 + 6, (w.h - r.y1) * 4 + 16); }
+      Object.assign(c.style, { position: 'fixed', inset: 0, zIndex: 99, background: '#000', maxWidth: '100vw', maxHeight: '100vh' });
+      document.body.append(c);
+    });
+    await shot(page, `district-${seed}-plan`);
+    expect(errors).toEqual([]);
+  });
+}
+
 test('shots leave holes in the walls that show in the picture', async ({ page }) => {
   test.setTimeout(200_000);
   const errors = watch(page);

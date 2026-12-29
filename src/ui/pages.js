@@ -67,7 +67,7 @@ export class Pages {
       h('nav', { 'aria-label': 'Menu' },
         this.item('New journey', () => a.begin('days'), { first: true, id: 'new-journey', note: 'Ten maps, a different road each time' }),
         saved ? this.item('Continue journey', () => a.loadJourney(), { id: 'continue', note: `Day ${saved.day}, saved ${new Date(saved.at).toLocaleString()}` }) : null,
-        this.item('Quick fight', () => this.show('quick'), { id: 'quick', note: 'One map, two or three places to clear' }),
+        this.item('Quick fight', () => this.show('quick'), { id: 'quick', note: 'A district, and three places that hold it' }),
         this.item('Sandbox', () => this.show('box'), { id: 'sandbox', note: 'Choose the place, the light and the trouble' }),
         this.item('Practise one day', () => this.show('practice'), { note: 'Any day of a journey, by itself' }),
         this.item('Settings', () => this.show('settings', 'title')), this.item('Controls', () => this.show('controls', 'title'))));
@@ -94,7 +94,7 @@ export class Pages {
   quick() {
     const themes = Object.keys(THEMES).sort();
     return h('main.sheet', h('h1', 'Quick fight'), h('p.message', { role: 'alert' }),
-      h('label.field', 'Place', h('select', { id: 'theme', 'data-first': true }, h('option', { value: '' }, 'drawn by the seed'), themes.map((t) => h('option', { value: t }, t)))),
+      h('label.field', 'Place', h('select', { id: 'theme', 'data-first': true }, h('option', { value: '' }, 'the whole district'), themes.map((t) => h('option', { value: t }, t)))),
       h('label.field', 'Weather', h('select', { id: 'weather' }, h('option', { value: '' }, 'drawn by the seed'), Object.keys(SKIES).map((k) => h('option', { value: k }, k)))),
       h('label.field', 'Seed', this.seedField()),
       h('div.row', this.item('Fight', () => this.go((seed) => this.app.begin('quick', { seed, theme: this.root.querySelector('#theme').value || null, weather: this.root.querySelector('#weather').value || null })), { id: 'fight' }), this.item('Back', () => this.app.toTitle())));

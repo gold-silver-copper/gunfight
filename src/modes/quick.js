@@ -4,6 +4,7 @@ import { apart } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
 import { THEMES } from '../data/themes.js';
 import { spec } from '../data/catalogue.js';
+import { district } from '../map/district.js';
 import { addHostile, makeGround, quickFight } from '../map/ground.js';
 import { DT, fighting } from '../sim/world.js';
 import { sendAfter, suspect } from '../sim/bots.js';
@@ -13,6 +14,8 @@ import { refresh } from '../sim/items.js';
 
 /** A fight this quiet (s) brings someone looking, and again this much later. */
 const QUIET = 14, AGAIN = 9;
+/** How long a hold is stood in to take it (s). */
+const TAKING = 3;
 
 /** What a fight without a journey keeps: its ground, its clock, its end. */
 class Fight {
@@ -45,17 +48,32 @@ class Fight {
 
 export class QuickFight extends Fight {
   constructor(options) {
-    super('quick', options, quickFight(options));
+    super('quick', options, options.theme ? quickFight(options) : district(options));
     this.shots = 0;
     this.stirAt = QUIET + 6;
   }
 
   goOn() {
-    if (this.g.rooms.every((r) => r.clear)) this.over = 'cleared';
+    if (this.g.holds ? this.take() : this.g.rooms.every((r) => r.clear)) this.over = 'cleared';
     else this.stir();
   }
 
-  /** Keeps a fight from going cold: the nearest two of the room come looking. */
+  /** A hold is taken by standing in it a while with nobody left there to fight. Returns whether all are. */
+  take() {
+    const me = this.me, { holds } = this.g, inside = (r, p) => p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1;
+    for (const r of holds) {
+      if (r.hold.taken) continue;
+      const free = me.state === 'up' && inside(r, me) && !this.world.people.some((p) => fighting(p) && inside(r, p));
+      r.hold.held = free ? r.hold.held + DT : 0;
+      if (r.hold.held < TAKING) continue;
+      r.hold.taken = true;
+      const left = holds.filter((q) => !q.hold.taken).length;
+      this.world.say(me, left > 0 ? `${r.name.toUpperCase()} TAKEN   ${left} TO GO` : 'THEIR HOLD IS BROKEN');
+    }
+    return holds.every((r) => r.hold.taken);
+  }
+
+  /** Keeps a fight from going cold: the nearest two come looking. */
   stir() {
     const w = this.world, me = this.me;
     if (w.shots !== this.shots) {
@@ -64,8 +82,7 @@ export class QuickFight extends Fight {
     }
     if (this.clock < this.stirAt) return;
     this.stirAt = this.clock + AGAIN;
-    const room = this.g.rooms.find((r) => !r.clear);
-    const near = w.people.filter((p) => p.room === room?.n && p.mind && p.state === 'up' && fighting(p) && !p.mind.foe?.seen)
+    const near = w.people.filter((p) => p.mind && p.state === 'up' && fighting(p) && !p.mind.foe?.seen)
       .sort((a, b) => apart(a, me) - apart(b, me));
     for (const p of near.slice(0, 2)) sendAfter(w, p, me, 4);
   }
@@ -74,9 +91,19 @@ export class QuickFight extends Fight {
     const rooms = this.g.rooms, now = rooms.findIndex((r) => !r.clear);
     const left = this.world.people.filter(fighting).length;
     const down = this.world.people.filter((p) => p.team === 'hostile' && p.state === 'dead').length;
-    return { left: `ROOM ${now < 0 ? rooms.length : now + 1}/${rooms.length}   ${left} LEFT   ${down} DOWN`, right: `${(rooms[Math.max(0, now)] ?? rooms[0]).name.toUpperCase()}   ${this.world.sky.name.toUpperCase()}   ${clock(this.clock)}   SEED ${this.options.seed}` };
+    const { holds } = this.g, sky = this.world.sky.name.toUpperCase();
+    if (holds) {
+      const next = holds.filter((r) => !r.hold.taken).sort((a, b) => apart(a.hold, this.me) - apart(b.hold, this.me))[0];
+      const to = !next ? 'ALL TAKEN' : next.hold.held > 0 ? `TAKING THE ${next.name.toUpperCase()}   ${(TAKING - next.hold.held).toFixed(1)}` : `TAKE THE ${next.name.toUpperCase()}   ${bearing(this.me, next.hold)}`;
+      return { left: `HOLDS ${holds.filter((r) => r.hold.taken).length}/${holds.length}   ${to}`, right: `${down} DOWN   ${sky}   ${clock(this.clock)}   SEED ${this.options.seed}` };
+    }
+    return { left: `ROOM ${now < 0 ? rooms.length : now + 1}/${rooms.length}   ${left} LEFT   ${down} DOWN`, right: `${(rooms[Math.max(0, now)] ?? rooms[0]).name.toUpperCase()}   ${sky}   ${clock(this.clock)}   SEED ${this.options.seed}` };
   }
 }
+
+const COMPASS = ['EAST', 'NORTH EAST', 'NORTH', 'NORTH WEST', 'WEST', 'SOUTH WEST', 'SOUTH', 'SOUTH EAST'];
+/** Which way and how far a place is from someone. */
+export const bearing = (me, q) => `${COMPASS[Math.round(Math.atan2(q.y - me.y, q.x - me.x) / (Math.PI / 4)) & 7]} ${Math.round(apart(me, q))} M`;
 
 export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
