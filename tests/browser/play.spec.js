@@ -175,7 +175,7 @@ for (const theme of ['open', 'cqb', 'office', 'home', 'warehouse', 'compound', '
   });
 }
 
-test('every way of drawing the game, at one and the same moment', async ({ page }) => {
+test('shots leave holes in the walls that show in the picture', async ({ page }) => {
   test.setTimeout(200_000);
   const errors = watch(page);
   await light(page);
@@ -190,6 +190,7 @@ test('every way of drawing the game, at one and the same moment', async ({ page 
   });
   await page.mouse.move(640, 60);
   await steps(page, 30);
+  const whole = (await status(page)).edits;
   // Holes in the walls round about, by real shots.
   for (const [x, y] of [[620, 40], [700, 40], [1240, 420], [1240, 300], [560, 770]]) {
     await page.mouse.move(x, y);
@@ -199,16 +200,7 @@ test('every way of drawing the game, at one and the same moment', async ({ page 
     await page.mouse.up();
   }
   await steps(page, 20);
-  for (let k = 0; k < 3; k++) {
-    await page.evaluate(async (look) => {
-      const { app } = globalThis.gunfight;
-      app.settings.look = look;
-      app.applySettings();
-      for (let i = 0; i < 3; i++) await new Promise((done) => { requestAnimationFrame(done); });
-    }, k + 1);
-    await shot(page, `look-${k + 1}`);
-  }
-  await page.keyboard.press('F2');
-  await expect(page.locator('.notes')).toContainText('1 OF 3');
+  expect((await status(page)).edits).toBeGreaterThan(whole + 20);
+  await shot(page, 'holes');
   expect(errors).toEqual([]);
 });

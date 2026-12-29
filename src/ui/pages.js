@@ -5,7 +5,6 @@ import { SKIES } from '../map/ground.js';
 import { DAYS } from '../campaign/journey.js';
 import { ENDINGS, say } from '../modes/days.js';
 import { PRESETS, SANDBOX, clock } from '../modes/quick.js';
-import { LOOKS } from '../render/looks.js';
 import { h, fill } from './dom.js';
 import { ACTIONS, keyName } from './input.js';
 
@@ -176,7 +175,6 @@ export class Pages {
     const tick = (key, label, note) => h('label.field.tick', h('span', label, note ? h('small', note) : null), h('input', { type: 'checkbox', checked: s[key], onchange: (e) => change(key, e.target.checked) }));
     return h('main.sheet', h('h1', 'Settings'), h('label.field', 'Volume', h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: s.volume, 'data-first': true, oninput: (e) => change('volume', +e.target.value) })),
       h('label.field', 'Interface size', h('select', { onchange: (e) => change('uiScale', +e.target.value) }, [0.75, 1, 1.25, 1.5, 1.75, 2].map((v) => h('option', { value: v, selected: s.uiScale === v }, `${v * 100}%`)))),
-      h('label.field', 'Picture', h('select', { id: 'look', onchange: (e) => change('look', +e.target.value) }, LOOKS.map((l, i) => h('option', { value: i + 1, selected: s.look === i + 1 }, `${i + 1}. ${l.name}`)))),
       tick('contrast', 'Higher contrast'), tick('steady', 'Steady picture', 'No closing-in at the edges, no flashes'), tick('calmAudio', 'Calm sound', 'No ringing, muffling, pulse or breath'),
       h('div.row', this.item('Back', () => (back === 'title' ? a.toTitle() : this.show(back, ...rest)))));
   }

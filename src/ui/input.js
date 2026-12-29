@@ -9,7 +9,7 @@ export const ACTIONS = [
   ['slot1', 'Digit1', 'sling 1', 'Hands'], ['slot2', 'Digit2', 'sling 2', 'Hands'], ['slot3', 'Digit3', 'holster', 'Hands'],
   ['quick4', 'Digit4', 'quick slot 4', 'Hands'], ['quick5', 'Digit5', 'quick slot 5', 'Hands'], ['quick6', 'Digit6', 'quick slot 6', 'Hands'], ['quick7', 'Digit7', 'quick slot 7', 'Hands'], ['quick8', 'Digit8', 'quick slot 8', 'Hands'], ['quick9', 'Digit9', 'quick slot 9', 'Hands'], ['quick0', 'Digit0', 'quick slot 0', 'Hands'],
   ['putAway', 'KeyH', 'put away', 'Hands'], ['use', 'KeyF', 'take, open, leave', 'Hands'], ['kit', 'Tab', 'kit and search', 'Hands'], ['call', 'F6', 'call from a field post', 'Hands'],
-  ['pause', 'Escape', 'pause', 'Screen'], ['help', 'F1', 'controls', 'Screen'], ['style', 'F2', 'the next way of drawing', 'Screen'], ['pace', 'F10', 'what a frame costs', 'Screen'], ['journal', 'KeyI', 'journal', 'Screen'], ['save', 'F5', 'save the journey', 'Screen'], ['load', 'F9', 'load the journey', 'Screen'],
+  ['pause', 'Escape', 'pause', 'Screen'], ['help', 'F1', 'controls', 'Screen'], ['pace', 'F10', 'what a frame costs', 'Screen'], ['journal', 'KeyI', 'journal', 'Screen'], ['save', 'F5', 'save the journey', 'Screen'], ['load', 'F9', 'load the journey', 'Screen'],
 ].map(([id, key, name, group]) => ({ id, key, name, group }));
 
 const PAD = { 0: 'vault', 1: 'crouch', 2: 'reload', 3: 'use', 4: 'leanLeft', 5: 'leanRight', 7: 'fire', 8: 'kit', 9: 'pause', 10: 'run', 11: 'kick', 12: 'slot1', 13: 'slot3', 14: 'quick4', 15: 'quick5' };
@@ -147,4 +147,4 @@ export class Input {
   }
 }
 
-const KEPT = new Set(['pause', 'help', 'pace', 'style', 'journal', 'save', 'load', 'kit', 'call']);
+const KEPT = new Set(['pause', 'help', 'pace', 'journal', 'save', 'load', 'kit', 'call']);
