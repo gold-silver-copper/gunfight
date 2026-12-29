@@ -34,7 +34,7 @@ const PATTERNS = { plain: 0, camo: 1, check: 2, hivis: 3, cap: 0, brim: 0, beani
 
 /** What a person looks like from what they wear, worked out when it changes. */
 export function dressed(p) {
-  const key = `${Object.values(p.worn).map((i) => i?.id).join()}|${p.state}`;
+  const key = `${Object.values(p.worn).map((i) => i.id).join()}|${p.state}`;
   if (p.dress?.key === key) return p.dress;
   const worn = (slot) => (p.worn[slot] ? spec(p.worn[slot]) : null);
   const skin = tint(p.look.skin ?? '#c59a6d');

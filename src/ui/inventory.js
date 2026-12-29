@@ -139,7 +139,7 @@ export class Inventory {
       const f = figures(item);
       bits.push(d.cls, d.cartridge, d.modes.join('/'), `${loaded(item)} loaded`, `${Math.round(60 / d.every)} rpm`, `${(f.moa).toFixed(1)} MOA`, `${(f.length * 100).toFixed(0)} cm`);
       if (item.clean < 0.7) bits.push('fouled: service it with X');
-      for (const part of Object.values(item.parts)) if (part) bits.push(spec(part).name);
+      for (const part of Object.values(item.parts)) bits.push(spec(part).name);
     } else if (d.kind === 'ammo') {
       const c = CARTRIDGES[d.cartridge], l = LOADS[d.load];
       bits.push(d.cartridge, d.load, `${Math.round(c.damage * l.damage)}${d.pellets > 1 ? ` x ${d.pellets}` : ''} damage`, `${d.mps} m/s`, `defeats ${['nothing', 'soft armour', 'light plates', 'heavy plates', 'anything'][Math.min(4, Math.max(0, c.threat + l.threat))]}`);
@@ -201,8 +201,8 @@ export class Inventory {
       const on = w.items.get(+tile.dataset.item);
       const od = on && spec(on), d = spec(g.item);
       const joins = od && ((d.heap && on.def === g.item.def) || (d.kind === 'ammo' && od.cartridge === d.cartridge && (od.kind === 'magazine' || od.holds)) || (d.kind === 'magazine' && od.kind === 'gun') || (d.kind === 'part' && od.kind === 'gun') || (od.plates && (d.slot === 'plate' || d.slot === 'side')));
-      if (joins) return { ok: true, place: { at: 'on', in: on } };
-      if (!grid) return on?.place?.at === 'worn' && od.grids ? { ok: true, place: { at: 'on', in: on } } : { ok: false, why: 'Something is there' };
+      if (joins) return { ok: true, place: { at: 'on', item: on } };
+      if (!grid) return on?.place?.at === 'worn' && od.grids ? { ok: true, place: { at: 'on', item: on } } : { ok: false, why: 'Something is there' };
     }
     if (grid) {
       const [id, n] = grid.dataset.grid.split(':').map(Number), box = grid.getBoundingClientRect();

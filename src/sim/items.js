@@ -86,7 +86,12 @@ function pointer(place) {
 /** Puts an item somewhere, out of wherever it was; null is nowhere, as in the air. */
 export function put(item, place) {
   const was = pointer(item.place), now = pointer(place);
-  if (was) was[0][was[1]] = null;
+  if (was) {
+    const [on, key] = was;
+    // Worn things and parts are listed only while they are there.
+    if (on === item.place.in || Array.isArray(on)) on[key] = null;
+    else delete on[key];
+  }
   if (item.place?.at === 'hands') item.place.in.held = null;
   item.place = place;
   if (now) now[0][now[1]] = item;
@@ -222,7 +227,7 @@ export function near(world, person, x, y, reach = REACH) {
 
 /**
  * Moves an item to a wanted place, or says why not. `to` is a place without
- * its owner's checks made: floor, grid, worn, hands, sling, { at: 'on', in }
+ * its owner's checks made: floor, grid, worn, hands, sling, { at: 'on', item }
  * for whatever one thing does to another, or { at: 'any' } for wherever it
  * goes on the person.
  */
@@ -237,7 +242,7 @@ export function move(world, person, item, to) {
 
 function place(world, person, item, to) {
   const d = spec(item);
-  if (!canReach(world, person, item) || (to.in && !canReach(world, person, to.in))) return refuse('out of reach');
+  if (!canReach(world, person, item) || [to.in, to.item].some((i) => i && !canReach(world, person, i))) return refuse('out of reach');
   switch (to.at) {
     case 'floor':
       if (d.paper) return refuse('it stays inside your jacket');
@@ -271,7 +276,7 @@ function place(world, person, item, to) {
       put(item, { at: 'sling', in: person, n: to.n });
       return OK;
     case 'on':
-      return combine(world, person, item, to.in);
+      return combine(world, person, item, to.item);
     default: {
       if (d.slot && wear(person, item).ok) return OK;
       const free = !person.hands;
@@ -387,7 +392,7 @@ export function figures(gun) {
   const d = spec(gun);
   const f = { quiet: d.quiet ? 26 : 0, length: d.length, recoil: 1, moa: d.moa, ready: 1, sway: 1, aim: 1, mps: 1, rate: 1, zoom: 1, rest: 1, flash: 1, loud: 0, light: 0, laser: 0 };
   for (const part of Object.values(gun.parts)) {
-    if (part) for (const [k, v] of Object.entries(spec(part).does)) {
+    for (const [k, v] of Object.entries(spec(part).does)) {
       if (k === 'length' || k === 'loud' || k === 'light' || k === 'laser') f[k] += v;
       else if (k === 'quiet') f.quiet = Math.max(f.quiet, v);
       else f[k] *= v;
@@ -400,7 +405,7 @@ export function figures(gun) {
 /** Works out again what depends on what a person has: the load, the held gun. */
 export function refresh(world, person) {
   person.load = world.items.load(person);
-  person.ears = Math.max(0, ...Object.values(person.worn).map((i) => (i && spec(i).ears) ?? 0));
+  person.ears = Math.max(0, ...Object.values(person.worn).map((i) => spec(i).ears ?? 0));
   const item = person.hands;
   if (!item) return;
   const d = spec(item);

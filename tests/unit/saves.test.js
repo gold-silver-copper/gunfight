@@ -1,10 +1,13 @@
-// Journeys kept by the build people have played, opened by this one. CI lays
-// that build in `played/`; without it there is nothing to test.
+// Journeys kept by the build people have played, opened by this one, and the
+// other way about. CI lays that build in `played/`; without it there is
+// nothing to test.
 
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { openJourney, keepJourney } from '../../src/campaign/keep.js';
+import { adopt } from '../../src/modes/auto.js';
+import { Days } from '../../src/modes/days.js';
 import { refused } from '../../src/sim/save.js';
 
 const PLAYED = new URL('../../played/', import.meta.url);
@@ -47,9 +50,51 @@ test('a journey kept by the played build opens here and goes on the same', { ski
     assert.equal(now.me.hands?.def, old.world.items.get(old.me.hands)?.def);
     for (let k = 0; k < 300; k++) { old.step(); now.step(); }
     assert.equal(now.world.digest(), old.world.digest(), 'five seconds on');
-    const again = openJourney(structuredClone(keepJourney(now)));
-    assert.equal(again.world.digest(), now.world.digest(), 'kept afresh and opened');
+    // Back again: the played build opens what this one keeps, and so does this.
+    const kept = structuredClone(keepJourney(now));
+    for (const back of [keep.openJourney(structuredClone(kept)), openJourney(kept)]) {
+      assert.equal(back.world.digest(), now.world.digest());
+      const goes = openJourney(structuredClone(kept));
+      for (let k = 0; k < 300; k++) { back.step(); goes.step(); }
+      assert.equal(back.world.digest(), goes.world.digest(), 'five seconds on, after going back');
+    }
   });
+});
+
+test('what is kept here is what the played build would keep, field for field', { skip }, async () => {
+  const { Journey } = await load('src/campaign/run.js'), keep = await load('src/campaign/keep.js');
+  // The time of saving, and three facts of a ground's making that are not asked for again.
+  const FREE = /^\.at$|^\.storeys\.\*\.(last|plan|wanted)$/;
+  const lost = new Set();
+  const compare = (a, b, path) => {
+    if (FREE.test(path) || Object.is(a, b)) return;
+    if (a === null || typeof a !== 'object' || b === null || typeof b !== 'object') return void lost.add(`${path}: ${a} became ${b}`);
+    if (ArrayBuffer.isView(a) || a instanceof Set) return void assert.deepEqual(b, a, path);
+    const [p, q] = [a, b].map((o) => (o instanceof Map ? o : new Map(Object.entries(o))));
+    for (const k of new Set([...p.keys(), ...q.keys()])) if (p.get(k) !== undefined || q.get(k) !== undefined) compare(p.get(k), q.get(k), `${path}.${Number.isFinite(+k) ? '*' : k}`);
+  };
+  for (const practice of [1, 4, 5, 9]) {
+    const old = new Journey(4, { practice });
+    old.begin();
+    for (let k = 0; k < 400; k++) old.step();
+    const theirs = structuredClone(keep.keepJourney(old));
+    compare(theirs, structuredClone(keepJourney(openJourney(theirs))), '');
+  }
+  assert.deepEqual([...lost].slice(0, 20), []);
+});
+
+test('a journey begun here opens in the played build and goes on the same', { skip }, async () => {
+  const keep = await load('src/campaign/keep.js');
+  for (const practice of [null, 1, 4, 5, 9]) {
+    const now = new Days(4, { practice });
+    now.begin();
+    adopt(now);
+    for (let k = 0; k < 900 && !now.over; k++) now.step();
+    const old = keep.openJourney(structuredClone(keepJourney(now)));
+    assert.equal(old.isMet(), now.isMet());
+    for (let k = 0; k < 600; k++) { now.step(); old.step(); }
+    assert.equal(old.world.digest(), now.world.digest(), `day ${practice}`);
+  }
 });
 
 test('every storey of a building kept by the played build comes with it', { skip }, async () => {
@@ -67,6 +112,9 @@ test('every storey of a building kept by the played build comes with it', { skip
   now.me.x = now.g.back.x;
   now.me.y = now.g.back.y;
   const had = now.world.items.ownedBy(now.me).length;
+  const back = keep.openJourney(structuredClone(keepJourney(now)));
+  assert.equal(back.storeys.size, 2);
+  assert.equal(back.isMet(), now.isMet());
   now.use();
   assert.equal(now.floor, 0);
   assert.equal(now.world.items.ownedBy(now.me).length, had);

@@ -106,7 +106,7 @@ export class World {
 
   /** A line to the person at the keyboard. */
   say(p, text) {
-    if (p === this.player) this.notes.push(text);
+    if (p === this.player) this.notes.push({ text });
   }
 
   groundAt(x, y) {
