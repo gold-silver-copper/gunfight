@@ -22,7 +22,7 @@ helmet.bump|Bump helmet|head|bump|0.7|0.6|mil,civ|#3b4045
 helmet.highcut|High-cut helmet|head|helm|1.4|2.6|mil|#6a6852|ears
 helmet.steel_old|Steel pot helmet|head|pot|1.3|0.2|mil,old|#525a44
 helmet.polymer|Polymer helmet|head|helm|1|1.4|mil,police|#3c444c
-helmet.riot|Riot helmet|head|helm|1.8|1.2|police|#26303c
+helmet.riot|Riot helmet|head|helm|1.8|1.2|police|#26303c|visor
 helmet.assault|Assault helmet|head|rhelm|2.6|3.4|mil|#3e4238
 mask.goggles|Ballistic goggles|face|lmask|0.15|0.6|mil,civ|#2a2f33
 mask.half|Half mask|face|hmask|0.5|2|mil|#30353a
@@ -225,6 +225,7 @@ const armour = ARMOUR_ROWS.trim().split('\n').map((line) => {
   const [id, name, slot, cls, kg, tier, tags, colour, extra = ''] = line.split('|');
   const item = { id, name, kind: 'armour', slot, armour: cls || null, kg: +kg, tier: +tier, tags: tags.split(','), cells: worn[slot], colour };
   if (extra === 'ears') item.ears = 0.6;
+  if (extra === 'visor') item.visor = true;
   if (extra.startsWith('plates:')) {
     const [n, size] = extra.slice(7).split(',');
     item.plates = +n;
@@ -260,11 +261,20 @@ const box = (id, name, w, h, kg) => ({ id, name, kind: 'container', grids: [[w, 
 
 const other = [
   { id: 'utility.ear_pro', name: 'Ear protection', kind: 'armour', slot: 'ears', armour: null, ears: 0.8, kg: 0.25, tier: 1, tags: ['mil', 'police', 'work'], cells: [1, 1], colour: '#3a3f42' },
-  box('container.cabinet', 'Medical cabinet', 4, 3, 12),
+  box('container.ammo_can', 'Ammo can', 4, 2, 0.9), box('container.cabinet', 'Medical cabinet', 4, 3, 12),
   box('container.crate', 'Supply crate', 6, 4, 9), box('container.locker', 'Equipment locker', 4, 6, 20),
   box('container.weapons_crate', 'Weapons crate', 8, 4, 14), box('container.wardrobe', 'Wardrobe', 6, 6, 40),
+  { id: 'provision.water', name: 'Water bottle', kind: 'food', drink: 0.55, eat: 0, uses: 2, kg: 1.06, cells: [1, 2], tier: 0, tags: ['civ'] },
+  { id: 'provision.trail_mix', name: 'Trail mix', kind: 'food', drink: 0, eat: 0.35, uses: 1, kg: 0.42, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.canned', name: 'Canned beans', kind: 'food', drink: 0.05, eat: 0.5, uses: 1, kg: 0.46, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'salvage.battery', name: 'D-cell battery', kind: 'salvage', kg: 0.14, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'salvage.phone.low', name: 'Phone, 10% charge', kind: 'phone', charge: 0.1, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'salvage.phone.half', name: 'Phone, 50% charge', kind: 'phone', charge: 0.5, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'salvage.phone.full', name: 'Phone, full charge', kind: 'phone', charge: 1, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
   { id: 'salvage.bat', name: 'Baseball bat', kind: 'melee', blow: 38, kg: 1, length: 0.85, cells: [4, 1], tier: 0, tags: ['civ'] },
   { id: 'salvage.iron', name: 'Wrecking bar', kind: 'melee', blow: 46, kg: 1.8, length: 0.75, cells: [3, 1], tier: 0, tags: ['civ', 'work'] },
+  { id: 'furniture.stool', name: 'Wooden stool', kind: 'furniture', kg: 4, cells: [12, 12], tier: 0, tags: [] },
+  { id: 'furniture.bed', name: 'Single bed', kind: 'furniture', kg: 32, cells: [12, 12], tier: 0, tags: [] },
   { id: 'journey.insulin', name: 'Insulin cold box', kind: 'goal', kg: 0.9, cells: [1, 1], tier: 0, tags: [] },
   { id: 'journey.antibiotics', name: 'Case of antibiotics', kind: 'goal', kg: 0.7, cells: [1, 1], tier: 0, tags: [] },
   { id: 'journey.filter', name: 'Water filter', kind: 'goal', kg: 1.1, cells: [1, 1], tier: 0, tags: [] },

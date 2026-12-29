@@ -46,6 +46,7 @@ pass whole, unless they say otherwise.
 | Sound | written | `tests/unit/sound.test.js` checks the samples, not how they sound |
 | Outbreak worlds: residents, needs, homes, utilities, atlas, travel, calendar | missing | |
 | Paper map, phones, field journal of messages | missing | |
+| Food, drink and phones | missing | Still required for the outbreak (THG-119 to THG-138, THG-184 to THG-186). The items are in the catalogue; nothing puts them in a world, and eating does nothing |
 | Outbreak saves: many worlds, autosave, recovery | missing | |
 | Movable furniture | missing | Unreachable in the reference |
 | Exporting a ground as a picture | missing | The day's card draws one |

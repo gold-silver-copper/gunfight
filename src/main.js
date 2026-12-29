@@ -209,7 +209,7 @@ class App {
     const s = this.session;
     if (s?.kind !== 'days' || s.practice || s.over) return;
     try {
-      await put(JOURNEY, keepJourney(s));
+      await put(JOURNEY, keepJourney(s), (old) => !refused(old));
       this.savedAt = s.clock;
       this.hasSave = true;
       this.hud.note('JOURNEY SAVED');

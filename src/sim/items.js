@@ -141,7 +141,7 @@ const within = (item, inner) => inner === item || (!!inner.place?.in && within(i
 /** The first free place for an item in a holder's grids, or null. */
 export function room(items, item, holder) {
   const d = spec(item), grids = spec(holder).grids ?? [];
-  if (within(item, holder)) return null;
+  if (d.kind === 'furniture' || within(item, holder)) return null;
   if (d.kind === 'carry' && items.where((p) => p.in === item).length > 0) return null;
   for (let g = 0; g < grids.length; g++) {
     for (const r of d.cells[0] === d.cells[1] ? [false] : [false, true]) {
@@ -260,6 +260,7 @@ function place(world, person, item, to) {
     case 'worn':
       return wear(person, item);
     case 'hands':
+      if (d.kind === 'furniture') return refuse('too big to hold');
       if (person.hands) return refuse('hands are full');
       hold(world, person, item);
       return OK;

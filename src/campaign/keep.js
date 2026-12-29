@@ -26,10 +26,11 @@ export function openJourney(data) {
   if (why) throw new Error(why);
   const j = Object.create(Days.prototype);
   for (const k of PLAIN) j[k] = structuredClone(data[k]);
+  j.news ??= structuredClone(data.lines);
   j.road = journey(j.seed);
   j.storeys = new Map();
   for (const s of data.storeys) {
-    const g = { ...structuredClone({ ...s, world: null }), world: unpack(s.world) };
+    const g = { ...structuredClone({ ...s, world: null }), world: unpack(s.world, data.format) };
     g.world.rooms = g.rooms;
     g.world.onInteract = (p) => j.use(p);
     j.storeys.set(s.floor, g);

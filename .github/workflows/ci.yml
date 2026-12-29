@@ -36,6 +36,9 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
+      - name: The build people have played, whose journeys must still open
+        uses: actions/checkout@v5
+        with: { ref: 2fdbb4c268c5581a1980bce98c72a5e42b1dcaf6, path: played }
       - run: node --test --test-reporter=spec 'tests/unit/*.test.js'
 
   fights:

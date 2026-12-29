@@ -79,6 +79,28 @@ test('a journey is saved, and comes back after the page is opened again', async 
   expect(errors).toEqual([]);
 });
 
+test('a save that cannot be opened is set aside, not written over', async ({ page }) => {
+  await page.goto('/');
+  const kept = await page.evaluate(async () => {
+    const { get, put } = await import('/src/ui/store.js');
+    const { refused } = await import('/src/sim/save.js');
+    const opens = (old) => !refused(old);
+    const stranger = { format: 1, mine: 'yes' };
+    await put('trial', stranger, opens);
+    await put('trial', { format: 1, mine: 'again' }, opens);
+    await put('trial', { format: 1, mine: 'last' }, () => { throw new Error('stopped'); }).catch(() => {});
+    const all = await new Promise((done) => {
+      const r = indexedDB.open('gunfight', 1);
+      r.onsuccess = () => { const q = r.result.transaction('saves').objectStore('saves').getAllKeys(); q.onsuccess = () => done(q.result); };
+    });
+    const aside = all.find((k) => k.startsWith('trial.unopened.'));
+    return { now: await get('trial'), aside: await get(aside) };
+  });
+  expect(kept.aside.mine).toBe('yes');
+  // A write that fails leaves the save as it was.
+  expect(kept.now.mine).toBe('again');
+});
+
 test('a place on the screen and a place on the ground agree, lean and all', async ({ page }) => {
   await light(page);
   await page.goto('/?theme=cqb&seed=3');
