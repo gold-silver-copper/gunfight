@@ -1,0 +1,10 @@
+{
+  "name": "Gunfight",
+  "short_name": "Gunfight",
+  "description": "A top-down voxel shooter: ten days, one life, and walls that do not hold.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "background_color": "#14181a",
+  "theme_color": "#14181a",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
