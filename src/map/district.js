@@ -27,7 +27,7 @@ const PAVEMENT = 1;
 /** At most this many people: so many in each hold, so many squads of so many in the streets, the rest about the other blocks. */
 const MOST_PEOPLE = 60, IN_HOLD = 8, PATROLS = 4, PATROL = 3;
 /** Of them all, the squads of another band, at war with those who hold the place and with nobody else. */
-const OTHERS = 2, OF_THEM = 4;
+const OTHERS = 3, OF_THEM = 4;
 /** What a kind of site is called by those who fight over it, where its name will not do. */
 const TITLES = { home: 'houses', office: 'offices', ward: 'clinic', cqb: 'training house', cells: 'police cells', ruin: 'ruins', base: 'barracks' };
 /** What a block may hold, and how likely where it fits. */
@@ -153,14 +153,28 @@ export function district({ seed, kit = 'operator', weather = null }) {
   world.peace = ['player', 'others'];
   const dice = new Rng(hash(seed, 'others'));
   g.others = dice.pick(BANDS.slice(1).filter((b) => b !== g.band));
-  patrol(g, dice, { squads: OTHERS, size: OF_THEM, team: 'others', band: g.others });
+  patrol(g, dice, { squads: OTHERS, size: OF_THEM, team: 'others', band: g.others, from: wayIn(g) });
   stock(world, rng, g.holds);
   if (world.sky.daylight < 0.2) for (const p of world.people) p.torch = p === me;
   return g;
 }
 
-/** Squads of a band that walk the streets, from crossing to crossing. */
-function patrol(g, rng, { squads, size, team, band }) {
+/** Where the other band comes in: at the edge of the ground, well off from the player, seen by as few as may be and far from all of them. */
+function wayIn(g) {
+  const { world: w, start } = g, spots = [];
+  for (let d = 4; d < w.w + w.h; d += 5) {
+    for (const [x, y] of d < w.w ? [[d, 2.5], [d, w.h - 2.5]] : [[2.5, d - w.w], [w.w - 2.5, d - w.w]]) {
+      const near = w.nav.near(x, y, 3), at = near && { x: near[0], y: near[1] };
+      if (!at || !w.nav.reached(g.reach, at.x, at.y) || apart(at, start) < 45) continue;
+      const seen = w.people.filter((p) => w.clearLine(p.x, p.y, 1.6, at.x, at.y, 1.6)).length;
+      spots.push({ ...at, seen, far: Math.min(...w.people.map((p) => apart(p, at))) });
+    }
+  }
+  return spots.sort((a, b) => a.seen - b.seen || b.far - a.far)[0];
+}
+
+/** Squads of a band that walk the streets, from crossing to crossing, or first of all come in together `from` a place. */
+function patrol(g, rng, { squads, size, team, band, from = null }) {
   const { world, L } = g, spots = [];
   for (const [x0, y0, x1, y1] of g.streets) {
     const n = Math.max(1, Math.round(Math.max(x1 - x0, y1 - y0) / 9)), along = x1 - x0 > y1 - y0;
@@ -171,7 +185,7 @@ function patrol(g, rng, { squads, size, team, band }) {
   }
   const open = rng.shuffle(spots.filter((q) => apart(q, g.start) > 34 && !world.clearLine(g.start.x, g.start.y, 1.6, q.x, q.y, 1.6)));
   for (let k = 0; k < squads && open.length > 0; k++) {
-    const at = open.pop(), round = [...spots].sort((a, b) => apart(a, at) - apart(b, at)).slice(2, 14);
+    const at = from ?? open.pop(), round = [...spots].sort((a, b) => apart(a, at) - apart(b, at)).slice(2, 14);
     const beat = [at, ...Array.from({ length: 3 }, () => rng.pick(round))].map((q) => [q.x, q.y]);
     const squad = Array.from({ length: size }, () => {
       const [x, y] = world.nav.near(at.x + rng.range(-2, 2), at.y + rng.range(-2, 2), 4) ?? [at.x, at.y];

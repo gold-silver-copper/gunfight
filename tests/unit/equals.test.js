@@ -68,6 +68,7 @@ test('a band at peace lets the player be, even when it hears them fire', () => {
 
 test('one who is hurt holds it against whoever did it, and so does the squad', () => {
   const { w, me, squad, fired, run } = neighbours();
+  run(1);
   hurt(w, squad[0], { damage: 20, part: 'torso', by: me.id, dx: 1, dy: 0 });
   run(10);
   assert.ok(squad.filter((p) => p.state === 'up').every((p) => against(w, p, me)), 'not all of them');
@@ -103,7 +104,7 @@ test('the bands of a district find and fight each other while the player only st
   let hurtBy = 0;
   for (const seed of [1, 2, 3]) {
     const { world: w } = district({ seed }), me = w.player, shots = { hostile: 0, others: 0 }, at = { hostile: 0, others: 0 };
-    let first = null, atMe = 0;
+    let first = null, atMe = 0, met = null;
     me.hp = 1e6;
     for (let k = 0; k < 120 * 60; k++) {
       w.step();
@@ -111,12 +112,13 @@ test('the bands of a district find and fight each other while the player only st
         const by = w.person(e.by);
         if (e.kind === 'shot') { shots[by.team]++; first ??= w.time; }
         if (e.kind === 'wounded' && e.person === me.id) atMe++;
-        else if (e.kind === 'wounded' && by && by.team !== w.person(e.person).team) at[by.team]++;
+        else if (e.kind === 'wounded' && by && by.team !== w.person(e.person).team) { at[by.team]++; met ??= w.time; }
       }
     }
     const dead = (team) => w.people.filter((p) => p.team === team && p.state === 'dead').length;
     hurtBy += at.hostile + at.others;
-    t.diagnostic(`WAR seed ${seed}: first shot ${first?.toFixed(0) ?? 'never'} s, shots ${shots.hostile} and ${shots.others}, hits ${at.hostile} and ${at.others}, dead ${dead('hostile')} and ${dead('others')}, hits on the player ${atMe}`);
+    t.diagnostic(`WAR seed ${seed}: first shot ${first?.toFixed(0) ?? 'never'} s, first hit ${met?.toFixed(0) ?? 'never'} s, shots ${shots.hostile} and ${shots.others}, hits ${at.hostile} and ${at.others}, dead ${dead('hostile')} and ${dead('others')}, hits on the player ${atMe}`);
+    assert.ok(first === null || first > 3, `${seed}: they came in under fire`);
   }
   assert.ok(hurtBy > 0, 'they never met');
 });

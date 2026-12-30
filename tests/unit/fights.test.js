@@ -38,7 +38,7 @@ test('a district is one place: every block is reached, by streets, and its holds
     const g = district({ seed }), w = g.world, me = w.player, foes = w.people.filter(fighting);
     assert.ok(g.rooms.length >= 6, `${seed}: ${g.rooms.length} blocks`);
     assert.ok(new Set(g.rooms.map((r) => r.name)).size >= 4, `${seed}: ${g.rooms.map((r) => r.name)}`);
-    assert.ok(foes.length >= 34 && foes.length <= 52, `${seed}: ${foes.length} hostiles`);
+    assert.ok(foes.length >= 30 && foes.length <= 48, `${seed}: ${foes.length} hostiles`);
     for (const p of foes) {
       assert.ok(w.nav.reached(g.reach, p.x, p.y), `${seed}: someone cannot be reached`);
       assert.ok(!(w.clearLine(me.x, me.y, 1.6, p.x, p.y, 1.6) && w.clearLine(me.x, me.y, 1.6, p.x, p.y, 1)), `${seed}: someone is in sight`);
@@ -388,6 +388,8 @@ test('the three key buildings are what they are called, and hold what they shoul
 test('while the radio lives a call brings squads from anywhere; blown up, it brings nobody', () => {
   for (const dead of [false, true]) {
     const g = district({ seed: 4 }), w = g.world, [q] = w.squads, me = w.player;
+    // Only those the radio serves.
+    for (const p of w.people) if (p.team === 'others') p.state = 'dead';
     if (dead) {
       const [x, y, z] = w.radio.points[30];
       explode(w, { x, y, z, charge: 0.4 });
