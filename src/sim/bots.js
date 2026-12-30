@@ -71,7 +71,7 @@ function mind(world, p, m) {
   }
   look(world, p, m);
   nerves(world, p, m);
-  if (p.surrendered || p.escaped) return;
+  if (p.surrendered) return;
   if (grenadesNear(world, p, m)) return;
   if (m.fleeing) return flee(world, p, m);
   tend(world, p, m);
@@ -178,11 +178,11 @@ function nerves(world, p, m) {
   else m.nerve = Math.min(1, m.nerve + STEP * 0.14);
   const broken = m.nerve < 0.22 && (pinned || bereaved);
   const dry = !canFight(world, p);
-  if (!m.foe || !(broken || dry) || !(alone || bereaved)) return;
+  if (!m.foe || !(dry || (broken && (alone || bereaved)))) return;
   const d = apart(m.foe, p);
   const way = p.state === 'up' && !m.fleeing ? exitLane(world, p, m) : null;
   if (way) m.fleeing = { x: way[0], y: way[1], until: world.time + 14 };
-  else if (!m.fleeing && d < 6 && m.foe.seen && world.time > m.shakenUntil && (dry || (bereaved && p.hp < 55))) giveUp(world, p);
+  else if (!m.fleeing && m.foe.seen && world.time > m.shakenUntil && (dry || (d < 6 && bereaved && p.hp < 55))) giveUp(world, p);
 }
 
 /** An open lane away from the threat to run down. */
@@ -213,10 +213,12 @@ function flee(world, p, m) {
   const there = apart(p, f) < 1.2;
   if (!there && world.time < f.until) return;
   if ((p.shown ?? 0) < 0.05 && world.time - p.seenAt > 2) {
-    p.escaped = true;
+    // Away: they collect themselves, and are in it again when they next hear of anyone.
     m.fleeing = null;
     m.foe = null;
-    m.posture = 'guard';
+    m.nerve = 1;
+    m.posture = 'free';
+    m.home = [p.x, p.y];
   } else {
     const way = m.foe && exitLane(world, p, m);
     if (way) m.fleeing = { x: way[0], y: way[1], until: world.time + 14 };
@@ -873,7 +875,7 @@ export function sendAfter(world, p, { id, x, y }, off = 0) {
 
 /** Whether a sound would mean anything to someone, were it to reach them. */
 export function heeds(world, p, e, db) {
-  if (p.surrendered || p.escaped) return false;
+  if (p.surrendered) return false;
   if (e.kind === 'shout') return e.team === p.team;
   const by = e.by !== undefined && e.by !== null ? world.person(e.by) : null;
   if (by ? by.team === p.team : e.kind !== 'blast' && e.kind !== 'broke') return false;

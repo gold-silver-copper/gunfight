@@ -366,4 +366,4 @@ export class World {
 }
 
 /** Whether a hostile still counts against clearing a place. */
-export const fighting = (p) => p.team === 'hostile' && p.state !== 'dead' && !p.surrendered && !p.escaped;
+export const fighting = (p) => p.team === 'hostile' && p.state !== 'dead' && !p.surrendered;
