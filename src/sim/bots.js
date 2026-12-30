@@ -64,11 +64,7 @@ const friends = (world, p) => world.people.filter((o) => o !== p && o.team === p
 function mind(world, p, m) {
   const i = p.intent;
   i.walkX = 0; i.walkY = 0; i.trigger = false; i.vault = false; i.lean = 0; i.useHeld = p.task?.kind === 'treat';
-  if (p.surrendered) {
-    i.stance = 'crouch';
-    gaze(p, p.face, 1);
-    return;
-  }
+  if (p.surrendered) return leave(world, p, m);
   look(world, p, m);
   nerves(world, p, m);
   if (p.surrendered) return;
@@ -81,6 +77,7 @@ function mind(world, p, m) {
   const shaken = world.time < m.shakenUntil;
   const pinned = p.suppressed > 0.1;
   if (p.state === 'down') return crawl(world, p, m);
+  if (m.foe && restless(world, p, m)) return;
   if (m.order?.do === 'fall' && m.foe) return withdraw(world, p, m, m.order);
   if (m.foe && (!armed || shaken || (pinned && m.plan !== 'peek') || p.task?.kind === 'treat')) return fallBack(world, p, m, pinned);
   if (m.foe?.seen) return fight(world, p, m);
@@ -90,6 +87,53 @@ function mind(world, p, m) {
   if (m.blood) return followBlood(world, p, m);
   if (world.time < m.lookUntil) return lookRound(world, p, m);
   idleAbout(world, p, m);
+}
+
+/** Kneels with hands up while a foe is by, then walks off to the edge of things. */
+function leave(world, p, m) {
+  const i = p.intent;
+  i.stance = 'crouch';
+  gaze(p, p.face, 1);
+  if (p.state !== 'up' || enemies(world, p).some((o) => apart(o, p) < 6)) return;
+  const [x, y] = [[1.5, p.y], [world.w - 1.5, p.y], [p.x, 1.5], [p.x, world.h - 1.5]].sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0];
+  m.out ??= world.nav.near(x, y, 8) ?? [p.x, p.y];
+  if (Math.hypot(m.out[0] - p.x, m.out[1] - p.y) < 1) return;
+  i.stance = 'stand';
+  go(world, p, m, ...m.out, 'walk');
+}
+
+/**
+ * Nobody in a fight stays where they neither get on nor fire: after some
+ * seconds they go somewhere else near by, whatever kept them. Returns whether
+ * they are on their way.
+ */
+function restless(world, p, m) {
+  const f = m.foe, now = world.time, d = Math.max(0.1, apart(f, p));
+  if (m.shift && apart(p, m.shift) > 0.6 && now < m.shift.until) {
+    p.intent.stance = 'stand';
+    face(p, f.x, f.y);
+    go(world, p, m, m.shift.x, m.shift.y, 'walk');
+    if (f.seen) {
+      aimAt(world, p, m, d);
+      p.intent.trigger = shoot(world, p, m, d);
+    }
+    return true;
+  }
+  if (m.shift || !m.rest || apart(p, m.rest) > 0.5 || now - m.nextShot < 1) {
+    m.shift = null;
+    m.rest = { x: p.x, y: p.y, at: now };
+    return false;
+  }
+  if (p.task || p.suppressed > 0.5 || now - m.rest.at < (m.a.holds ? 12 : 4) + (p.id % 4)) return false;
+  m.rest.at = now;
+  Object.assign(m, { cover: null, coverAt: now });
+  // Near enough to have it out.
+  if (!f.seen && d < 9 && (m.order?.do === 'pin' || m.order?.do === 'wait')) m.order.do = 'assault';
+  m.side = -m.side;
+  const a = Math.atan2(f.y - p.y, f.x - p.x) + m.side * world.rng.range(0.4, f.seen ? 2.4 : 1.3), r = world.rng.range(2, 6);
+  const to = world.nav.near(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 2);
+  if (to) m.shift = { x: to[0], y: to[1], until: now + 5 };
+  return false;
 }
 
 /** A foe as heard or felt but not seen: who, and roughly where, `edge` metres in from the ground's. */
@@ -490,44 +534,17 @@ function hunt(world, p, m) {
   go(world, p, m, gx, gy, m.a.pace === 'run' && d > 5 ? 'run' : d < 5 ? 'creep' : m.a.pace, m.flank ? f : null);
 }
 
-/** Nobody sits for long where they can do nothing: on a little, and round. Returns whether they are moving. */
-function shift(world, p, m, o, d) {
-  const f = m.foe, now = world.time;
-  if (m.shift) {
-    if (apart(p, m.shift) > 0.6 && now < m.shift.until) {
-      go(world, p, m, m.shift.x, m.shift.y, 'walk');
-      return true;
-    }
-    Object.assign(m, { shift: null, satAt: now, coverAt: -9, cover: null });
-  }
-  m.satAt ??= now;
-  if (now - m.satAt < 4 + (p.id % 4)) return false;
-  m.satAt = now;
-  if (d < 9) {
-    o.do = 'assault';
-    return false;
-  }
-  m.side = -m.side;
-  const a = Math.atan2(f.y - p.y, f.x - p.x) + m.side * world.rng.range(0.4, 1.3), r = world.rng.range(3, 6);
-  const to = world.nav.near(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 2);
-  if (to) m.shift = { x: to[0], y: to[1], until: now + 6 };
-  return false;
-}
-
 /** Does a squad's bidding toward a foe out of sight. Returns whether there was any. */
 function obey(world, p, m, o, d) {
   const f = m.foe, i = p.intent;
   switch (o.do) {
     case 'pin':
     case 'wait': {
-      if (shift(world, p, m, o, d)) return true;
       // From behind something, rounds at where they were last seen.
       const spot = coverSpot(world, p, m, false), away = spot ? apart(spot, p) : 0;
-      if (away > 0.4) {
-        m.satAt = world.time;
-        go(world, p, m, spot.x, spot.y, away > 5 ? 'run' : 'walk');
-      } else i.stance = spot?.kind === 'low' || !spot ? 'crouch' : 'stand';
-      if (o.do === 'pin' && away < 3 && suppress(world, p, m, d, 3)) m.satAt = world.time;
+      if (away > 0.4) go(world, p, m, spot.x, spot.y, away > 5 ? 'run' : 'walk');
+      else i.stance = spot?.kind === 'low' || !spot ? 'crouch' : 'stand';
+      if (o.do === 'pin' && away < 3) suppress(world, p, m, d, 3);
       return true;
     }
     case 'flank':

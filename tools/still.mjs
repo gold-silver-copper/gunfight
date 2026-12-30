@@ -29,11 +29,13 @@ for (const seed of seeds.split(',').map(Number)) {
       const m = p.mind;
       if (p.team !== 'hostile' || p.state !== 'up' || !m) continue;
       const far = Math.hypot(p.x - me.x, p.y - me.y), o = at.get(p.id);
-      if (!o || Math.hypot(p.x - o.x, p.y - o.y) > 0.4 || k - (fired.get(p.id) ?? 0) < 60) { at.set(p.id, { x: p.x, y: p.y, k }); continue; }
+      // Someone who knows of nobody may stand where they like.
+      const idle = !p.surrendered && !m.foe && !m.fleeing;
+      if (idle || !o || Math.hypot(p.x - o.x, p.y - o.y) > 0.4 || k - (fired.get(p.id) ?? 0) < 60) { at.set(p.id, { x: p.x, y: p.y, k }); continue; }
       if (far > 30) continue;
       const long = (k - o.k) / 60;
       if (long < 6) continue;
-      if (long >= LONG && !p.surrendered && (m.foe || m.order || m.fleeing)) statues.set(`seed ${seed}, ${p.kind} ${p.id}`, long);
+      if (long >= LONG && !p.surrendered) statues.set(`seed ${seed}, ${p.kind} ${p.id}`, long);
       const q = w.squads.find((v) => v.of.includes(p.id)), f = m.foe;
       const key = [p.surrendered ? 'SURRENDERED' : m.plan, `order ${m.order?.do ?? '-'}`, `squad ${q?.plan ?? '-'}`, m.posture, f ? (f.seen ? 'sees' : f.far ? 'far' : 'knows') : 'no foe', m.path ? 'path' : '-', p.task?.kind ?? '-', p.hands ? p.hands.def.split('.')[0] : 'empty', m.a.holds ? 'marksman' : ''].join(' | ');
       const v = sums.get(key) ?? { s: 0, most: 0, who: new Set() };
