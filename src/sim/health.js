@@ -3,7 +3,7 @@
 import { clamp } from '../core/math.js';
 import { ARMOUR } from '../data/gear.js';
 import { spec } from '../data/catalogue.js';
-import { DOWN_HP, ZONES, ZONE_OF, PARTS, rock } from './people.js';
+import { DOWN_HP, ZONES, ZONE_OF, PARTS, rock, topple } from './people.js';
 import { dropAt } from './items.js';
 import { fallen } from './ragdoll.js';
 
@@ -68,6 +68,10 @@ export function hurt(world, p, hit) {
   p.shock = Math.min(1, p.shock + damage / 260);
   p.flinch = 0.3;
   rock(p, hit.dx ?? 0, hit.dy ?? 0, damage);
+  // It drives them back a step, and a leg that is hit hard gives way.
+  const push = Math.min(1, damage / 40) * 1.8, had = Math.hypot(p.shoveX, p.shoveY);
+  if (had < 2.4) { p.shoveX += (hit.dx ?? 0) * push; p.shoveY += (hit.dy ?? 0) * push; }
+  if (limb?.startsWith('leg') && !hit.stopped && damage > 12) topple(p, 0.35 + Math.min(0.4, damage / 90), 1);
   p.recoil.vp += world.rng.range(0.3, 0.9) * Math.min(1, damage / 20);
   p.recoil.vy += world.rng.range(-0.9, 0.9) * Math.min(1, damage / 20);
   p.lastHit = { by: hit.by ?? null, gun: hit.gun ?? null, cause: hit.cause ?? 'a round', part, damage, far: hit.far ?? 0, at: world.time };

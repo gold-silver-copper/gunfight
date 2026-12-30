@@ -78,6 +78,7 @@ function stand(world, p, dt) {
     if (p.task?.kind === 'treat' || p.task?.kind === 'load') ready = 0.2;
     else if (p.task) ready = Math.min(ready, 0.75);
     if (p.intent.pace === 'run' && p.speed > 4) ready = Math.min(ready, 0.45);
+    if (p.toppled > 0) ready = 0.2;
   }
   p.ready = toward(p.ready, ready, dt * 5 * (h?.f?.ready ?? 1));
   const flat = Math.max(0.6, Math.hypot(p.aimX - p.x, p.aimY - p.y));

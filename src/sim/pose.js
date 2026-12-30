@@ -94,11 +94,13 @@ function bend(s, e, l1, l2, hint, floor = -Infinity, out = null) {
  * turned or drifted off it.
  */
 function step(world, p, b, low, dt) {
-  const c = Math.cos(p.face), s = Math.sin(p.face), go = Math.hypot(p.vx, p.vy), walks = p.speed > 0.3 && go > 0.1;
+  // Pushed or walking, the feet go the way the body does.
+  const vx = p.vx + p.shoveX, vy = p.vy + p.shoveY;
+  const c = Math.cos(p.face), s = Math.sin(p.face), go = Math.hypot(vx, vy), walks = p.speed > 0.3 && go > 0.1;
   const long = p.speed > 4 ? 1.25 : p.speed > 1.6 ? 0.8 : 0.55, stands = 1 - 0.5 * clamp((p.speed - 2.5) / 2.5, 0, 1), ahead = walks ? (stands * long * 0.46) / go : 0;
   b.feet.forEach((f, k) => {
     const from = STANCE[0][k], to = STANCE[1][k], at = lerp(from[0], to[0], low), side = lerp(from[1], to[1], low);
-    const x = p.x + c * at - s * side + p.vx * ahead, y = p.y + s * at + c * side + p.vy * ahead;
+    const x = p.x + c * at - s * side + vx * ahead, y = p.y + s * at + c * side + vy * ahead;
     const other = b.feet[1 - k], off = Math.hypot(f.x - x, f.y - y);
     if (dt === 0 || off > 1.8) return void Object.assign(f, { x, y, z: 0, s: -1 });
     // How far through its swing a foot should be: under nought it stands.

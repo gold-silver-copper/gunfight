@@ -8,7 +8,7 @@ import { burst, inReach, strike } from './matter.js';
 import { MAT } from './materials.js';
 import { along, nearestDoor, sideOf, swing, tear } from './doors.js';
 import { armourMeets, hurt } from './health.js';
-import { eyeHeight } from './people.js';
+import { eyeHeight, topple } from './people.js';
 
 const FASTEST = 17;
 /** Bricks all blasts together strike in one step: what is further off goes a step or two later. */
@@ -129,6 +129,8 @@ export function explode(world, { x, y, z, charge, fragments = 0, reach = 12, by 
     const shove = Math.max(0, 4.5 * size * (1 - d / (4.5 * size))) * bare;
     p.shoveX += ux * shove; p.shoveY += uy * shove;
     if (shove > 1) p.stagger = Math.max(p.stagger, 0.7);
+    // Near enough, it knocks them flat.
+    if (shove > 1.8) topple(p, 0.4 + shove * 0.12, 1.6);
     p.deaf = Math.max(p.deaf, (1 - d / 14) * (1 - (p.ears ?? 0)));
     if (p.state === 'dead') continue;
     const face = p.state === 'down' ? 0.25 : p.crouch > 0.5 ? 0.42 : 0.65;
