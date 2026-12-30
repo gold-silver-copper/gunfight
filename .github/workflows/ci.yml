@@ -61,15 +61,48 @@ jobs:
             for theme in open cqb office home warehouse compound market; do
               for seed in 1 2 3; do node $tree/tools/sim.mjs quick --seed $seed --theme $theme --seconds 90 >> $out; done
             done
+            [ $tree = . ] && for seed in 1 2 3 4 5 6 7 8 9 10; do
+              node tools/sim.mjs quick --seed $seed --seconds 180 >> artifacts/district.jsonl
+              node tools/sim.mjs quick --seed $seed --seconds 180 --alone >> artifacts/alone.jsonl
+            done
             for day in 1 5 9; do node $tree/tools/sim.mjs days --seed 4 --day $day --seconds 90 >> $out; done
             node $tree/tools/bank.mjs artifacts/sounds${tree#.} && (cd artifacts/sounds${tree#.} && sha256sum * > ../sounds${tree#.}.txt); rm -r artifacts/sounds${tree#.}
           done
           node tools/compare.mjs artifacts/fights.jsonl artifacts/fightsbase.jsonl
           for tree in . base; do [ ! -d $tree/tools ] || { echo "== slow steps, $tree"; node tools/spikes.mjs $tree cold; for fight in '2 office' '3 cqb' '2 warehouse' '1 open'; do for ms in 0 60000; do node tools/spikes.mjs $tree rehearsed $ms $fight; done; done; node tools/spikes.mjs $tree; }; done | tee artifacts/spikes.txt
+          node tools/compare.mjs artifacts/district.jsonl
+          node tools/squads.mjs artifacts/district.jsonl artifacts/alone.jsonl
+          node tools/crowd.mjs | tee artifacts/crowd.txt
           [ ! -f artifacts/soundsbase.txt ] || diff -q artifacts/sounds.txt artifacts/soundsbase.txt || echo "sounds differ"
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: fights, path: artifacts/ }
+
+  soak:
+    name: Long fights
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { seeds: ["1,2,3", "4,5,6", "7,8,9"] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: node tools/soak.mjs . 420 ${{ matrix.seeds }}
+
+  still:
+    name: Nobody stands
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { way: [moves, holds, quiet] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: node tools/still.mjs 1,2,3,4,5,6,7,8 ${{ matrix.way }}
 
   browser:
     name: Browser

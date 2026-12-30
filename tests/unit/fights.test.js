@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { THEMES } from '../../src/data/themes.js';
-import { quickFight } from '../../src/map/ground.js';
+import { district } from '../../src/map/district.js';
+import { addHostile, quickFight } from '../../src/map/ground.js';
 import { QuickFight, PRESETS, Sandbox } from '../../src/modes/quick.js';
 import { fair } from '../../src/sim/bots.js';
-import { fighting } from '../../src/sim/world.js';
+import { strike } from '../../src/sim/matter.js';
+import { hold, put, stow } from '../../src/sim/items.js';
+import { muster } from '../../src/sim/squads.js';
+import { MAT } from '../../src/sim/materials.js';
+import { Rng } from '../../src/core/rng.js';
+import { apart } from '../../src/core/math.js';
+import { World, fighting } from '../../src/sim/world.js';
 import { autoplay } from '../../tools/autoplay.mjs';
 
 test('every theme lays a ground that can be crossed, with nobody in sight at the start', () => {
@@ -21,6 +28,203 @@ test('every theme lays a ground that can be crossed, with nobody in sight at the
       }
     }
   }
+});
+
+test('a district is one place: every block is reached, by streets, and its holds are apart', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const g = district({ seed }), w = g.world, me = w.player, foes = w.people.filter(fighting);
+    assert.ok(g.rooms.length >= 6, `${seed}: ${g.rooms.length} blocks`);
+    assert.ok(new Set(g.rooms.map((r) => r.name)).size >= 4, `${seed}: ${g.rooms.map((r) => r.name)}`);
+    assert.ok(foes.length >= 30 && foes.length <= 46, `${seed}: ${foes.length} hostiles`);
+    for (const p of foes) {
+      assert.ok(w.nav.reached(g.reach, p.x, p.y), `${seed}: someone cannot be reached`);
+      assert.ok(!(w.clearLine(me.x, me.y, 1.6, p.x, p.y, 1.6) && w.clearLine(me.x, me.y, 1.6, p.x, p.y, 1)), `${seed}: someone is in sight`);
+    }
+    assert.equal(g.holds.length, 3);
+    for (const a of g.holds) for (const b of g.holds) if (a !== b) assert.ok(Math.hypot(a.hold.x - b.hold.x, a.hold.y - b.hold.y) > 25, `${seed}: holds side by side`);
+    assert.ok(g.streets.length >= 4);
+  }
+});
+
+/** Open ground, a player who only stands there, and a squad of four who can see them. */
+function field(more = () => {}) {
+  const w = new World({ w: 60, h: 60, seed: 5 });
+  more(w);
+  w.ready();
+  const me = w.add({ team: 'player', x: 30, y: 30, player: true }), rng = new Rng(3);
+  me.hp = 1e6;
+  const squad = [[12, 28], [12, 30], [12, 32], [10, 30]].map(([x, y]) => addHostile(w, rng, { x, y, kind: 'rifleman', posture: 'free' }));
+  for (const p of squad) p.face = 0;
+  muster(w, squad, { reach: 99 });
+  return { w, me, squad, run: (s, each = () => {}) => { for (let k = 0; k < s * 60; k++) { w.view = { x: me.x, y: me.y, hw: 30, hh: 30 }; w.fallback = { hw: 30, hh: 30 }; w.step(); each(); } } };
+}
+
+test('one who sees tells the squad, half pin and half come round the side', () => {
+  const { w, me, squad, run } = field((q) => q.vox.box(20, 20, 0, 20.3, 40, 2.7, MAT.concrete));
+  const [a] = squad;
+  a.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false };
+  run(0.5);
+  assert.ok(squad.every((p) => p.mind.foe), 'all of them know');
+  const orders = squad.map((p) => p.mind.order.do).sort();
+  assert.deepEqual(orders, ['flank', 'flank', 'pin', 'pin']);
+  // The two who go round stand apart as seen from the player.
+  const quarters = new Set();
+  run(14, () => { a.mind.foe ??= null; for (const p of squad) if (p.state === 'up' && apart(p, me) < 14) quarters.add(Math.floor(((Math.atan2(p.y - me.y, p.x - me.x) + Math.PI) / Math.PI) * 2) % 4); });
+  assert.ok(quarters.size >= 2, `from ${quarters.size} sides`);
+});
+
+test('when those near are gone the rest come, and those who stay do not stand frozen', () => {
+  const w = new World({ w: 160, h: 30, seed: 5 }), rng = new Rng(3);
+  w.ready();
+  const me = w.add({ team: 'player', x: 6, y: 15, player: true });
+  me.hp = 1e6;
+  w.sky.fog = 1;
+  const three = (x) => [10, 14, 18].map((y) => addHostile(w, rng, { x, y, kind: 'rifleman', posture: 'guard' }));
+  const far = three(80), stay = three(110);
+  muster(w, far);
+  muster(w, stay, { stays: true });
+  const from = new Map([...far, ...stay].map((p) => [p, [p.x, p.y]])), most = new Map();
+  for (let k = 0; k < 25 * 60; k++) {
+    for (const p of [...far, ...stay]) if (!p.mind.foe?.seen) p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: true };
+    w.step();
+    for (const [p, [x, y]] of from) most.set(p, Math.max(most.get(p) ?? 0, Math.hypot(p.x - x, p.y - y)));
+  }
+  assert.ok(far.some((p) => apart(p, me) < 45), `the nearest is ${Math.min(...far.map((p) => apart(p, me))).toFixed(0)} m off`);
+  for (const p of stay) {
+    assert.ok(apart(p, me) > 80, 'one that stays has left');
+    assert.ok(most.get(p) > 1.5, 'one that stays stood frozen');
+  }
+});
+
+test('a crowd keeps walking while walls break and few may ask the way', () => {
+  const w = new World({ w: 60, h: 60, seed: 5 }), rng = new Rng(3);
+  for (let k = 0; k < 6; k++) w.vox.box(8 + k * 8, 6, 0, 8.2 + k * 8, 50, 2.7, MAT.drywall);
+  for (let k = 0; k < 6; k++) for (let y = 10; y < 50; y += 8) w.vox.box(8 + k * 8, y, 0, 8.2 + k * 8, y + 1.4, 2.1, 0);
+  w.ready();
+  const me = w.add({ team: 'player', x: 56, y: 56, player: true });
+  me.hp = 1e6;
+  w.sky.fog = 1;
+  const crowd = Array.from({ length: 44 }, (_, k) => addHostile(w, rng, { x: 2 + (k % 3) * 1.5, y: 4 + Math.floor(k / 3) * 3, kind: 'rifleman', posture: 'free' }));
+  const to = (p) => 5 + (p.id % 9) * 5;
+  const still = new Map(crowd.map((p) => [p, 0])), at = new Map();
+  let worst = 0, who = '';
+  for (let k = 0; k < 20 * 60; k++) {
+    for (const p of crowd) p.mind.foe = { id: me.id, x: 52, y: to(p), vx: 0, vy: 0, at: w.time, seen: false, far: false };
+    // Something breaks every few steps, far from most of them.
+    if (k % 5 === 0) strike(w, 8.1 + (k % 6) * 8, 7 + (k % 41), 1.5, 40);
+    w.step();
+    if (k % 60 !== 59) continue;
+    for (const p of crowd) {
+      const o = at.get(p) ?? [p.x, p.y], going = Math.hypot(p.x - 52, p.y - to(p)) > 8;
+      still.set(p, going && Math.hypot(p.x - o[0], p.y - o[1]) < 0.3 ? still.get(p) + 1 : 0);
+      at.set(p, [p.x, p.y]);
+      if (still.get(p) > worst) {
+        const m = p.mind;
+        worst = still.get(p);
+        who = `at ${p.x.toFixed(1)}, ${p.y.toFixed(1)} for ${to(p)}: ${m.plan}, path ${m.path ? `${m.leg}/${m.path.length}` : 'none'}, asked ${(w.time - m.pathAt).toFixed(1)} s ago, stuck ${m.stuck.toFixed(1)}, walks ${p.intent.walkX.toFixed(1)} ${p.intent.walkY.toFixed(1)}, ${p.state}, flank ${JSON.stringify(m.flank)}, speed ${p.speed.toFixed(2)}, way ${w.nav.wayAt(p.x, p.y)}`;
+      }
+    }
+  }
+  assert.ok(worst <= 4, `someone stood for ${worst} s with somewhere to go: ${who}`);
+});
+
+test('nobody out of the picture stands with a grenade they may not throw', () => {
+  for (const kind of ['frag', 'smoke']) {
+    const { w, me, squad: [p] } = field(), g = w.items.make(`grenade.${kind}`), gun = p.hands;
+    w.squads = [];
+    w.sky.fog = 1;
+    put(gun, { at: 'sling', in: p, n: 0 });
+    hold(w, p, g);
+    const from = [p.x, p.y];
+    for (let k = 0; k < 8 * 60; k++) {
+      p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: false };
+      w.view = { x: me.x, y: me.y, hw: 6, hh: 4 };
+      w.fallback = { hw: 6, hh: 4 };
+      w.step();
+    }
+    assert.notEqual(p.hands, g, `still holds the ${kind}`);
+    assert.ok(Math.hypot(p.x - from[0], p.y - from[1]) > 1, `stood with the ${kind}`);
+  }
+});
+
+test('a squad opens a thin wall on someone indoors, and is not caught by its own blast; masonry it leaves', () => {
+  for (const [m, opens] of [['drywall', true], ['concrete', false]]) {
+    // A hut whose one door is on the far side.
+    const { w, me, squad, run } = field((q) => {
+      for (const [a, b, c, d] of [[26, 26, 26.1, 34], [26, 26, 34, 26.1], [26, 33.9, 34, 34], [33.9, 26, 34, 29], [33.9, 31, 34, 34]]) q.vox.box(a, b, 0, c, d, 2.7, MAT[m]);
+      q.surface(26, 26, 34, 34, null, 1);
+    });
+    for (const p of squad) stow(w, p, w.items.make('grenade.frag'));
+    const said = new Set();
+    run(16, () => {
+      for (const p of squad) if (!p.mind.foe?.seen) p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: false };
+      for (const e of w.events) if (e.kind === 'shout') said.add(e.what);
+    });
+    assert.equal(said.has('breach'), opens, `${m}: ${[...said]}`);
+    const hole = Array.from({ length: 30 }, (_, k) => 26.5 + k * 0.25).some((y) => w.nav.wayAt(26.05, y) === 0 || w.nav.wayAt(y, 26.05) === 0 || w.nav.wayAt(y, 33.95) === 0);
+    assert.equal(hole, opens, `${m}: ${hole ? 'opened' : 'still whole'}`);
+    assert.ok(squad.every((p) => p.state === 'up'), `${m}: ${squad.map((p) => p.state)}`);
+  }
+});
+
+test('squads that cannot press give up their turn to those who can', () => {
+  const { w, me, squad, run } = field(), rng = new Rng(4);
+  // Two more squads close by, attacking when all of them go down for good.
+  const fallen = [[26, 30], [34, 30]].map(([x, y]) => {
+    const two = [0, 1].map((k) => addHostile(w, rng, { x, y: y + k * 2, kind: 'rifleman', posture: 'free' }));
+    muster(w, two, { reach: 99 });
+    w.squads[w.squads.length - 1].plan = 'assault';
+    return two;
+  }).flat();
+  for (const p of fallen) Object.assign(p, { state: 'down', hp: 15, wounds: [{ part: 'thighL', rate: 0.0001, damage: 1, tied: false, open: true, at: 0 }] });
+  const news = () => ({ id: me.id, x: me.x, y: me.y, at: w.time });
+  w.sky.fog = 1;
+  const orders = new Set();
+  run(4, () => { for (const p of fallen) p.hp = 15; for (const q of w.squads) q.news = news(); for (const p of squad) if (p.mind.order) orders.add(p.mind.order.do); });
+  assert.ok(orders.has('flank') || orders.has('assault'), `only ${[...orders]}`);
+});
+
+test('a squad that has lost someone looks in different places', () => {
+  const { w, me, squad, run } = field();
+  me.x = 55;
+  me.y = 55;
+  w.sky.fog = 1;
+  w.squads[0].news = { id: me.id, x: 30, y: 30, at: w.time - 5 };
+  run(1);
+  const at = squad.map((p) => p.mind.order);
+  assert.ok(at.every((o) => o.do === 'search'));
+  for (const p of at) for (const q of at) if (p !== q) assert.ok(apart(p, q) > 0.5, 'two sent to one place');
+});
+
+test('what is left of a squad falls back on another and joins it', () => {
+  const { w, me, squad, run } = field();
+  const rng = new Rng(8), others = [[8, 8], [9, 8]].map(([x, y]) => addHostile(w, rng, { x, y, kind: 'guard', posture: 'guard' }));
+  muster(w, others, { reach: 5 });
+  w.sky.fog = 1;
+  me.x = 40;
+  for (const p of squad.slice(1)) { p.state = 'dead'; p.hp = 0; }
+  squad[0].mind.foe = { id: me.id, x: 30, y: 30, vx: 0, vy: 0, at: w.time, seen: false };
+  run(0.5);
+  assert.equal(squad[0].mind.order.do, 'fall');
+  run(12, () => { if (w.squads.length > 1 && squad[0].mind.foe) squad[0].mind.foe.at = w.time; });
+  assert.equal(w.squads.length, 1);
+  assert.ok(w.squads[0].of.includes(squad[0].id));
+});
+
+test('a hold is taken by standing in it with nobody left there, in any order', () => {
+  const s = new QuickFight({ seed: 3 }), order = [2, 0, 1];
+  for (const p of s.world.people) if (p !== s.me) p.mind = null;
+  for (const n of order) {
+    const r = s.g.holds[n], at = r.open[r.open.length >> 1];
+    s.me.x = at.x;
+    s.me.y = at.y;
+    for (let k = 0; k < 60; k++) s.step();
+    assert.equal(r.hold.taken, false, 'held while someone there can fight');
+    for (const p of s.world.people) if (p !== s.me && p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1) p.surrendered = true;
+    for (let k = 0; k < 240; k++) s.step();
+    assert.equal(r.hold.taken, true, r.name);
+  }
+  assert.equal(s.over, 'cleared');
 });
 
 test('the same seed is the same fight, step for step', () => {

@@ -8,6 +8,7 @@ import { THEMES } from '../data/themes.js';
 import { World } from '../sim/world.js';
 import { giveMind } from '../sim/bots.js';
 import { issue } from '../sim/loadout.js';
+import { muster } from '../sim/squads.js';
 import { CELL } from '../sim/nav.js';
 import { Lay } from './lay.js';
 import { scatter, site } from './sites.js';
@@ -90,7 +91,7 @@ function lay(rng, { seed, names, shape, quarter, mirrored }) {
 }
 
 /** Banks and scrub that close the ground in. */
-function edge(L, rng, { w, h }) {
+export function edge(L, rng, { w, h }) {
   const bank = (x0, y0, x1, y1) => {
     L.box(x0, y0, 0, x1, y1, 1.3, 'earth');
     L.box(x0 + (x1 - x0 < 2 ? 0 : 0.3), y0 + (y1 - y0 < 2 ? 0 : 0.3), 1.3, x1 - (x1 - x0 < 2 ? 0 : 0.3), y1 - (y1 - y0 < 2 ? 0 : 0.3), 1.6, 'leaves');
@@ -119,7 +120,7 @@ function finish(g) {
   g.rooms = g.sites.map((s, n) => {
     const [x0, y0, x1, y1] = L.rect(s.x, s.y, s.x + s.w, s.y + s.h);
     const zones = s.zones.map((z) => ({ ...z, r: L.rect(...z.r) }));
-    return { n, name: s.name, x0, y0, x1, y1, zones, clear: false };
+    return { n, name: s.name, title: s.title ?? s.name, x0, y0, x1, y1, zones, clear: false };
   });
   for (const r of g.rooms) {
     r.open = places(g, r);
@@ -155,17 +156,17 @@ export function garrison(g, { rng, counts, boost = 0, start = g.start, minimum =
     const t = THEMES[r.name];
     const hidden = (q) => !world.clearLine(start.x, start.y, 1.6, q.x, q.y, 1.6) || !world.clearLine(start.x, start.y, 1.6, q.x, q.y, 1);
     const spots = rng.shuffle(r.open.filter((q) => apart(q, start) > minimum && hidden(q)));
-    let put = 0;
+    const here = [];
     const inside = spots.filter((q) => q.inside), outside = spots.filter((q) => !q.inside);
-    while (put < counts[n] && (inside.length > 0 || outside.length > 0)) {
+    while (here.length < counts[n] && (inside.length > 0 || outside.length > 0)) {
       const from = (rng.chance(0.62) && inside.length > 0) || outside.length === 0 ? inside : outside;
       const q = from.pop();
       if (taken.some((o) => apart(o, q) < 1.2)) continue;
       taken.push(q);
       const kind = rng.weighted(t.who);
-      addHostile(world, rng, { x: q.x, y: q.y, kind, boost: boost + t.tier, band, room: n, posture: rng.weighted(t.postures), beat: rng.chance(t.patrols) ? beat(rng, r) : null });
-      put++;
+      here.push(addHostile(world, rng, { x: q.x, y: q.y, kind, boost: boost + t.tier, band, room: n, posture: rng.weighted(t.postures), beat: rng.chance(t.patrols) ? beat(rng, r) : null }));
     }
+    for (let k = 0; k < here.length; k += 4) muster(world, here.slice(k, k + 4), { stays: !!r.hold && k === 0 });
   });
   return taken.length;
 }
@@ -214,18 +215,22 @@ export const SKIES = {
   snow: [0.8, sky('snow', 0.8, 0.9, -0.4, -0.2, { snow: 0.7, fog: 0.06 })], night: [1.5, sky('night', 0.05, 0.3, -0.5, 0)],
 };
 
-/** Quick play: two or three sites by the seed, or all of one theme. */
-export function quickFight({ seed, theme = null, room = 0, kit = 'operator', weather = null }) {
+/** The weather asked for, or the seed's own. */
+export function skyFor(seed, weather) {
+  const drawn = new Rng(hash(seed, 'sky')).weighted(Object.entries(SKIES).map(([k, [w]]) => [k, w]));
+  return { ...SKIES[SKIES[weather] ? weather : drawn][1] };
+}
+
+/** Two or three sites of one theme in a row, taken one after another. */
+export function quickFight({ seed, theme, room = 0, kit = 'operator', weather = null }) {
   const rng = new Rng(hash(seed, 'quick'));
   const names = [];
-  const drawn = Object.entries(THEMES).filter(([, t]) => t.weight > 0).map(([k, t]) => [k, t.weight]);
   const n = rng.int(2, 3);
   let long = 0;
   for (let i = 0; i < n; i++) {
-    const name = theme ?? rng.weighted(drawn.filter(([k]) => k !== names[i - 1]));
-    long += THEMES[name].size[1][0] + GAP;
+    long += THEMES[theme].size[1][0] + GAP;
     if (i > 1 && long > 134) break;
-    names.push(name);
+    names.push(theme);
   }
   const g = makeGround({ seed, names, shape: 'row' });
   const world = g.world;
@@ -244,8 +249,7 @@ export function quickFight({ seed, theme = null, room = 0, kit = 'operator', wea
   const me = world.add({ team: 'player', x: at.x, y: at.y, face: 0, player: true });
   issue(world, me, kit, { rng, band: 'armband.blue' });
   garrison(g, { rng, counts, start: at });
-  const drawnSky = new Rng(hash(seed, 'sky')).weighted(Object.entries(SKIES).map(([k, [w]]) => [k, w]));
-  world.sky = { ...SKIES[SKIES[weather] ? weather : drawnSky][1] };
+  world.sky = skyFor(seed, weather);
   if (world.sky.daylight < 0.2) for (const p of world.people) p.torch = p === world.player;
   return g;
 }

@@ -10,11 +10,14 @@ import { CELL, LOW, OPEN } from './nav.js';
 import { eyeHeight, gunHeight, use } from './people.js';
 import { canReload, heldGun, loaded } from './weapon.js';
 import { chamberless, dropAt } from './items.js';
+import { command } from './squads.js';
 import { bleeding, treats } from './health.js';
 import { lightAt, shows, sightOf } from './sight.js';
 import { along } from './doors.js';
 
 const EVERY = 4, STEP = EVERY / 60;
+/** Cells looked at for a way out of sight, and for any way across the ground. */
+const SLY = 9000, FAR = 60000;
 const NOTICE = 0.75, ALERT_NOTICE = 0.35, ACQUIRE = 0.5, SURPRISED = 1.5, FORGET = 25, LOOK_ROUND = 5, ALERT_FOR = 35;
 
 export function giveMind(world, p, kind, { posture = 'free', post = null, beat = null, home = null } = {}) {
@@ -22,18 +25,21 @@ export function giveMind(world, p, kind, { posture = 'free', post = null, beat =
     kind, a: ARCHETYPES[kind], posture, post: post ?? p.face, beat, home: home ?? [p.x, p.y], foe: null, notice: 0, alertUntil: -1, aimedAt: 0, poor: 1, lastSaw: -99,
     path: null, goal: null, pathAt: -9, leg: 0, plan: 'idle', cover: null, coverAt: -9, side: world.rng.chance(0.5) ? 1 : -1, sideAt: 0, shakenUntil: 0, nerve: 1,
     nextShot: 0, holdUntil: 0, sawFriend: world.time, bereavedUntil: 0, lookUntil: 0, sweep: world.rng.next() * 6, stuck: 0, backOff: 0, shoutAt: -9,
-    threwAt: -9, blockedFor: 0, flank: null, fleeing: null, dive: -1, suppressing: 0, wound: 0, blood: null, sniffAt: 0, waitAt: 0, turnAt: 0, spotted: false,
+    threwAt: -9, blockedFor: 0, flank: null, fleeing: null, dive: -1, suppressing: 0, wound: 0, blood: null, sniffAt: 0, waitAt: 0, turnAt: 0, spotted: false, order: null, told: -99,
   };
 }
 
 /** Every bot's thinking for this step: a quarter of them each time. */
 export function think(world) {
-  for (let k = 0; k < world.people.length; k++) {
-    const p = world.people[k];
+  command(world);
+  // Someone else first each step, so all come to their turn at the few searches there are.
+  const n = world.people.length;
+  for (let j = 0; j < n; j++) {
+    const k = (j + world.steps * 7) % n, p = world.people[k];
     const m = p.mind;
     if (!m || p.state === 'dead') continue;
     if ((world.steps + k) % EVERY === 0) mind(world, p, m);
-    if (p.intent.trigger && !fair(world, p)) p.intent.trigger = false;
+    if (p.intent.trigger && !fair(world, p) && !harmless(p)) p.intent.trigger = false;
   }
 }
 
@@ -49,17 +55,18 @@ export function fair(world, p) {
   return pictured(world, p, -1.5) && (p.shown ?? 0) > 0.08;
 }
 
+const grenadeOf = (p) => (p.hands && spec(p.hands).kind === 'grenade' ? spec(p.hands) : null);
+const smoking = (p) => !!grenadeOf(p)?.smoke;
+/** What may be thrown from anywhere: smoke, and what is set against the far side of a wall. */
+const harmless = (p) => smoking(p) || (!!grenadeOf(p) && p.mind.order?.do === 'breach');
+
 const enemies = (world, p) => world.people.filter((o) => o.team !== p.team && o.state !== 'dead' && !o.surrendered);
 const friends = (world, p) => world.people.filter((o) => o !== p && o.team === p.team && o.mind);
 
 function mind(world, p, m) {
   const i = p.intent;
   i.walkX = 0; i.walkY = 0; i.trigger = false; i.vault = false; i.lean = 0; i.useHeld = p.task?.kind === 'treat';
-  if (p.surrendered) {
-    i.stance = 'crouch';
-    gaze(p, p.face, 1);
-    return;
-  }
+  if (p.surrendered) return leave(world, p, m);
   look(world, p, m);
   nerves(world, p, m);
   if (p.surrendered) return;
@@ -72,12 +79,63 @@ function mind(world, p, m) {
   const shaken = world.time < m.shakenUntil;
   const pinned = p.suppressed > 0.1;
   if (p.state === 'down') return crawl(world, p, m);
+  if (m.foe && restless(world, p, m)) return;
+  if (m.order?.do === 'fall' && m.foe) return withdraw(world, p, m, m.order);
   if (m.foe && (!armed || shaken || (pinned && m.plan !== 'peek') || p.task?.kind === 'treat')) return fallBack(world, p, m, pinned);
   if (m.foe?.seen) return fight(world, p, m);
+  if (m.order?.do === 'hold' && m.foe && apart(m.foe, p) > 25) return keepWatch(world, p, m);
+  if (m.order?.do === 'search' && !m.order.done) return seek(world, p, m, m.order);
   if (m.foe) return hunt(world, p, m);
   if (m.blood) return followBlood(world, p, m);
   if (world.time < m.lookUntil) return lookRound(world, p, m);
   idleAbout(world, p, m);
+}
+
+/** Kneels with hands up while a foe is by, then walks off to the edge of things. */
+function leave(world, p, m) {
+  const i = p.intent;
+  i.stance = 'crouch';
+  gaze(p, p.face, 1);
+  if (p.state !== 'up' || enemies(world, p).some((o) => apart(o, p) < 6)) return;
+  const [x, y] = [[1.5, p.y], [world.w - 1.5, p.y], [p.x, 1.5], [p.x, world.h - 1.5]].sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0];
+  m.out ??= world.nav.near(x, y, 8) ?? [p.x, p.y];
+  if (Math.hypot(m.out[0] - p.x, m.out[1] - p.y) < 1) return;
+  i.stance = 'stand';
+  go(world, p, m, ...m.out, 'walk');
+}
+
+/**
+ * Nobody in a fight stays where they neither get on nor fire: after some
+ * seconds they go somewhere else near by, whatever kept them. Returns whether
+ * they are on their way.
+ */
+function restless(world, p, m) {
+  const f = m.foe, now = world.time, d = Math.max(0.1, apart(f, p));
+  if (m.shift && apart(p, m.shift) > 0.6 && now < m.shift.until) {
+    p.intent.stance = 'stand';
+    face(p, f.x, f.y);
+    go(world, p, m, m.shift.x, m.shift.y, 'walk');
+    if (f.seen) {
+      aimAt(world, p, m, d);
+      p.intent.trigger = shoot(world, p, m, d);
+    }
+    return true;
+  }
+  if (m.shift || !m.rest || apart(p, m.rest) > 0.5 || now - m.nextShot < 1) {
+    m.shift = null;
+    m.rest = { x: p.x, y: p.y, at: now };
+    return false;
+  }
+  if (p.task || p.suppressed > 0.5 || now - m.rest.at < (m.a.holds ? 12 : 4) + (p.id % 4)) return false;
+  m.rest.at = now;
+  Object.assign(m, { cover: null, coverAt: now });
+  // Near enough to have it out.
+  if (!f.seen && d < 9 && (m.order?.do === 'pin' || m.order?.do === 'wait')) m.order.do = 'assault';
+  m.side = -m.side;
+  const a = Math.atan2(f.y - p.y, f.x - p.x) + m.side * world.rng.range(0.4, f.seen ? 2.4 : 1.3), r = world.rng.range(2, 6);
+  const to = world.nav.near(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 2);
+  if (to) m.shift = { x: to[0], y: to[1], until: now + 5 };
+  return false;
 }
 
 /** A foe as heard or felt but not seen: who, and roughly where, `edge` metres in from the ground's. */
@@ -244,7 +302,11 @@ function tend(world, p, m) {
     }
   }
   if (!g) {
-    if (p.hands) return;
+    if (p.hands) {
+      // Face to face is no time to stand with a grenade.
+      if (seen && grenadeOf(p)) p.intent.act = { do: 'putAway' };
+      return;
+    }
     const n = p.slots.findIndex((s) => s && usable(world, p, s));
     if (n >= 0) p.intent.act = { do: 'slot', n };
     return;
@@ -440,7 +502,9 @@ function hunt(world, p, m) {
   const holds = m.posture === 'guard' || m.posture === 'ambush' || m.a.holds;
   face(p, f.x, f.y);
   torch(world, p, m, m.posture !== 'ambush');
+  if (m.order?.do === 'breach' && breach(world, p, m, m.order)) return;
   if (throwAt(world, p, m, d, age)) return;
+  if (m.order && d > 1.6 && obey(world, p, m, m.order, d)) return;
   // Suppress what was seen a moment ago, through what a round will pass.
   if (f.lostX !== undefined && age < 2.5 && suppress(world, p, m, d)) return;
   if (f.far && d > 25) {
@@ -477,10 +541,106 @@ function hunt(world, p, m) {
   go(world, p, m, gx, gy, m.a.pace === 'run' && d > 5 ? 'run' : d < 5 ? 'creep' : m.a.pace, m.flank ? f : null);
 }
 
-function suppress(world, p, m, d) {
+/** Sets a grenade at a wall's foot and goes in by the hole. Returns false once there is no more of it to do. */
+function breach(world, p, m, o) {
+  const live = !!grenadeOf(p)?.blast;
+  o.until ??= world.time + 20;
+  if (world.time > o.until || (o.set && !live)) o.do = 'assault';
+  else if (apart(p, o) > 0.4) {
+    go(world, p, m, o.x, o.y, 'run');
+    if (!m.path && m.pathAt > world.time) o.do = 'assault';
+  } else if (live) {
+    // Aimed until it has left the hand, which is a moment after the pin.
+    const i = p.intent;
+    [i.aimX, i.aimY] = o.wall;
+    face(p, i.aimX, i.aimY);
+    i.trigger = !p.task && Math.abs(turn(p.face, Math.atan2(i.aimY - p.y, i.aimX - p.x))) < 0.25;
+    if (i.trigger && !o.set) shout(world, p, 'breach', null, true);
+    o.set ||= i.trigger;
+  } else if (!live && !p.task && !takeGrenade(world, p, (g) => g.blast)) o.do = 'assault';
+  return o.do === 'breach';
+}
+
+/** Does a squad's bidding toward a foe out of sight. Returns whether there was any. */
+function obey(world, p, m, o, d) {
+  const f = m.foe, i = p.intent;
+  switch (o.do) {
+    case 'pin':
+    case 'wait': {
+      // From behind something, rounds at where they were last seen.
+      const spot = coverSpot(world, p, m, false), away = spot ? apart(spot, p) : 0;
+      if (away > 0.4) go(world, p, m, spot.x, spot.y, away > 5 ? 'run' : 'walk');
+      else i.stance = spot?.kind === 'low' || !spot ? 'crouch' : 'stand';
+      if (o.do === 'pin' && away < 3) suppress(world, p, m, d, 3);
+      return true;
+    }
+    case 'flank':
+      if (apart(p, o) < 1.5) i.stance = 'crouch';
+      else go(world, p, m, o.x, o.y, d > 9 ? 'run' : 'walk', f);
+      return true;
+    case 'assault':
+      i.stance = 'stand';
+      go(world, p, m, f.x, f.y, d > 6 ? 'run' : 'walk');
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** Holds a place against someone known to be about: from post to post in it, watching their way. */
+function keepWatch(world, p, m) {
+  const i = p.intent, f = m.foe;
+  m.plan = 'watch';
+  torch(world, p, m, true);
+  if (!m.watch || (world.time > m.watch.until && apart(p, m.watch) < 1)) {
+    const a = world.rng.range(-Math.PI, Math.PI), r = world.rng.range(2, 9), at = world.nav.near(m.home[0] + Math.cos(a) * r, m.home[1] + Math.sin(a) * r, 2) ?? m.home;
+    m.watch = { x: at[0], y: at[1], until: 0 };
+  }
+  face(p, f.x, f.y);
+  if (apart(p, m.watch) >= 1) {
+    i.stance = 'stand';
+    go(world, p, m, m.watch.x, m.watch.y, 'walk');
+    // Not to be got to: another.
+    if (!m.path) m.watch = null;
+    return;
+  }
+  if (m.watch.until === 0) m.watch.until = world.time + world.rng.range(3, 8);
+  i.stance = p.id % 2 ? 'crouch' : 'stand';
+}
+
+/** Looks in the place it was given, then says it has. */
+function seek(world, p, m, o) {
+  m.plan = 'hunt';
+  p.intent.stance = 'stand';
+  torch(world, p, m, true);
+  if (apart(p, o) < 1.2) {
+    m.lookUntil = Math.max(m.lookUntil, world.time + 0.1);
+    o.since ??= world.time;
+    o.done = world.time - o.since > 1.6;
+    return lookRound(world, p, m);
+  }
+  go(world, p, m, o.x, o.y, apart(p, o) > 9 ? 'run' : 'walk');
+  // Not found on the way: it is done with a place it cannot get to.
+  if (!m.path && world.time > m.pathAt) o.done = true;
+  const w = m.path?.[m.leg];
+  if (w) face(p, p.x + (w[0] - p.x) * 6, p.y + (w[1] - p.y) * 6);
+}
+
+/** Back to the next squad, a shot over the shoulder when there is one. */
+function withdraw(world, p, m, o) {
+  const f = m.foe, d = Math.max(0.1, apart(f, p));
+  m.plan = 'back';
+  go(world, p, m, o.x, o.y, 'run');
+  if (!f.seen) return void face(p, f.x, f.y);
+  aimAt(world, p, m, d);
+  p.intent.trigger = shoot(world, p, m, d);
+}
+
+/** Fires at a place without seeing who is there; `often` for those told to. */
+function suppress(world, p, m, d, often = 1) {
   const g = heldGun(p);
   if (!g || p.task || loaded(g) < 3) return false;
-  if (m.suppressing < world.time && !world.rng.chance(m.a.suppress * 2.5 * STEP)) return false;
+  if (m.suppressing < world.time && !world.rng.chance(Math.max(m.a.suppress, often > 1 ? 0.15 : 0) * 2.5 * often * STEP)) return false;
   const f = m.foe, ux = (f.x - p.x) / d, uy = (f.y - p.y) / d;
   // Two thin layers at most, never masonry.
   let layers = 0, solid = 0, last = -1;
@@ -506,8 +666,9 @@ function throwAt(world, p, m, d, age) {
   const f = m.foe;
   if (live) {
     if (p.task) return true;
-    const smoke = !!spec(held).smoke;
-    if (smoke ? d < 2 : d < 9.5) {
+    const smoke = smoking(p);
+    // Too near, or not to be thrown from here: away with it, not stood with.
+    if (smoke ? d < 2 : d < 9.5 || !fair(world, p)) {
       p.intent.act = { do: 'putAway' };
       return true;
     }
@@ -520,7 +681,7 @@ function throwAt(world, p, m, d, age) {
     }
     return true;
   }
-  if (p.task || age > 6 || d < 10 || d > 25 || world.time - m.threwAt < 15 || !world.rng.chance(0.33 * STEP)) return false;
+  if (p.task || age > 6 || d < 10 || d > 25 || world.time - m.threwAt < 15 || !fair(world, p) || !world.rng.chance(0.33 * STEP)) return false;
   if (friends(world, p).some((o) => o.state === 'up' && apart(o, f) < 13)) return false;
   if (!lobClears(world, p, f, d)) return false;
   return takeGrenade(world, p, (g) => g.blast);
@@ -689,8 +850,13 @@ function go(world, p, m, x, y, pace, shun = null) {
   const i = p.intent;
   i.pace = pace;
   const moved = !m.goalAt || Math.hypot(m.goalAt[0] - x, m.goalAt[1] - y) > 2;
-  if (!m.path || moved || (world.time - m.pathAt > 0.75 && (m.leg >= m.path.length || m.navVersion !== world.nav.version))) {
-    if ((world.time - m.pathAt < 0.3 && !moved) || world.searches <= 0) return;
+  // Matter has broken somewhere: the way is asked for again only if it is no longer one.
+  if (m.path && m.navVersion !== world.nav.version && m.path.slice(m.leg).every((q, n, on) => world.nav.straight(n > 0 ? on[n - 1] : [p.x, p.y], q))) m.navVersion = world.nav.version;
+  const wants = !m.path || moved || (world.time - m.pathAt > 0.75 && (m.leg >= m.path.length || m.navVersion !== world.nav.version));
+  const may = world.searches > 0 && (moved || world.time - m.pathAt >= 0.3);
+  // Without its turn at a search it goes on by the way it has.
+  if (wants && !may && !m.path) return;
+  if (wants && may) {
     world.searches -= shun ? 2 : 1;
     m.pathAt = world.time;
     m.navVersion = world.nav.version;
@@ -712,7 +878,9 @@ function go(world, p, m, x, y, pace, shun = null) {
         return world.vox.clear(cx, cy, 1.4, shun.x, shun.y, 1.4) ? 5 : 0;
       };
     }
-    m.path = world.nav.route(p.x, p.y, x, y, { price, most: shun ? 4000 : 14000, vault: use(p, 'legL') < 0.4 ? 60 : 5 });
+    const vault = use(p, 'legL') < 0.4 ? 60 : 5;
+    // Out of sight if there is such a way, by any way if not.
+    m.path = (price && world.nav.route(p.x, p.y, x, y, { price, most: SLY, vault })) || world.nav.route(p.x, p.y, x, y, { most: FAR, vault });
     m.leg = 0;
     if (!m.path) {
       m.pathAt = world.time + 1;
@@ -756,7 +924,7 @@ function go(world, p, m, x, y, pace, shun = null) {
 
 const WORDS = {
   spotted: ['Contact!', 'There!', 'I see one!'], underFire: ['Taking fire!', 'I\'m hit!'], flanking: ['Going round!', 'On the flank!'], reloading: ['Reloading!'],
-  manDown: ['Man down!'], fragOut: ['Frag out!'], grenade: ['Grenade!'],
+  manDown: ['Man down!'], fragOut: ['Frag out!'], breach: ['Breaching!', 'Through the wall!'], grenade: ['Grenade!'],
 };
 
 /** A shout: a real sound that friends and the player hear by the same rule. */

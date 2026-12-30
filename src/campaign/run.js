@@ -3,14 +3,15 @@
 
 import { apart } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
-import { ofKind, spec } from '../data/catalogue.js';
+import { spec } from '../data/catalogue.js';
 import { GUN_ITEMS } from '../data/guns.js';
 import { addHostile, garrison, makeGround, share } from '../map/ground.js';
 import { fighting } from '../sim/world.js';
-import { dropAt, put, refresh, room } from '../sim/items.js';
+import { dropAt, put, refresh } from '../sim/items.js';
 import { openWounds } from '../sim/health.js';
 import { sendAfter } from '../sim/bots.js';
 import { byTier, issue, makeGun, fullFeed } from '../sim/loadout.js';
+import { stock } from '../map/stock.js';
 import { BUILDINGS, THINGS } from './scenarios.js';
 import { DAYS, cap, journey, order, skyOf, thin } from './journey.js';
 import { storey } from './block.js';
@@ -170,33 +171,10 @@ export class Journey {
       if (n % 3 === 0) lay(w.items.make('med.medkit'), next());
       if (n % 2 === 1) lay(w.items.make(rng.pick(['grenade.smoke', 'utility.ear_pro', 'part.suppressor_9', 'part.suppressor_45', 'part.red_dot', 'part.holo', 'part.vertical_grip', 'part.compensator_556'])), next());
     }
-    this.stock(w, rng);
+    stock(w, rng);
     if (n > 1 && n < DAYS && floor === 0) {
       const at = [...g.rooms[0].open].filter((q) => far(q, 1.5)).sort((a, b) => Math.abs(apart(a, g.start) - 16) - Math.abs(apart(b, g.start) - 16))[0];
       if (at) g.post = { x: at.x, y: at.y };
-    }
-  }
-
-  /** What lockers, crates, wardrobes and cabinets hold. */
-  stock(w, rng) {
-    const pickOf = (list) => rng.pick(list);
-    const clothing = ofKind('clothing').filter((c) => c.slot !== 'band'), packs = ofKind('carry');
-    const parts = ofKind('part').filter((p) => p.tier <= 2), ammo = ofKind('ammo').filter((a) => a.tier <= 2);
-    const inside = {
-      'container.cabinet': () => pickOf(ofKind('medical').filter((m) => m.treats !== 'kit')), 'container.wardrobe': () => (rng.chance(0.3) ? pickOf(packs) : pickOf(clothing)),
-      'container.locker': () => (rng.chance(0.4) ? pickOf(parts) : rng.chance(0.4) ? pickOf(ammo) : pickOf(clothing.filter((c) => c.tags.includes('work')))),
-      'container.crate': () => (rng.chance(0.5) ? pickOf(ammo) : rng.chance(0.4) ? pickOf(parts) : pickOf(packs)),
-      'container.weapons_crate': () => (rng.chance(0.6) ? pickOf(ammo) : pickOf(ofKind('grenade'))),
-    };
-    for (const s of w.stores) {
-      const make = inside[s.def];
-      for (let k = rng.int(1, 2); make && k > 0; k--) {
-        const what = make();
-        const item = w.items.make(what.id, what.heap ? { n: rng.int(8, Math.min(30, what.heap)) } : {});
-        const place = room(w.items, item, s);
-        if (place) put(item, place);
-        else w.items.drop(item);
-      }
     }
   }
 

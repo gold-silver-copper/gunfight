@@ -9,20 +9,14 @@ import { spec } from '../data/catalogue.js';
 import { count } from '../sim/items.js';
 import { heldGun, loaded } from '../sim/weapon.js';
 import { fighting } from '../sim/world.js';
-import { clock } from './quick.js';
+import { bearing, clock } from './quick.js';
 
-const COMPASS = ['EAST', 'NORTH EAST', 'NORTH', 'NORTH WEST', 'WEST', 'SOUTH WEST', 'SOUTH', 'SOUTH EAST'];
 const WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 export const say = (n) => WORDS[n] ?? String(n);
 
 export class Days extends Journey {
   get kind() {
     return 'days';
-  }
-
-  bearing(q) {
-    const me = this.me, dx = q.x - me.x, dy = q.y - me.y;
-    return `${COMPASS[Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) & 7]} ${Math.round(Math.hypot(dx, dy))} M`;
   }
 
   lines() {
@@ -32,10 +26,10 @@ export class Days extends Journey {
     if (d.goal === 'clear' && !this.met) left += `   ${this.world.people.filter(fighting).length} LEFT`;
     if (d.building) {
       const to = this.met ? (this.floor === 0 ? null : g.back) : g.on;
-      if (this.met) left = `${d.goal === 'recover' ? 'YOU HAVE IT' : 'DONE'}   ${this.floor === 0 ? `WAY OUT ${this.bearing(g.exit)}` : `STAIRS ${down ? 'UP' : 'DOWN'} ${this.bearing(to)}`}`;
-      else if (to) left += `   STAIRS ${down ? 'DOWN' : 'UP'} ${this.bearing(to)}`;
+      if (this.met) left = `${d.goal === 'recover' ? 'YOU HAVE IT' : 'DONE'}   ${this.floor === 0 ? `WAY OUT ${bearing(this.me, g.exit)}` : `STAIRS ${down ? 'UP' : 'DOWN'} ${bearing(this.me, to)}`}`;
+      else if (to) left += `   STAIRS ${down ? 'DOWN' : 'UP'} ${bearing(this.me, to)}`;
       if (this.met && !this.answered) left += this.waiting > 0 ? `   UP TO ${this.waiting} AT THE STREET DOOR` : '   NOBODY AT THE STREET DOOR';
-    } else if (this.met) left = `${d.goal === 'reach' ? left : d.goal === 'recover' ? 'YOU HAVE IT' : 'DONE'}   WAY OUT ${this.bearing(g.exit)}`;
+    } else if (this.met) left = `${d.goal === 'reach' ? left : d.goal === 'recover' ? 'YOU HAVE IT' : 'DONE'}   WAY OUT ${bearing(this.me, g.exit)}`;
     const right = [this.column ? 'COLUMN' : '', this.practice ? 'PRACTICE, ONE DAY' : `DAY ${d.number}/${DAYS}`, d.title.toUpperCase(), d.building ? `STOREY ${this.floor + 1}/${d.floors}` : '', clock(this.clock)].filter(Boolean).join('   ');
     return { left, right };
   }

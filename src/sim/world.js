@@ -38,6 +38,7 @@ export class World {
     this.roof = new Uint8Array(this.gw * this.gh);
     this.nav = null;
     this.people = [];
+    this.squads = [];
     this.player = null;
     this.items = new Items();
     /** Lockers and crates that hold things. */
@@ -332,13 +333,13 @@ export class World {
     this.time = this.steps * DT;
   }
 
-  /** Marks rooms clear, nearest first, once nobody in them can fight. */
+  /** Marks rooms clear once nobody of theirs can fight. */
   judge() {
     if (this.steps % 6 !== 0) return;
     for (const r of this.rooms) {
       if (r.clear) continue;
       const left = this.people.filter((p) => p.room === r.n && fighting(p)).length;
-      if (left > 0) return;
+      if (left > 0) continue;
       r.clear = true;
       r.at = this.time;
       this.emit({ kind: 'roomClear', x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, z: 1, n: r.n });
