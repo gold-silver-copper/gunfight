@@ -253,6 +253,9 @@ export class Journey {
 
   send(p, { x, y }) {
     sendAfter(this.world, p, { id: this.me.id, x, y });
+    // However far from its own ground that is.
+    const squad = this.world.squads.find((q) => q.of.includes(p.id));
+    if (squad) squad.reach = Infinity;
   }
 
   /** Those left standing yesterday catch up. */

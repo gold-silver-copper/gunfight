@@ -3,7 +3,7 @@
 // at one height; the pointer is read at the height the gun is held.
 
 import { clamp } from '../core/math.js';
-import { eyeHeight, gunHeight } from '../sim/people.js';
+import { eye, eyeHeight, gunHeight } from '../sim/people.js';
 import { HIGH } from '../render/renderer.js';
 
 export class Camera {
@@ -54,7 +54,9 @@ export class Camera {
   aim(world) {
     const me = world.player, at = (this.point = this.pointer(me)), k = (1 - (me.z + gunHeight(me)) / HIGH) / this.ppc;
     const x = this.x + (at.x - innerWidth / 2) * k, y = this.y - (at.y - innerHeight / 2) * k;
-    this.aimed = { x, y, z: this.personOn(world, x, y) ?? this.tankAt(world, x, y) };
+    const z = this.personOn(world, x, y) ?? this.tankAt(world, x, y), lamp = z === null ? this.lampAt(world, x, y) : null;
+    // A lamp hangs well over that plane, so what is aimed at is where it hangs.
+    this.aimed = lamp ? { x: lamp.x, y: lamp.y, z: lamp.z } : { x, y, z };
     return this.aimed;
   }
 
@@ -78,15 +80,25 @@ export class Camera {
     return from + ((at - from) * far) / near;
   }
 
+  /**
+   * How far from a pointed at place something `z` metres up is seen (m). What
+   * is lower than the plane the pointer is read on leans less, what is higher more.
+   */
+  off(me, q, z, x, y) {
+    const k = (1 - (me.z + gunHeight(me)) / HIGH) / (1 - z / HIGH);
+    return Math.hypot(this.x + (q.x - this.x) * k - x, this.y + (q.y - this.y) * k - y);
+  }
+
   /** The height to aim at a drum or tank of fuel under the pointer, or null. */
   tankAt(world, x, y) {
-    const me = world.player;
-    // It stands lower than the plane the pointer is read on, so it leans less.
-    const k = (1 - (me.z + gunHeight(me)) / HIGH) / (1 - 0.7 / HIGH);
-    for (const f of world.fuel.values()) {
-      if (!f.gone && Math.hypot(this.x + (f.x - this.x) * k - x, this.y + (f.y - this.y) * k - y) < f.r + 0.1) return 0.5;
-    }
+    for (const f of world.fuel.values()) if (!f.gone && this.off(world.player, f, 0.7, x, y) < f.r + 0.1) return 0.5;
     return null;
+  }
+
+  /** The lit lamp right under the pointer, if the player sees it, or null. */
+  lampAt(world, x, y) {
+    const me = world.player;
+    return world.lamps.find((l) => l.on && this.off(me, l, l.z, x, y) < 0.2 && world.clearLine(...eye(me), l.x, l.y, l.z)) ?? null;
   }
 
   /**

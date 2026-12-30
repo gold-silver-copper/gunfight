@@ -7,7 +7,11 @@ import { QuickFight, PRESETS, Sandbox } from '../../src/modes/quick.js';
 import { fair } from '../../src/sim/bots.js';
 import { strike } from '../../src/sim/matter.js';
 import { hold, put, stow } from '../../src/sim/items.js';
+import { hurt } from '../../src/sim/health.js';
+import { makeGun } from '../../src/sim/loadout.js';
 import { muster, patrolTo } from '../../src/sim/squads.js';
+import { explode } from '../../src/sim/blasts.js';
+import { def } from '../../src/data/catalogue.js';
 import { MAT } from '../../src/sim/materials.js';
 import { Rng } from '../../src/core/rng.js';
 import { apart } from '../../src/core/math.js';
@@ -196,6 +200,119 @@ test('a patrol sent someone\'s way goes there and has to find them', () => {
   assert.ok(nearest < 24, `came no nearer than ${nearest.toFixed(0)} m`);
 });
 
+test('all of a patrol sent off get going, whatever rounds they had', () => {
+  const w = new World({ w: 110, h: 60, seed: 5 }), rng = new Rng(3);
+  w.ready();
+  w.sky.fog = 1;
+  const me = w.add({ team: 'player', x: 15, y: 30, player: true });
+  const beats = [[80, 5], [105, 55], [60, 55]], squad = [26, 30, 34].map((y) => addHostile(w, rng, { x: 85, y, kind: 'rifleman', beat: beats }));
+  muster(w, squad);
+  for (let k = 0; k < 30; k++) w.step();
+  patrolTo(w, me);
+  for (let k = 0; k < 35 * 60; k++) w.step();
+  for (const p of squad) assert.ok(p.x < 72, `one is still at ${p.x.toFixed(0)}`);
+});
+
+test('squads that only hold their ground take nobody\'s turn to press', () => {
+  const { w, me, squad, run } = field(), rng = new Rng(4);
+  for (const x of [38, 42]) {
+    const two = [0, 1].map((k) => addHostile(w, rng, { x, y: 40 + k * 2, kind: 'rifleman', posture: 'guard' }));
+    muster(w, two, { reach: 3, stays: true });
+  }
+  w.sky.fog = 1;
+  const orders = new Set();
+  run(4, () => { for (const q of w.squads) q.news = { id: me.id, x: me.x, y: me.y, at: w.time }; for (const p of squad) if (p.mind.order) orders.add(p.mind.order.do); });
+  assert.ok(orders.has('flank') || orders.has('assault'), `only ${[...orders]}`);
+});
+
+test('one sent to open a wall sees it through when the rest lose sight of whoever it is', () => {
+  const { w, me, squad: [p], run } = field((q) => q.vox.box(20, 20, 0, 20.1, 40, 2.7, MAT.drywall));
+  me.x = 50;
+  stow(w, p, w.items.make('grenade.frag'));
+  w.sky.fog = 1;
+  // Last heard of some seconds ago, so the others begin to search at once.
+  const at = w.time - 4;
+  w.squads[0].news = { id: me.id, x: 24, y: 30, at };
+  p.mind.foe = { id: me.id, x: 24, y: 30, vx: 0, vy: 0, at, seen: false, far: false };
+  p.mind.order = { do: 'breach', x: 19.2, y: 30, wall: [20, 30], done: false };
+  let said = false;
+  run(12, () => { said ||= w.events.some((e) => e.what === 'breach'); });
+  assert.ok(said, 'never got to it');
+});
+
+test('a call for help can be stopped by hitting whoever makes it, and by nothing less', () => {
+  for (const [what, act, comes] of [
+    ['left alone', () => {}, true],
+    ['shot past', (w, p) => { p.suppressed = 1; }, true],
+    ['hit', (w, p) => hurt(w, p, { damage: 8, part: 'torso', dx: 1, dy: 0 }), false],
+  ]) {
+    const { w, me, squad, run } = field((q) => q.vox.box(20, 0, 0, 20.4, 60, 2.7, MAT.concrete)), rng = new Rng(4);
+    const others = [50, 53, 56].map((y) => addHostile(w, rng, { x: 4, y, kind: 'rifleman', posture: 'guard' }));
+    muster(w, others);
+    const [q, near] = w.squads, heard = [];
+    let caller = null, done = false;
+    run(5.6, () => {
+      for (const p of squad) p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: false };
+      for (const e of w.events) if (e.kind === 'radio' || e.what === 'call') heard.push(e.what ?? (e.done ? 'done' : 'begun'));
+      // They hear no shouting, which would bring them without a call.
+      if (!heard.includes('done')) { Object.assign(near, { news: null, plan: 'calm' }); for (const p of others) p.mind.foe = null; }
+      caller ??= q.calling && w.person(q.calling.by);
+      if (caller?.task?.t > 1 && !done) { done = true; act(w, caller); }
+    });
+    assert.ok(caller, `${what}: nobody called`);
+    assert.ok(heard.includes('begun') && heard.includes('call'), `${what}: it could not be heard: ${heard}`);
+    assert.equal(heard.includes('done'), comes, `${what}: ${heard}`);
+    assert.equal(!!near.news, comes, `${what}: ${comes ? 'nobody was told' : 'they were told all the same'}`);
+  }
+});
+
+test('something tossed draws a squad to where it lands, and not to whoever tossed it', () => {
+  const w = new World({ w: 70, h: 40, seed: 5 }), rng = new Rng(3);
+  // A wall between them, which it goes over.
+  w.vox.box(26, 0, 0, 26.3, 40, 2.2, MAT.concrete);
+  w.ready();
+  const me = w.add({ team: 'player', x: 20, y: 20, player: true }), squad = [16, 20, 24].map((y) => addHostile(w, rng, { x: 48, y, kind: 'rifleman', posture: 'guard' }));
+  muster(w, squad);
+  for (let k = 0; k < 30; k++) w.step();
+  const can = w.items.make('med.bandage');
+  put(can, null);
+  w.thrown.push({ id: w.nextId++, item: can, x: 27, y: 28, z: 2.4, vx: 6, vy: 3, vz: 2, fuse: Infinity, by: me.id, live: false, spin: 0, struck: false, kg: 0.3 });
+  let landed = null, told = null;
+  for (let k = 0; k < 5 * 60; k++) {
+    w.step();
+    landed ??= w.events.find((e) => e.kind === 'clink') ?? null;
+    told ??= w.squads[0].news;
+  }
+  assert.ok(landed, 'it made no sound');
+  assert.ok(told, 'nobody heard it');
+  assert.ok(apart(told, landed) < 6 && apart(told, landed) < apart(told, me), `they think it was at ${told.x.toFixed(0)}, ${told.y.toFixed(0)}; it was at ${landed.x.toFixed(0)}, ${landed.y.toFixed(0)}`);
+});
+
+test('a shotgun is racked before it is fired at someone just seen, and there is time to hear it', () => {
+  for (const [id, racks] of [['gun.grouse_pump', true], ['gun.maple_m4', false]]) {
+    const w = new World({ w: 40, h: 40, seed: 5 }), rng = new Rng(3);
+    w.ready();
+    const me = w.add({ team: 'player', x: 16, y: 20, player: true }), p = addHostile(w, rng, { x: 23, y: 20, kind: 'rifleman', posture: 'free' });
+    me.hp = 1e6;
+    w.items.drop(p.hands);
+    hold(w, p, makeGun(w, rng, def(id), 1).gun);
+    Object.assign(p, { face: Math.PI });
+    p.mind.alertUntil = 99;
+    let racked = null, fired = null;
+    for (let k = 0; k < 8 * 60 && fired === null; k++) {
+      w.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
+      w.step();
+      for (const e of w.events) if (e.by === p.id) {
+        if (e.kind === 'handled' && e.db === 74) racked ??= w.time;
+        if (e.kind === 'shot') fired = w.time;
+      }
+    }
+    assert.ok(fired !== null, `${id}: never fired`);
+    assert.equal(racked !== null, racks, id);
+    if (racks) assert.ok(fired - racked > 0.75, `${(fired - racked).toFixed(2)} s from the one to the other`);
+  }
+});
+
 test('squads that cannot press give up their turn to those who can', () => {
   const { w, me, squad, run } = field(), rng = new Rng(4);
   // Two more squads close by, attacking when all of them go down for good.
@@ -253,7 +370,61 @@ test('a hold is taken by standing in it with nobody left there, in any order', (
     for (let k = 0; k < 240; k++) s.step();
     assert.equal(r.hold.taken, true, r.name);
   }
+  assert.equal(s.over, null, 'the last is still to be kept');
+  assert.equal(s.stand.r, s.g.holds[order[2]]);
+  // Out of it the time stands still; in it, it runs out.
+  const { left } = s.stand, { x, y } = s.me;
+  Object.assign(s.me, { x: s.g.start.x, y: s.g.start.y, hp: 1e6 });
+  for (let k = 0; k < 60; k++) s.step();
+  assert.ok(Math.abs(s.stand.left - left) < 0.05, 'kept from afar');
+  for (let k = 0; k < 75 * 60 && !s.over; k++) { Object.assign(s.me, { x, y, hp: 1e6, wounds: [], state: 'up' }); s.step(); }
   assert.equal(s.over, 'cleared');
+  assert.ok(s.stand.sent >= 2, 'nobody came for it');
+  assert.ok(s.stand.from.length < 2 || apart(s.stand.from[0], s.stand.from[1]) > 25, 'they came the same way twice');
+});
+
+test('the three key buildings are what they are called, and hold what they should', () => {
+  for (let seed = 1; seed <= 24; seed++) {
+    const g = district({ seed }), w = g.world, role = (name) => g.holds.find((r) => r.hold.role === name);
+    assert.deepEqual(g.holds.map((r) => r.hold.role).sort(), ['aid', 'arms', 'radio']);
+    const has = (r) => w.stores.filter((s) => s.place.x > r.x0 && s.place.x < r.x1 && s.place.y > r.y0 && s.place.y < r.y1).flatMap((s) => w.items.ownedBy(s)).map((i) => def(i.def));
+    assert.ok(has(role('arms')).filter((d) => d.kind === 'gun' && d.tier > 2).length >= 1, `${seed}: no good gun in the armoury`);
+    assert.ok(has(role('aid')).some((d) => d.treats === 'kit'), `${seed}: no kit in the aid post`);
+    assert.ok(w.radio.on, `${seed}: no radio`);
+    for (const s of w.stores.filter((q) => q.def === 'container.weapons_crate' || q.def === 'container.cabinet')) {
+      const r = g.holds.find((q) => s.place.x > q.x0 && s.place.x < q.x1 && s.place.y > q.y0 && s.place.y < q.y1);
+      if (!r) continue;
+      let near = false;
+      for (let a = 0; a < 6.28; a += 0.3) for (const d of [0.5, 0.8, 1.1, 1.4]) near ||= w.nav.reached(g.reach, s.place.x + Math.cos(a) * d, s.place.y + Math.sin(a) * d);
+      assert.ok(near, `${seed}: a store in the ${r.title} cannot be got at`);
+    }
+    const [x, y] = w.radio.points[0], r = role('radio');
+    assert.ok(x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1, `${seed}: the radio is somewhere else`);
+    assert.ok(w.radio.points.every((p) => w.vox.at(...p) !== 0), `${seed}: the set is not where it is thought to be`);
+  }
+});
+
+test('while the radio lives a call brings squads from anywhere; blown up, it brings nobody', () => {
+  for (const dead of [false, true]) {
+    const g = district({ seed: 4 }), w = g.world, [q] = w.squads, me = w.player;
+    if (dead) {
+      const [x, y, z] = w.radio.points[30];
+      explode(w, { x, y, z, charge: 0.4 });
+      for (let k = 0; k < 40; k++) w.step();
+      assert.equal(w.radio.on, false, 'it came through a blast');
+    }
+    // One squad fights someone it cannot reach yet; everyone else hears nothing.
+    const others = w.squads.filter((o) => o !== q);
+    for (let k = 0; k < 12 * 60; k++) {
+      me.hp = 1e6;
+      const at = w.person(q.of[0]);
+      if (at?.mind) q.news = { id: me.id, x: at.x + 12, y: at.y, at: w.time };
+      w.step();
+    }
+    const told = others.filter((o) => o.reach === Infinity).length;
+    if (dead) assert.equal(told, 0, `${told} came`);
+    else assert.ok(told >= 1, 'nobody came');
+  }
 });
 
 test('the same seed is the same fight, step for step', () => {

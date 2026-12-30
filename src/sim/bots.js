@@ -19,6 +19,8 @@ const EVERY = 4, STEP = EVERY / 60;
 /** Cells looked at for a way out of sight, and for any way across the ground. */
 const SLY = 9000, FAR = 60000;
 const NOTICE = 0.75, ALERT_NOTICE = 0.35, ACQUIRE = 0.5, SURPRISED = 1.5, FORGET = 25, LOOK_ROUND = 5, ALERT_FOR = 35;
+/** One with a shotgun who sees someone within so far (m) racks it first, which takes so long (s). */
+const RACKED = 14, RACKING = 0.35;
 
 export function giveMind(world, p, kind, { posture = 'free', post = null, beat = null, home = null } = {}) {
   p.mind = {
@@ -80,6 +82,7 @@ function mind(world, p, m) {
   const pinned = p.suppressed > 0.1;
   if (p.state === 'down') return crawl(world, p, m);
   if (m.foe && restless(world, p, m)) return;
+  if (p.task?.kind === 'radio' && m.foe) return callIn(world, p, m);
   if (m.order?.do === 'fall' && m.foe) return withdraw(world, p, m, m.order);
   if (m.foe && (!armed || shaken || (pinned && m.plan !== 'peek') || p.task?.kind === 'treat')) return fallBack(world, p, m, pinned);
   if (m.foe?.seen) return fight(world, p, m);
@@ -156,7 +159,7 @@ function look(world, p, m) {
   }
   if (best) {
     const d = Math.max(0.5, apart(best, p));
-    const lit = best.torch ? 2.4 : 1;
+    const lit = best.torch && lightAt(world, best.x, best.y) < 0.35 ? 2.4 : 1;
     m.notice += (STEP * share * Math.min(1, 1.82 / d / 0.082) * lit) / (alert ? ALERT_NOTICE : NOTICE);
     if (m.notice >= 1 || m.foe?.seen) {
       m.notice = 1;
@@ -166,6 +169,11 @@ function look(world, p, m) {
         if (world.time - m.lastSaw > 2) {
           m.aimedAt = world.time + (idle ? SURPRISED : ACQUIRE);
           m.poor = 1;
+          // One blast of theirs from near by kills, so it is heard coming.
+          if (p.team === 'hostile' && gunClass(p) === CLASSES.shotgun && d < RACKED) {
+            m.aimedAt += RACKING;
+            world.sound(p, 'handled', 1.3, { what: 'bolt', db: 74 });
+          }
         }
         m.alertUntil = world.time + ALERT_FOR;
         if (!m.spotted) shout(world, p, 'spotted', best);
@@ -479,18 +487,23 @@ function coverSpot(world, p, m, retreat) {
   return best;
 }
 
+/** Makes for cover from whoever is known of, or straight away from them where there is none. Returns whether they are in it. */
+function getAway(world, p, m, pace) {
+  const f = m.foe, spot = coverSpot(world, p, m, true);
+  if (spot && apart(spot, p) <= 0.4) return true;
+  if (spot) go(world, p, m, spot.x, spot.y, pace);
+  else {
+    const a = Math.atan2(p.y - f.y, p.x - f.x), to = world.nav.near(p.x + Math.cos(a) * 7, p.y + Math.sin(a) * 7, 3);
+    if (to) go(world, p, m, to[0], to[1], 'run');
+  }
+  return false;
+}
+
 function fallBack(world, p, m, pinned) {
   m.plan = 'back';
   const f = m.foe, i = p.intent;
   face(p, f.x, f.y);
-  const spot = coverSpot(world, p, m, true);
-  if (spot && apart(spot, p) > 0.4) go(world, p, m, spot.x, spot.y, pinned ? 'walk' : 'run');
-  else if (!spot) {
-    const a = Math.atan2(p.y - f.y, p.x - f.x);
-    const to = world.nav.near(p.x + Math.cos(a) * 7, p.y + Math.sin(a) * 7, 3);
-    if (to) go(world, p, m, to[0], to[1], 'run');
-  }
-  i.stance = pinned || (spot && apart(spot, p) <= 0.4) ? 'crouch' : 'stand';
+  i.stance = getAway(world, p, m, pinned ? 'walk' : 'run') || pinned ? 'crouch' : 'stand';
   if (!canFight(world, p)) smokeOut(world, p, m, 0.3);
 }
 
@@ -554,11 +567,21 @@ function breach(world, p, m, o) {
     const i = p.intent;
     [i.aimX, i.aimY] = o.wall;
     face(p, i.aimX, i.aimY);
-    i.trigger = !p.task && Math.abs(turn(p.face, Math.atan2(i.aimY - p.y, i.aimX - p.x))) < 0.25;
-    if (i.trigger && !o.set) shout(world, p, 'breach', null, true);
+    const ready = !p.task && Math.abs(turn(p.face, Math.atan2(i.aimY - p.y, i.aimX - p.x))) < 0.25;
+    // Never without a word first: it may come from outside the player's picture.
+    i.trigger = ready && (o.set || shout(world, p, 'breach', null, true));
     o.set ||= i.trigger;
   } else if (!live && !p.task && !takeGrenade(world, p, (g) => g.blast)) o.do = 'assault';
   return o.do === 'breach';
+}
+
+/** Calls for others from behind whatever there is, gun down, saying so first. */
+function callIn(world, p, m) {
+  const o = m.order;
+  m.plan = 'call';
+  if (o && !o.said) o.said = shout(world, p, 'call', null, true);
+  face(p, m.foe.x, m.foe.y);
+  p.intent.stance = getAway(world, p, m, 'run') ? 'crouch' : 'stand';
 }
 
 /** Does a squad's bidding toward a foe out of sight. Returns whether there was any. */
@@ -620,8 +643,8 @@ function seek(world, p, m, o) {
     return lookRound(world, p, m);
   }
   go(world, p, m, o.x, o.y, apart(p, o) > 9 ? 'run' : 'walk');
-  // Not found on the way: it is done with a place it cannot get to.
-  if (!m.path && world.time > m.pathAt) o.done = true;
+  // It is done with a place there is no way to; having to wait for a search is not that.
+  if (!m.path && m.pathAt > world.time) o.done = true;
   const w = m.path?.[m.leg];
   if (w) face(p, p.x + (w[0] - p.x) * 6, p.y + (w[1] - p.y) * 6);
 }
@@ -928,7 +951,7 @@ function go(world, p, m, x, y, pace, shun = null) {
   if (!m.foe) face(p, p.x + dx * 6, p.y + dy * 6);
   for (let d = 0.2; d < 0.65; d += 0.15) if (world.nav.fineAt(p.x + dx * d, p.y + dy * d) === LOW) i.vault = true;
   // A shut leaf in the way is pushed, or kicked in a fight.
-  if (m.foe && pace === 'run') {
+  if (m.foe && pace === 'run' && p.task?.kind !== 'radio') {
     for (const d of world.doors) {
       if (d.gone || Math.abs(d.swing) > 0.5) continue;
       const { x: mx, y: my } = along(d, 0.5), far = Math.hypot(mx - p.x, my - p.y);
@@ -942,16 +965,17 @@ function go(world, p, m, x, y, pace, shun = null) {
 
 const WORDS = {
   spotted: ['Contact!', 'There!', 'I see one!'], underFire: ['Taking fire!', 'I\'m hit!'], flanking: ['Going round!', 'On the flank!'], reloading: ['Reloading!'],
-  manDown: ['Man down!'], fragOut: ['Frag out!'], breach: ['Breaching!', 'Through the wall!'], grenade: ['Grenade!'],
+  manDown: ['Man down!'], fragOut: ['Frag out!'], breach: ['Breaching!', 'Through the wall!'], call: ['Calling it in!', 'Get us some help!'], grenade: ['Grenade!'],
 };
 
-/** A shout: a real sound that friends and the player hear by the same rule. */
+/** A shout: a real sound that friends and the player hear by the same rule. Returns whether there was breath for it. */
 function shout(world, p, what, about, urgent = false) {
   const m = p.mind;
-  if (p.team !== 'hostile' || p.state !== 'up' || world.time - m.shoutAt < (urgent ? 2.5 : 4.5)) return;
+  if (p.team !== 'hostile' || p.state !== 'up' || world.time - m.shoutAt < (urgent ? 2.5 : 4.5)) return false;
   m.shoutAt = world.time;
   const a = about ? Math.atan2(about.y - p.y, about.x - p.x) : m.foe ? Math.atan2(m.foe.y - p.y, m.foe.x - p.x) : p.face;
   world.emit({ kind: 'shout', what, words: world.rng.pick(WORDS[what]), x: p.x, y: p.y, z: 1.6, by: p.id, db: 88, toward: a, team: p.team, voice: p.id % 5 });
+  return true;
 }
 
 /** Tells a bot to go and look for someone within `off` metres of a place. */

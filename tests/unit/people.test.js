@@ -312,26 +312,44 @@ test('a walk keeps its step when the pace changes', () => {
   assert.ok(most > 0 && most < 0.5, `${most} of a turn in one step`);
 });
 
+test('a leg shot brings a man to a knee and a near blast knocks him flat; he gets up from both', () => {
+  for (const [name, low, strike] of [
+    ['a leg shot', 0.9, (w, p) => hurt(w, p, { damage: 34, part: 'thighL', dx: 1, dy: 0, bleed: 0 })],
+    ['a blast', 1.5, (w, p) => explode(w, { x: p.x - 1.9, y: p.y, z: 0.3, charge: 0.25 })],
+  ]) {
+    const { w } = room1(), foe = w.add({ team: 'hostile', x: 14, y: 10 });
+    foe.intent.aimX = 24;
+    foe.intent.aimY = 10;
+    run(w, 0.2);
+    strike(w, foe);
+    let most = 0;
+    for (let k = 0; k < 60; k++) { w.step(); most = Math.max(most, foe.crouch); }
+    assert.equal(foe.state, 'up', name);
+    assert.ok(most > low, `${name}: only to ${most.toFixed(2)}`);
+    run(w, 2.5);
+    assert.ok(foe.crouch < 0.05, `${name}: still at ${foe.crouch.toFixed(2)}`);
+  }
+});
+
 test('a hit rocks the body from its feet and lets it back, with no jump', () => {
   const { w } = room1();
   const foe = w.add({ team: 'hostile', x: 14, y: 10 });
   foe.intent.aimX = 24;
   foe.intent.aimY = 10;
   run(w, 0.2);
-  const head = foe.parts[0].b[0], foot = foe.parts[11].a[0];
+  const place = () => foe.parts[0].b[0] - foe.x, head = place(), from = foe.x;
   hurt(w, foe, { damage: 34, part: 'torso', dx: 1, dy: 0 });
-  let last = foe.parts[0].b[0], most = 0, far = 0, slid = 0;
+  let last = place(), most = 0, far = 0;
   for (let k = 0; k < 60; k++) {
     w.step();
-    const now = foe.parts[0].b[0];
+    const now = place();
     most = Math.max(most, Math.abs(now - last));
     far = Math.max(far, now - head);
-    slid = Math.max(slid, Math.abs(foe.parts[11].a[0] - foot));
     last = now;
   }
   assert.ok(far > 0.08 && far < 0.3, `the head goes ${far.toFixed(3)} m`);
   assert.ok(most < 0.12, `${most.toFixed(3)} m in one step`);
-  assert.ok(slid < 0.03, `a foot slides ${slid.toFixed(3)} m`);
+  assert.ok(foe.x - from > 0.1 && foe.x - from < 0.5, `driven back ${(foe.x - from).toFixed(2)} m`);
   assert.ok(Math.abs(last - head) < 0.02, `it comes back to within ${Math.abs(last - head).toFixed(3)} m`);
 });
 

@@ -10,7 +10,7 @@ import { eyeHeight, gunHeight, use } from './people.js';
 import { launch } from './rounds.js';
 import { release } from './blasts.js';
 import { strike } from './matter.js';
-import { hitDoor, nearestDoor, sideOf, swing } from './doors.js';
+import { doorTask, hitDoor, nearestDoor, sideOf, swing } from './doors.js';
 
 const HANDGUN = (d) => d.cls === 'pistol' || d.cls === 'revolver';
 /** Actions worked again after each shot before the next. */
@@ -75,14 +75,15 @@ function stand(world, p, dt) {
     const free = world.seeFar(p.x, p.y, z, c, s, 0, long);
     if (free < long - 0.02) ready = clamp((free - 0.2) / (long - 0.2), 0, 1);
     if (Math.hypot(p.aimX - p.x, p.aimY - p.y) < 0.55) ready = Math.min(ready, 0.35);
-    if (p.task?.kind === 'treat' || p.task?.kind === 'load') ready = 0.2;
+    if (p.task?.kind === 'treat' || p.task?.kind === 'load' || p.task?.kind === 'radio') ready = 0.2;
     else if (p.task) ready = Math.min(ready, 0.75);
     if (p.intent.pace === 'run' && p.speed > 4) ready = Math.min(ready, 0.45);
+    if (p.toppled > 0) ready = 0.2;
   }
   p.ready = toward(p.ready, ready, dt * 5 * (h?.f?.ready ?? 1));
   const flat = Math.max(0.6, Math.hypot(p.aimX - p.x, p.aimY - p.y));
   const want = p.aimZ === null ? 0 : Math.atan2(p.aimZ - (p.z + gunHeight(p)), flat);
-  p.aimP = toward(p.aimP, clamp(want, -0.9, 0.5), dt * 6);
+  p.aimP = toward(p.aimP, clamp(want, -0.9, 1.2), dt * 6);
 }
 
 /** Where a shot's line starts: the body's own middle, a lean counted. */
@@ -345,6 +346,11 @@ function rack(world, p, gun) {
 
 function task(world, p, dt) {
   const t = p.task, it = t.item;
+  const door = t.door && world.doors.find((d) => d.id === t.door);
+  if (t.door && (doorTask(p, door) !== t.kind || apart(p, t.target) > 1.45 || (door.grenade ?? p.hands) !== it)) {
+    p.task = null;
+    return;
+  }
   // The thing is gone, or a dressing was let go of: nothing is used up.
   if ((it && !world.items.get(it.id)) || (t.kind === 'treat' && !p.intent.useHeld)) {
     p.task = null;
@@ -398,6 +404,15 @@ function task(world, p, dt) {
       putAway(world, p);
       break;
     case 'take':
+      putAway(world, p);
+      hold(world, p, it);
+      break;
+    case 'rig':
+      put(it, { at: 'door', in: door, side: sideOf(door, p), armed: world.time + 1.5, lost: door.lost, setter: p.id });
+      rearm(world, p);
+      break;
+    case 'unrig':
+      if (p.hands && stow(world, p, it)) break;
       putAway(world, p);
       hold(world, p, it);
       break;

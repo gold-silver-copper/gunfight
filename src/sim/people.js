@@ -35,7 +35,7 @@ export function makePerson(world, { team, x, y, face = 0, name = '', look = {} }
     shoveX: 0, shoveY: 0, stagger: 0, kick: 0, kickHit: false, melee: 0, vault: null, aimP: 0, recoil: { p: 0, y: 0, vp: 0, vy: 0, back: 0 },
     swayT: 0, ready: 1, reachIn: 0, intent: idle(), hands: null, slots: [null, null, null], quick: [null, null, null, null, null, null, null],
     worn: {}, held: null, torch: false, load: 0, parts: PARTS.map(() => ({ a: [0, 0, 0], b: [0, 0, 0], r: 0 })), hold: null, task: null,
-    ragdoll: null, killedBy: null, surrendered: false, seenAt: -99, vis: 0,
+    ragdoll: null, killedBy: null, surrendered: false, seenAt: -99, firedAt: -99, vis: 0,
   };
   p.z = world.nav.levelAt(x, y);
   pose(world, p);
@@ -46,6 +46,14 @@ export const idle = () => ({
   walkX: 0, walkY: 0, aimX: 0, aimY: 0, aimZ: null, pace: 'walk', stance: 'stand', trigger: false, lean: 0, vault: false,
   useHeld: false, act: null,
 });
+
+/** Takes someone's feet from under them for some seconds: 1 brings them to a knee, 1.6 to the ground. They get up by themselves. */
+export function topple(p, seconds, low) {
+  if (p.state !== 'up') return;
+  p.sinks = Math.max(p.toppled > 0 ? p.sinks : 0, low);
+  // Halfway over something they land first.
+  p.toppled = Math.max(p.toppled ?? 0, seconds);
+}
 
 /** How much of a leg's, an arm's or the lungs' use is left, 0 to 1. */
 export const use = (p, limb) => 1 - clamp(p.limbs[limb], 0, 1);
@@ -61,6 +69,7 @@ export function topSpeed(p, pace) {
   if (p.crouch > 0.3) s *= lerp(1, 0.5, p.crouch);
   if (p.flinch > 0) s *= 0.5;
   if (p.kick > 0) s *= 0.2;
+  if (p.toppled > 0) s *= 0.15;
   if (p.stagger > 0) s *= 0.35;
   if (p.task && p.task.slow) s *= p.task.slow;
   return s;
@@ -78,7 +87,9 @@ export function walk(world, p, dt) {
 
   p.stance = i.stance;
   // To the ground and up from it goes by way of the knees, and takes longer.
-  p.crouch = toward(p.crouch, down ? 1.6 : i.stance === 'crouch' ? 1 : 0, dt * (p.crouch > 1 || down ? 2.4 : 4.5));
+  const falls = p.toppled > 0;
+  if (falls) p.toppled -= dt;
+  p.crouch = toward(p.crouch, down ? 1.6 : Math.max(falls ? p.sinks : 0, i.stance === 'crouch' ? 1 : 0), dt * (falls ? 6 : p.crouch > 1 || down ? 2.4 : 4.5));
   const want = Math.atan2(p.aimY - p.y, p.aimX - p.x);
   // A heavy load and long guns turn slower.
   const rate = (down ? 2.2 : 11 - p.load * 0.07) * (p.stagger > 0 ? 0.35 : 1);
@@ -107,7 +118,7 @@ export function walk(world, p, dt) {
   p.lean = toward(p.lean, leanTo === 0 ? 0 : leanTo * clamp(room - 0.2, 0, 1), dt * 5);
 
   const ox = p.x, oy = p.y;
-  if (i.vault && !down) startVault(world, p);
+  if (i.vault && !down && !falls) startVault(world, p);
   if (p.vault) return;
   move(world, p, (p.vx + p.shoveX) * dt, (p.vy + p.shoveY) * dt);
   p.shoveX *= Math.exp(-6 * dt);

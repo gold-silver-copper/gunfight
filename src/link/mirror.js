@@ -51,7 +51,6 @@ export class Mirror {
     for (const e of events) if (e.kind === 'stain') w.stains.push({ ...e, kind: e.mark });
     this.takeBricks(n.bricks);
     w.vox.edits = n.edits;
-    this.takeThings(n.people, n.items);
     for (const d of n.doors) {
       const had = this.doors.get(d.id);
       if (had) Object.assign(had, d);
@@ -60,6 +59,7 @@ export class Mirror {
         w.doors.push(d);
       }
     }
+    this.takeThings(n.people, n.items);
     for (const l of n.lamps) {
       const had = w.lamps.find((q) => q.id === l.id);
       if (had) Object.assign(had, l);
@@ -99,7 +99,7 @@ export class Mirror {
     for (const i of items.out) if (!list.has(i.id)) list.set(i.id, { id: i.id, def: i.def, place: null, mag: null, parts: {} });
     for (const { moved, place, ...facts } of items.out) {
       const i = Object.assign(list.get(facts.id), facts), { by: who, in: on, ...rest } = place ?? {};
-      if (moved) put(i, place && (who !== undefined ? { ...rest, in: by.get(who) } : on !== undefined ? { ...rest, in: list.get(on) } : rest));
+      if (moved) put(i, place && (who !== undefined ? { ...rest, in: by.get(who) } : on !== undefined ? { ...rest, in: rest.at === 'door' ? this.doors.get(on) : list.get(on) } : rest));
     }
     for (const id of items.gone) w.items.drop(list.get(id));
     people.out.forEach(({ fallen, ...more }, n) => {

@@ -44,8 +44,9 @@ test('a place that is shut in is told from one a long way off, and has no route'
   for (const [a, b, c, d] of [[70, 50, 80, 50.2], [70, 59.8, 80, 60], [70, 50, 70.2, 60], [79.8, 50, 80, 60]]) w.vox.box(a, b, 0, c, d, 2.7, MAT.brick);
   w.ready();
   const cell = (x, y) => Math.floor(x * 4) + w.nav.w * Math.floor(y * 4);
-  assert.equal(w.nav.shutIn(cell(75, 55)), true);
-  assert.equal(w.nav.shutIn(cell(90, 70)), false);
+  assert.equal(w.nav.shutIn(cell(75, 55), cell(5, 5)), true);
+  assert.equal(w.nav.shutIn(cell(75, 55), cell(72, 52)), false, 'both are in it');
+  assert.equal(w.nav.shutIn(cell(90, 70), cell(5, 5)), false);
   assert.equal(w.nav.route(5, 5, 75, 55), null);
   assert.ok(w.nav.route(5, 5, 90, 70));
 });

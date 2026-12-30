@@ -1,6 +1,8 @@
 // Doors: a leaf on a hinge, itself a sheet of voxels. It is pushed by whoever
 // walks into it, kicked, slammed by a blast, seen and shot through where holed.
 
+import { spec } from '../data/catalogue.js';
+import { dropAt, put } from './items.js';
 import { clamp } from '../core/math.js';
 import { KNOCK, MAT } from './materials.js';
 import { RES } from './voxels.js';
@@ -91,15 +93,19 @@ export function hitDoor(world, d, i, k, energy, by = null) {
   if (broke === 0) return;
   d.lost += broke;
   d.version++;
+  // Light and looks go through the hole.
+  world.sightVersion++;
   const a = leafAngle(d);
   const x = d.x + (Math.cos(a) * i) / RES, y = d.y + (Math.sin(a) * i) / RES;
   world.emit({ kind: 'broke', x, y, z: k / RES, m: d.m, count: broke, push: [0, 0, 0], by });
   if (d.lost > d.w * d.h * 0.14) tear(world, d);
+  else if (d.grenade && d.lost - d.grenade.place.lost >= d.cells.length * 0.04) trip(world, d);
 }
 
 export function tear(world, d) {
   if (d.gone) return;
   d.gone = true;
+  if (d.grenade) trip(world, d);
   d.version++;
   world.sightVersion++;
   for (let k = 0; k < 5; k++) world.emit({ kind: 'broke', ...along(d, k / 5), z: 0.3 + k * 0.3, m: d.m, count: 26, push: [0, 0, 1] });
@@ -122,6 +128,7 @@ export function doors(world, dt) {
       d.swing = was;
       d.speed *= -0.2;
     }
+    if (d.grenade && Math.abs(was) <= 0.35 && Math.abs(d.swing) > 0.35) trip(world, d, -Math.sign(d.swing));
     if (Math.abs(d.swing) >= OPENS) {
       if (Math.abs(d.speed) > 3.5) world.emit({ kind: 'door', x: d.x, y: d.y, z: 1, slam: true, db: 84 });
       d.speed *= -0.15;
@@ -143,6 +150,9 @@ export function swing(world, d, speed, by = null) {
   world.emit({ kind: 'door', x: d.x, y: d.y, z: 1, by, slam, db: slam ? 84 : hard > 1.6 ? 64 : 42 });
 }
 
+/** One who creeps eases a leaf open no faster than this, wherever on it they push (rad/s). */
+const QUIET = 1.5;
+
 /** Keeps a body off the leaves, pushing them open as it goes. */
 export function slideDoors(world, x, y, r, p) {
   for (const d of world.doors) {
@@ -157,7 +167,7 @@ export function slideDoors(world, x, y, r, p) {
     if (away >= r + d.thick / 2) continue;
     const side = n >= 0 ? -1 : 1;
     const into = Math.max(0.4, Math.hypot(p.vx, p.vy));
-    if (d.kind !== 'heavy' || into > 0.3) swing(world, d, side * Math.min(5, (into * 1.3) / Math.max(0.3, u)) * (d.kind === 'heavy' ? 0.6 : 1), p.id);
+    if (d.kind !== 'heavy' || into > 0.3) swing(world, d, side * Math.min(p.intent?.pace === 'creep' ? QUIET : 5, (into * 1.3) / Math.max(0.3, u)) * (d.kind === 'heavy' ? 0.6 : 1), p.id);
     // The leaf gives way ahead of the body; only its share is held back.
     const stuck = Math.abs(d.swing) >= OPENS - 0.02 && Math.sign(d.swing) === side;
     const deep = r + d.thick / 2 - away;
@@ -166,6 +176,31 @@ export function slideDoors(world, x, y, r, p) {
     y += ey * k;
   }
   return [x, y];
+}
+
+/** A swinging leaf leaves the grenade behind on the opener's side. */
+function trip(world, d, side = d.grenade.place.side) {
+  const item = d.grenade, { armed, setter } = item.place;
+  const middle = along(d, 0.5);
+  if (world.time < armed) {
+    if (d.gone) dropAt(world, item, middle.x, middle.y);
+    return;
+  }
+  const a = leafAngle(d), x = middle.x - Math.sin(a) * side * 0.09, y = middle.y + Math.cos(a) * side * 0.09;
+  put(item, null);
+  world.emit({ kind: 'clink', x, y, z: 1.15, db: 62, by: setter, m: d.m });
+  world.thrown.push({
+    id: world.nextId++, item, x, y, z: 1.15, vx: 0, vy: 0, vz: 0,
+    fuse: spec(item).smoke ? 0.5 : 0.9, by: setter, live: true, spin: 0, struck: true, kg: spec(item).kg,
+  });
+}
+
+/** What the hand can do with a grenade at this leaf. */
+export function doorTask(p, d) {
+  if (!d || d.gone || Math.abs(d.speed) >= 0.01) return null;
+  const kind = p.hands && spec(p.hands).kind;
+  if (d.grenade) return (!kind || kind === 'gun') && sideOf(d, p) === d.grenade.place.side ? 'unrig' : null;
+  return kind === 'grenade' && Math.abs(d.swing) < 0.1 ? 'rig' : null;
 }
 
 /** F at a door: swing it open, or shut it again. */

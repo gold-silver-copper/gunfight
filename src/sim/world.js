@@ -3,7 +3,7 @@
 
 import { apart, clamp } from '../core/math.js';
 import { Rng } from '../core/rng.js';
-import { GROUND, MAT, OPAQUE } from './materials.js';
+import { BREAK, GROUND, MAT, MATERIALS, OPAQUE } from './materials.js';
 import { Voxels } from './voxels.js';
 import { Nav } from './nav.js';
 import { makePerson, settleBody, walk } from './people.js';
@@ -11,9 +11,9 @@ import { pose } from './pose.js';
 import { Items, near } from './items.js';
 import { collapse } from './matter.js';
 import { letGo, pieces } from './bodies.js';
-import { along, doors, handle, nearestDoor } from './doors.js';
+import { along, doors, doorTask, handle, nearestDoor } from './doors.js';
 import { rounds } from './rounds.js';
-import { explode, thrown, waves } from './blasts.js';
+import { drift, explode, thrown, waves } from './blasts.js';
 import { vitals } from './health.js';
 import { ragdoll } from './ragdoll.js';
 import { hands } from './weapon.js';
@@ -92,6 +92,32 @@ export class World {
     this.events.push(event);
   }
 
+  /** Dust from a blast or a piece hitting the ground. A handful makes only chips. */
+  dust(x, y, m, count) {
+    const kind = MATERIALS[m].breaks;
+    if (count < 100 || (kind !== BREAK.masonry && kind !== BREAK.plaster && m !== MAT.earth)) return;
+    let clouds = 0, oldest, near;
+    for (const s of this.smokes) {
+      if (!s.dust) continue;
+      oldest ??= s;
+      clouds++;
+      if ((s.x - x) ** 2 + (s.y - y) ** 2 < Math.max(1.2, s.r) ** 2) near = s;
+    }
+    // Replace at the tail so the page hears even a change in size alone.
+    if (near) {
+      this.smokes.splice(this.smokes.indexOf(near), 1);
+      const left = near.count * (1 - (this.time - near.born) / near.life);
+      x = (x * count + (near.x + drift(near, this.time - near.born)) * left) / (count + left);
+      y = (y * count + near.y * left) / (count + left);
+      if (left > count) m = near.dust;
+      count += left;
+    } else if (clouds >= 12) this.smokes.splice(this.smokes.indexOf(oldest), 1);
+    const r = Math.min(2.2, 0.14 * Math.cbrt(count));
+    const seed = near?.seed ?? this.rng.next();
+    const born = near && this.time - near.born < 0.6 ? near.born : this.time;
+    this.smokes.push({ x, y, r, born, life: 5, seed, dust: m, count });
+  }
+
   /** Notes a voxel gone, for asking later what still stands. */
   loosen(x, y, z) {
     this.loosened.add(this.vox.brickAt(x >> 3, y >> 3, z >> 3));
@@ -166,6 +192,7 @@ export class World {
     this.lamps.push({ id: this.nextId++, x, y, z, kind, on, power });
   }
 
+  /** The lamp a round's way passes within a hand of, or null. */
   lampHit(ox, oy, oz, dx, dy, dz, most) {
     for (const l of this.lamps) {
       if (!l.on && l.broken) continue;
@@ -177,10 +204,11 @@ export class World {
 
   breakLamp(l, push) {
     if (l.broken) return;
+    const lit = l.on;
     l.broken = true;
     l.on = false;
     this.sightVersion++;
-    this.emit({ kind: 'broke', x: l.x, y: l.y, z: l.z, m: MAT.glass, count: 8, push });
+    this.emit({ kind: 'broke', x: l.x, y: l.y, z: l.z, m: MAT.glass, count: 8, push, lit });
   }
 
   /** A mark on the ground; the picture paints it once and keeps it. */
@@ -248,7 +276,13 @@ export class World {
       p.task = { kind: 'carry', item: it, to: { at: 'any' }, t: 0, time: 0.45, slow: 0.7 };
       return;
     }
-    const d = this.doorNear(p);
+    const d = this.doorNear(p), kind = doorTask(p, d);
+    if (kind) {
+      const item = d.grenade ?? p.hands;
+      p.task = { kind, item, door: d.id, target: along(d, 0.6), t: 0, time: kind === 'rig' ? 1.2 : 1, slow: 0.4 };
+      if (kind === 'rig') this.sound(p, 'handled', 1.15, { what: 'selector', db: 52 });
+      return;
+    }
     if (d) return handle(this, p, d);
     if (this.onInteract) this.onInteract(p);
   }
@@ -318,7 +352,10 @@ export class World {
     for (const e of this.events) {
       if (e.kind === 'broke' && e.m === MAT.glass) this.glass.add(Math.floor(e.x * 2) + 10000 * Math.floor(e.y * 2));
       if (e.kind === 'broke' && e.m !== MAT.glass && e.count > 3 && e.z < 2.6) this.rubble(e.x, e.y, e.m);
-      if (e.kind === 'shot') this.lastShooter = e.by;
+      if (e.kind === 'shot') {
+        this.lastShooter = e.by;
+        this.person(e.by).firedAt = this.time;
+      }
     }
     if (this.vox.columns.size > 0) {
       this.nav.follow();

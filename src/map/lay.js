@@ -146,6 +146,14 @@ export class Lay {
       const [x, y] = this.at(cx + f[0], cy + f[1]);
       this.world.fuel.set(`${x.toFixed(2)},${y.toFixed(2)}`, { x, y, r: name === 'drum' ? 0.35 : 0.5, gone: false, lit: 0 });
     }
+    if (p.radio) {
+      const [x0, y0, z0, x1, y1, z1] = p.radio, points = [];
+      for (let k = 0; k < 60; k++) {
+        const s = spin(x0 + ((x1 - x0) * ((k % 5) + 0.5)) / 5, y0 + ((y1 - y0) * ((Math.floor(k / 5) % 3) + 0.5)) / 3);
+        points.push([...this.at(cx + s[0], cy + s[1]), z0 + ((z1 - z0) * (Math.floor(k / 15) + 0.5)) / 4]);
+      }
+      this.world.radio = { points, on: true };
+    }
     const [x, y] = this.at(cx, cy);
     if (p.stores) {
       const store = this.world.items.make(p.stores);

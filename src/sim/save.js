@@ -55,6 +55,7 @@ function* links(world) {
       yield* all(t?.to, ['item', 'in']);
     }
   }
+  for (const door of world.doors) yield* all(door, ['grenade']);
   for (const t of world.thrown) yield [t, 'item'];
 }
 
@@ -86,9 +87,14 @@ function unnumber({ playerId, ...world }) {
   for (const i of world.items.list.values()) {
     const { by, ...rest } = i.place ?? {};
     if (by !== undefined) i.place = { ...rest, in: person(by) };
-    else if (rest.in !== undefined) i.place.in = item(rest.in);
+    else if (rest.in !== undefined) i.place.in = rest.at === 'door' ? world.doors.find((d) => d.id === rest.in) : item(rest.in);
   }
   const { bx, by } = bricksOf(world.vox);
+  for (const p of world.people) {
+    // In a build before this one those who got away were out of the fight for good.
+    if (p.escaped) p.surrendered = true;
+    delete p.escaped;
+  }
   const loosened = new Set(world.loosened.map(([x, y, z]) => (x >> 3) + bx * ((y >> 3) + by * (z >> 3))));
   return { squads: [], ...world, loosened, asking: null, player: person(playerId) };
 }

@@ -11,7 +11,9 @@ import { PRESETS, SANDBOX, clock } from '../modes/quick.js';
 import { h, fill } from './dom.js';
 import { plan } from './plan.js';
 import { portrait } from './portrait.js';
+import { replay } from './replay.js';
 import { ACTIONS, keyName } from './input.js';
+import { tip, tips } from './tips.js';
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
@@ -39,6 +41,7 @@ export class Pages {
   }
 
   show(name, ...rest) {
+    this.playReplay = null;
     this.name = name;
     this.args = rest;
     this.root.hidden = false;
@@ -53,6 +56,7 @@ export class Pages {
   }
 
   hide() {
+    this.playReplay = null;
     this.name = null;
     this.root.hidden = true;
     delete this.root.dataset.page;
@@ -182,13 +186,17 @@ export class Pages {
     const how = by && by !== me ? `${by.name ? cap(by.name) : `A ${by.kind.replace('_', ' ')}`} with ${gun ? `a ${gun}` : k.cause}${k.far > 1 ? `, from ${Math.round(k.far)} metres` : ''}` : cap(k.cause ?? 'blood loss');
     const places = [...new Set(me.wounds.filter((q) => q.damage > 2).map((q) => q.part.replace(/[LR]$/, '').replace(/([A-Z])/g, ' $1').toLowerCase()))];
     const days = session.kind === 'days';
-    return h('main.sheet.end', h('h1', days ? `Dead on day ${session.day}` : 'Dead'), h('p.order', how), places.length > 0 ? h('p', `Hit in the ${places.join(', ')}.`) : null,
+    // A journey kept already ended by an older build has no last fight to show.
+    const { figure = null, play = null } = session.replay ? replay(session, a.settings.steady) : {};
+    this.playReplay = play;
+    return h('main.sheet.end', h('h1', days ? `Dead on day ${session.day}` : 'Dead'), h('p.order', how), figure, places.length > 0 ? h('p', `Hit in the ${places.join(', ')}.`) : null,
       days ? h('p', `${say(session.day - 1)[0].toUpperCase()}${say(session.day - 1).slice(1)} ${session.day === 2 ? 'day' : 'days'} behind you, ${clock(session.clock)} on your feet.`) : h('p', `Alive for ${clock(session.clock)}.`),
+      h('p.quiet.tip', tip(a.input.keys)),
       h('div.row', this.item(days ? 'Again, from day one' : 'Again', () => a.replay(), { first: true, id: 'again', letter: 'R' }), this.item(days ? 'New journey' : 'New seed', () => a.reroll(), { letter: 'N' }), a.hasSave && days && !session.practice ? this.item('Load the journey', () => a.loadJourney(), { key: keyName(a.input.keys.load) }) : null, this.item('Title', () => a.toTitle(), { letter: 'M' })));
   }
 
   cleared(session) {
-    const a = this.app, best = a.settings.best[session.options.theme ?? 'drawn'];
+    const a = this.app, best = a.settings.best[session.options.theme ?? 'district'];
     const down = session.world.people.filter((p) => p.team === 'hostile' && p.surrendered && p.state !== 'dead').length;
     return h('main.sheet.end', h('h1', 'Cleared'), h('p.order', clock(session.clock)), best ? h('p', `Best here: ${clock(best)}`) : null, down > 0 ? h('p', `${cap(say(down))} gave up and lived.`) : null,
       h('div.row', this.item('Again', () => a.replay(), { first: true, id: 'again', letter: 'R' }), this.item('New seed', () => a.reroll(), { letter: 'N' }), this.item('Title', () => a.toTitle(), { letter: 'M' })));
@@ -225,7 +233,16 @@ export class Pages {
     } }, keyName(input.keys[x.id]));
     return h('main.sheet.wide', h('h1', 'Controls'), h('p.quiet', 'Choose a key to change it. In the kit: drag to move, right click to take or drop, R turns, X unloads, Z splits. A gamepad works too.'),
       h('div.columns.controls', groups.map((g) => h('section', h('h2', g), ACTIONS.filter((x) => x.group === g).map((x) => h('div.binding', h('span', x.name), button(x)))))),
+      h('h2', 'Worth knowing'), h('ul.tips', tips(input.keys).map((t) => h('li', t))),
       h('div.row', this.item('Back', () => (back === 'title' ? this.app.toTitle() : back === 'close' ? this.app.resume() : this.show(back, ...rest)), { first: true }), this.item('Reset keys', () => { input.reset(); this.app.applySettings(); this.show('controls', back, ...rest); })));
+  }
+
+  /** The ground, where the player is on it, and what is to be taken. */
+  map(session) {
+    const left = (session.holds ?? []).filter((q) => !q.taken).map((q) => q.title);
+    return h('main.sheet.wide', h('h1', 'Map'), plan(session, left.length > 0 ? `To be taken: ${left.join(', ')}` : 'You are marked on it'),
+      left.length > 0 ? h('p.quiet', `${session.radio ? 'Their radio calls squads in and sends them faster: take the post, or break the set.' : 'Their radio is dead: each squad is on its own.'} The armoury has their best guns. The aid post has kits. Whichever you leave till last, you will have to keep.`) : null,
+      h('div.row', this.item('Back', () => this.app.resume(), { first: true, key: keyName(this.app.input.keys.map) })));
   }
 
   journal(session) {
@@ -234,7 +251,7 @@ export class Pages {
   }
 
   wait(words) {
-    return h('main.sheet.wait', { role: 'status' }, h('p', words));
+    return h('main.sheet.wait', h('p', { role: 'status' }, words), h('p.quiet', tip(this.app.input.keys)));
   }
 
   broken(why) {

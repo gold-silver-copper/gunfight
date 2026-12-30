@@ -8,6 +8,8 @@ import { QuickFight, Sandbox } from '../modes/quick.js';
 import { explode } from '../sim/blasts.js';
 import { split, unload } from '../sim/items.js';
 import { bindQuick } from '../sim/loadout.js';
+import { hidden } from '../sim/sight.js';
+import { LastFight } from './death.js';
 import { Teller } from './tell.js';
 
 const SESSIONS = { quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o), days: ({ seed, ...o }) => new Days(seed, o) };
@@ -54,6 +56,7 @@ export class Host {
   arrive() {
     if (this.look) this.session.me.look = this.look;
     this.teller = new Teller(this.session.world);
+    this.fight = new LastFight();
     const ground = this.teller.ground();
     return { ground, news: this.tell(true) };
   }
@@ -61,7 +64,7 @@ export class Host {
   /** What the page is told after a step, or after anything that may change something. */
   tell(whole = !this.session.begun) {
     const s = this.session, { over, begun, clock, floor, met, ending } = s;
-    const facts = { over, begun, clock, floor, met, ending };
+    const facts = { over, begun, clock, floor, met, ending, holds: s.g.holds?.map(({ title, hold: { role, x, y, taken } }) => ({ title, role, x, y, taken })), radio: !!s.world.radio?.on, dark: hidden(s.world, s.me) };
     if (whole) Object.assign(facts, { kind: s.kind, options: s.options, short: s.short, day: s.day, practice: s.practice, seed: s.seed, today: s.today && { building: s.today.building }, g: places(s.g) });
     if (whole || over) Object.assign(facts, { log: s.log, posts: s.posts });
     return { said: { facts, lines: s.lines(), prompt: s.prompt(), card: s.card && !begun ? s.card() : null }, news: this.teller.tell() };
@@ -77,8 +80,14 @@ export class Host {
       else if (intent && me.state !== 'dead') me.intent = { ...intent, act: this.resolved(intent.act) };
       s.step();
       if (s.world.steps % 30 === 0) bindQuick(s.world, s.me);
+      const replay = s.world === w && this.fight?.record(w);
       const cost = performance.now() - began;
-      news.push(s.world === w ? { ...this.tell(), cost } : { ...this.arrive(), cost });
+      const update = s.world === w ? this.tell() : this.arrive();
+      if (replay) {
+        update.said.facts.replay = replay;
+        this.fight = null;
+      }
+      news.push({ ...update, cost });
       if (s.world !== w || (s.over && s.kind === 'days')) break;
     }
     return { news };
@@ -124,6 +133,7 @@ export class Host {
   }
 
   leave() {
+    this.fight = null;
     this.session = null;
     this.teller = null;
   }

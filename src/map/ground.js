@@ -104,6 +104,7 @@ export function edge(L, rng, { w, h }) {
 /** Reads the grid, checks the ground can be crossed, turns places to world. */
 function finish(g) {
   const { world, L } = g;
+  if (g.lacks) return g.lacks;
   world.ready();
   const at = (p) => {
     const [x, y] = L.at(p.x, p.y);
@@ -164,7 +165,7 @@ export function garrison(g, { rng, counts, boost = 0, start = g.start, minimum =
       if (taken.some((o) => apart(o, q) < 1.2)) continue;
       taken.push(q);
       const kind = rng.weighted(t.who);
-      here.push(addHostile(world, rng, { x: q.x, y: q.y, kind, boost: boost + t.tier, band, room: n, posture: rng.weighted(t.postures), beat: rng.chance(t.patrols) ? beat(rng, r) : null }));
+      here.push(addHostile(world, rng, { x: q.x, y: q.y, kind, boost: boost + t.tier + (r.armed ?? 0), band, room: n, posture: rng.weighted(t.postures), beat: rng.chance(t.patrols) ? beat(rng, r) : null }));
     }
     for (let k = 0; k < here.length; k += 4) muster(world, here.slice(k, k + 4), { stays: !!r.hold && k === 0 });
   });

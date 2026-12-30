@@ -2,6 +2,7 @@
 
 import { apart } from '../core/math.js';
 import { spec } from '../data/catalogue.js';
+import { doorTask } from '../sim/doors.js';
 import { PARTS } from '../sim/people.js';
 import { bleeding, openWounds } from '../sim/health.js';
 import { chamberless, count } from '../sim/items.js';
@@ -80,6 +81,7 @@ export class Hud {
     if (me.deaf > 0.3) bits.push('EARS RINGING');
     if (me.load > 32) bits.push(`LOAD ${me.load.toFixed(0)} KG`);
     if (me.stance === 'crouch' && me.state === 'up') bits.push('CROUCHED');
+    if (session.dark) bits.push('IN THE DARK');
     text(this.state, bits.join('\n'));
     this.arms(w, me);
     this.quick(w, me);
@@ -147,10 +149,12 @@ export class Hud {
     if (me.state === 'dead') return '';
     const item = w.underHand(me), k = keyName(this.input.keys.use);
     if (item) return `[${k}] TAKE ${spec(item).name.toUpperCase()}`;
+    const door = w.doorNear(me), task = doorTask(me, door);
+    if (task) return `[${k}] ${task === 'rig' ? 'RIG DOOR' : 'TAKE GRENADE OFF'}`;
+    if (door) return `[${k}] DOOR`;
     const own = session.prompt();
     const near = w.people.find((p) => p !== me && (p.state === 'dead' || p.surrendered) && apart(p, me) < 1.4);
-    if (own) return own;
-    if (w.doorNear(me)) return `[${k}] DOOR`;
+    if (own) return own.replace(/\[(use|call)\]/, (_, id) => `[${keyName(this.input.keys[id])}]`);
     if (near || w.stores.some((s) => apart(s.place, me) < 1.5)) return `[${keyName(this.input.keys.kit)}] SEARCH`;
     return '';
   }

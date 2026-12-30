@@ -6,16 +6,18 @@ import { spec } from '../data/catalogue.js';
 import { COUNT, GROUND_COLOURS, MATERIALS } from '../sim/materials.js';
 import { RES } from '../sim/voxels.js';
 import { boxes, rotate } from '../sim/bodies.js';
-import { spread } from '../sim/blasts.js';
-import { leafAngle } from '../sim/doors.js';
+import { drift, spread, thickness } from '../sim/blasts.js';
+import { along, leafAngle, sideOf } from '../sim/doors.js';
 import { eyeHeight } from '../sim/people.js';
-import { outline, outlook } from '../sim/sight.js';
+import { BEAM, HALF_BEAM, LAMPLIGHT, outline, outlook, torchAt, torchesFor } from '../sim/sight.js';
 import { Target, program, rgb, texture } from './gl.js';
 import { BOX_F, BOX_V, FINAL, FULL, LIGHT_F, LIGHT_V, PUFF_F, PUFF_V, VOXELS } from './shaders.js';
 import { Marks } from './marks.js';
 import { fresh, frame as boneFrame, gun, person, thing, tint } from './figures.js';
 
 const VIEWS = 1024, RAYS = 256, ROWS = 40, BOXES = 9000, PUFFS = 1200;
+/** Torches drawn at once. */
+const TORCHES = 12;
 /** The texture unit each sampler reads. */
 const UNITS = { uPicture: 0, uRoof: 1, uMarks: 2, uLight: 3, uView: 4, uRows: 5, uIndex: 6, uBricks: 7, uPalette: 8, uFloor: 9 };
 /** How high the eye hangs over the ground (m): the lower, the more things lean. */
@@ -274,7 +276,7 @@ export class Renderer {
       const c = Math.cos(q.a), s = Math.sin(q.a), isGun = spec(i).kind === 'gun';
       this.item(i, [q.x, q.y, isGun ? z + 0.035 : z], isGun ? { x: [c, s, 0], y: [0, 0, 1], z: [s, -c, 0] } : flat(q.a), more);
     }
-    for (const d of world.doors) if (!d.gone && near(d.x, d.y, 2)) this.door(d);
+    for (const d of world.doors) if (!d.gone && near(d.x, d.y, 2)) this.door(d, world.player);
     for (const p of world.pieces) {
       if (!near(p.x, p.y, 3)) continue;
       const at = eased(p), f = { x: rotate(p.q, [1, 0, 0]), y: rotate(p.q, [0, 1, 0]), z: rotate(p.q, [0, 0, 1]) };
@@ -298,7 +300,7 @@ export class Renderer {
   }
 
   /** A leaf as runs of what is left of it, holes and all. */
-  door(d) {
+  door(d, viewer) {
     if (d.drawn?.version !== d.version) {
       const list = [], open = new Map();
       for (let k = 0; k < d.h; k++) {
@@ -325,6 +327,13 @@ export class Renderer {
       const u = (r.a + r.b) / 2 / RES;
       this.put([d.x + c * u, d.y + s * u, (r.k0 + r.k1) / 2 / RES], [(r.b - r.a) / 2 / RES, 0.034, (r.k1 - r.k0) / 2 / RES], flat(a), colour, { alone: -1, mask: 1 });
     }
+    if (!d.grenade || !viewer || sideOf(d, viewer) !== d.grenade.place.side) return;
+    const middle = along(d, 0.5), side = d.grenade.place.side;
+    const x = middle.x - s * side * 0.13, y = middle.y + c * side * 0.13;
+    const more = { alone: -1, mask: 1, glow: 0.8 };
+    this.put([x, y, 1.15], [0.09, 0.085, 0.11], flat(a), tint(spec(d.grenade).colour), more);
+    this.put([x, y, 1.27], [0.085, 0.055, 0.02], flat(a), [1, 0.59, 0.1], more);
+    this.put([x - c * 0.08, y - s * 0.08, 1.3], [0.04, 0.035, 0.015], flat(a), [1, 1, 0.86], more);
   }
 
   /** The lights in reach of the picture, each with its shadow row. */
@@ -340,17 +349,28 @@ export class Renderer {
       d[i + 8] = angle; d[i + 9] = half; d[i + 10] = 0; d[i + 11] = 0;
       n++;
     };
-    const cast = (x, y, z, reach) => (row) => outline(world, x, y, z, reach, row);
-    for (const p of world.people) {
-      if (!p.torch || p.state === 'dead' || (p !== world.player && p.vis < 0.05 && apart(p, cam) > cam.hw + 12)) continue;
-      const c = Math.cos(p.face), s = Math.sin(p.face);
-      add(p.x + c * 0.25, p.y + s * 0.25, 19, [1, 0.96, 0.84], 1.5, p.face, 0.42, cast(p.x + c * 0.25, p.y + s * 0.25, 1.25, 19));
-    }
+    const cast = (x, y, z, reach, facing, half) => (row) => outline(world, x, y, z, reach, row, facing, half);
+    const beam = (p) => {
+      const { x, y, z } = torchAt(p);
+      // A little wider than it is drawn, for its soft edge.
+      add(x, y, BEAM, [1, 0.96, 0.84], 1.5, p.face, HALF_BEAM, cast(x, y, z, BEAM, p.face, HALF_BEAM + 0.1));
+    };
+    const { on, others } = torchesFor(world, cam, TORCHES), me = world.player;
+    // What lights the player comes before all else: lamps, then torches. Of a great many on them at once the nearest will do.
+    this.lamps(world, me ? world.lamps.filter((l) => l.on && apart(l, me) < 7) : [], cam, add);
+    for (const p of on.slice(0, ROWS / 2)) beam(p);
     for (const l of fx.lights) add(l.x, l.y, l.reach, l.colour, (fx.calm ? 0.45 : 1.7) * (1 - l.age / l.life), 0, 9, cast(l.x, l.y, l.z, l.reach));
-    let budget = 5;
-    const lamps = world.lamps.filter((l) => l.on).sort((a, b) => apart(a, cam) - apart(b, cam));
+    this.lamps(world, world.lamps.filter((l) => l.on && !(me && apart(l, me) < 7)).sort((a, b) => apart(a, cam) - apart(b, cam)).slice(0, 30), cam, add);
+    // A crowd's torches come last, and not all of them: they would leave no room for anything else.
+    for (const p of others) beam(p);
+    return n;
+  }
+
+  /** Lamps, each with the shadows kept for it, worked out afresh a few at a time. */
+  lamps(world, lamps, cam, add) {
     const day = world.sky.daylight;
-    for (const l of lamps.slice(0, 30)) {
+    let budget = 5;
+    for (const l of lamps) {
       const reach = 7.5;
       if (Math.abs(l.x - cam.x) > cam.hw + reach || Math.abs(l.y - cam.y) > cam.hh + reach) continue;
       let row = this.lampRows.get(l.id);
@@ -358,11 +378,10 @@ export class Renderer {
         if (row) budget--;
         else this.lampRows.set(l.id, (row = { data: new Float32Array(RAYS) }));
         row.version = world.sightVersion;
-        outline(world, l.x, l.y, 1.95, reach, row.data);
+        outline(world, l.x, l.y, LAMPLIGHT, reach, row.data);
       }
       add(l.x, l.y, reach, LAMPS[l.kind] ?? LAMPS.warm, lerp(0.75, 0.08, day) * l.power, 0, 9, (out) => out.set(row.data));
     }
-    return n;
   }
 
   smoke(world, fx) {
@@ -376,11 +395,24 @@ export class Renderer {
     for (const s of world.smokes) {
       const age = world.time - s.born;
       const r = spread(s, age);
-      const k = Math.min(1, age / 1.4) * Math.min(1, (s.life - age) / 5) * 0.62;
+      const k = thickness(s, age);
+      if (s.dust) {
+        const colours = MATERIALS[s.dust].colours.map((hex) => mix3(tint(hex), [0.95, 0.87, 0.74], 0.34));
+        const x = s.x + drift(s, age);
+        // Small sunlit curls over a darker centre. The outer ones thin first.
+        for (let i = 0; i < 36; i++) {
+          const a = i * 2.399963 + s.seed * 6, edge = Math.sqrt(i / 36);
+          const q = r * edge * (0.87 + 0.13 * Math.sin(i * 7 + age));
+          const size = r * (0.52 - 0.28 * edge + 0.09 * Math.cos(i * 4));
+          const z = 0.55 + (i % 5) * 0.29 + age * 0.1;
+          add(x + Math.cos(a) * q, s.y + Math.sin(a) * q, z, size, colours[i % 3], k * (0.96 - 0.49 * edge), 0, s.seed);
+        }
+        continue;
+      }
       const c = s.dark ? [0.1, 0.095, 0.09] : [0.8, 0.81, 0.8];
       for (let i = 0; i < 26; i++) {
         const a = i * 2.399963 + s.seed * 6, q = Math.sqrt((i + 0.5) / 26) * r * 0.86;
-        add(s.x + Math.cos(a) * q + Math.sin(world.time * 0.5 + i) * 0.14, s.y + Math.sin(a) * q + Math.cos(world.time * 0.4 + i) * 0.14, 0.7 + (i % 5) * 0.3, r * 0.42, c, k, 0, s.seed + i * 0.13);
+        add(s.x + Math.cos(a) * q + Math.sin(world.time * 0.5 + i) * 0.14, s.y + Math.sin(a) * q + Math.cos(world.time * 0.4 + i) * 0.14, 0.7 + (i % 5) * 0.3, r * 0.42, c, k * 0.62, 0, s.seed + i * 0.13);
       }
     }
     for (const p of fx.puffs) add(p.x, p.y, p.z, p.size, p.colour, p.alpha * (1 - p.age / p.life), p.glow, p.seed);

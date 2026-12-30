@@ -8,7 +8,9 @@ import { after, launch } from '../../src/sim/rounds.js';
 import { Rng } from '../../src/core/rng.js';
 import { PROPS } from '../../src/data/props.js';
 import { Lay } from '../../src/map/lay.js';
-import { explode } from '../../src/sim/blasts.js';
+import { explode, smoky } from '../../src/sim/blasts.js';
+import { shows } from '../../src/sim/sight.js';
+import { pack, unpack } from '../../src/sim/save.js';
 import { def } from '../../src/data/catalogue.js';
 import { CARTRIDGES, LOADS } from '../../src/data/guns.js';
 
@@ -107,6 +109,7 @@ test('a rifle round goes through plasterboard and leaves a hole to see through',
   w.step();
   assert.ok(w.rounds.length === 0 || w.rounds[0].x > 10.1);
   assert.ok(w.vox.clear(9, 8, 1.4, 11, 8, 1.4));
+  assert.ok(!smoky(w, 9, 8, 11, 8));
 });
 
 test('nothing is laid hanging in the air: every prop and every site stands by itself', () => {
@@ -140,8 +143,13 @@ test('a wall cut off at its foot comes down in more than one step, and all of it
   const w = field('brick');
   w.vox.box(9.9, 1.9, 0.3, 10.4, 14.1, 0.5, 0);
   for (let y = 70; y < 440; y += 8) w.loosen(322, y, w.vox.ground + 15);
-  let most = 0;
-  for (let k = 0; k < 900; k++) { w.step(); most = Math.max(most, w.pieces.length); }
+  let most = 0, clouds = 0;
+  for (let k = 0; k < 900; k++) {
+    w.step();
+    most = Math.max(most, w.pieces.length);
+    clouds = Math.max(clouds, w.smokes.length);
+  }
+  assert.ok(clouds > 0 && clouds <= 12, `${clouds} clouds`);
   assert.ok(most > 5, `${most} pieces`);
   assert.equal(w.vox.at(10.1, 8, 2.4), 0);
   assert.ok(w.finite());
@@ -175,4 +183,47 @@ test('what stands on one voxel stands, and falls when that goes, however big it 
   for (let k = 0; k < 900; k++) w.step();
   assert.equal(w.vox.at(7, 5, 1.55), 0);
   assert.equal(w.falling.length, 0);
+});
+
+test('a frag against brick hides two people from one another along the wall for two to three seconds', (t) => {
+  const w = field('brick');
+  const a = w.add({ team: 'player', player: true, x: 9.5, y: 4 });
+  const b = w.add({ team: 'hostile', x: 9.5, y: 12 });
+  assert.ok(shows(w, a, b) > 0);
+  explode(w, { x: 9.95, y: 8, z: 0.2, charge: 0.25 });
+  let hidden = 0;
+  for (let k = 0; k < 330; k++) {
+    w.step();
+    if (k === 30) {
+      assert.equal(w.smokes.length, 1);
+      assert.equal(w.smokes[0].dust, MAT.brick);
+      assert.ok(w.smokes[0].r >= 1.6);
+    }
+    assert.equal(shows(w, a, b) === 0, shows(w, b, a) === 0);
+    if (!shows(w, a, b)) hidden++;
+  }
+  t.diagnostic(`${hidden} steps hidden`);
+  assert.ok(hidden >= 120 && hidden <= 180, `${hidden} steps hidden`);
+  assert.equal(w.smokes.length, 0);
+  assert.ok(shows(w, a, b) > 0);
+});
+
+test('wrecking a house gives the same bounded clouds each time and leaves old smoke alone', () => {
+  const old = field();
+  old.smokes.push({ x: 1, y: 8, r: 3.6, born: 0, life: 18, seed: 0.25 });
+  for (const x of [4, 9, 14, 19]) old.vox.box(x, 1, 0, x + 0.2, 15, 2.7, MAT.concrete);
+  const data = pack(old);
+  const wreck = () => {
+    const w = unpack(data);
+    for (const x of [4, 9, 14, 19]) for (const y of [2, 6, 10, 14]) explode(w, { x: x - 0.05, y, z: 0.2, charge: 0.25 });
+    for (let i = 0; i < 100; i++) {
+      w.step();
+      assert.ok(w.smokes.length <= 13);
+    }
+    assert.deepEqual(w.smokes[0], old.smokes[0]);
+    assert.ok(smoky(w, 0, 8, 2, 8));
+    assert.equal(w.smokes.length, 13);
+    return [w.digest(), w.smokes];
+  };
+  assert.deepEqual(wreck(), wreck());
 });

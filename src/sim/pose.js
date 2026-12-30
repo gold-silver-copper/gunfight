@@ -94,11 +94,13 @@ function bend(s, e, l1, l2, hint, floor = -Infinity, out = null) {
  * turned or drifted off it.
  */
 function step(world, p, b, low, dt) {
-  const c = Math.cos(p.face), s = Math.sin(p.face), go = Math.hypot(p.vx, p.vy), walks = p.speed > 0.3 && go > 0.1;
+  // Pushed or walking, the feet go the way the body does.
+  const vx = p.vx + p.shoveX, vy = p.vy + p.shoveY;
+  const c = Math.cos(p.face), s = Math.sin(p.face), go = Math.hypot(vx, vy), walks = p.speed > 0.3 && go > 0.1;
   const long = p.speed > 4 ? 1.25 : p.speed > 1.6 ? 0.8 : 0.55, stands = 1 - 0.5 * clamp((p.speed - 2.5) / 2.5, 0, 1), ahead = walks ? (stands * long * 0.46) / go : 0;
   b.feet.forEach((f, k) => {
     const from = STANCE[0][k], to = STANCE[1][k], at = lerp(from[0], to[0], low), side = lerp(from[1], to[1], low);
-    const x = p.x + c * at - s * side + p.vx * ahead, y = p.y + s * at + c * side + p.vy * ahead;
+    const x = p.x + c * at - s * side + vx * ahead, y = p.y + s * at + c * side + vy * ahead;
     const other = b.feet[1 - k], off = Math.hypot(f.x - x, f.y - y);
     if (dt === 0 || off > 1.8) return void Object.assign(f, { x, y, z: 0, s: -1 });
     // How far through its swing a foot should be: under nought it stands.
@@ -126,7 +128,7 @@ function holding(p, d) {
     case 'reload': case 'rack': case 'mode': return d?.long ? OPENED : RAISED;
     case 'shells': return d?.action === 'break' || d?.action === 'revolver' ? BROKEN : OPENED;
     case 'draw': case 'putAway': case 'take': return SLUNG;
-    case 'treat': case 'load': case 'carry': return LOWERED;
+    case 'treat': case 'load': case 'carry': case 'radio': return LOWERED;
     default: return p.body.after?.kind === 'cycle' ? CYCLED : AIMED;
   }
 }
@@ -285,6 +287,8 @@ export function pose(world, p, dt = 0) {
       const hurt = parts[Math.max(1, PARTS.indexOf(t.wound?.part))], a = t.t * 9;
       does = [(hurt.a[0] + hurt.b[0]) / 2 + Math.cos(a) * 0.07, (hurt.a[1] + hurt.b[1]) / 2 + Math.sin(a) * 0.07, (hurt.a[2] + hurt.b[2]) / 2 + 0.08];
     } else if (t?.kind === 'load') does = mix(belt, on(0.1, 0.03, 0.02), Math.abs(Math.sin(u * Math.PI)));
+    else if (t?.kind === 'radio') does = [head[0] - s * 0.17 + c * 0.05, head[1] + c * 0.17 + s * 0.05, head[2] - 0.04];
+    else if (t?.target) does = [t.target.x, t.target.y, p.z + 1.15];
     else if (t) does = belt;
     if (does) left = mix(support, does, t.kind === 'reload' || t.kind === 'rack' || t.kind === 'mode' ? 1 : busy);
     else if (b.after?.kind === 'bolt') left = through(b.after.t / AFTER.bolt, [[0, bolt], [0.4, drawn], [0.55, bolt], [1, support]]);
@@ -316,7 +320,7 @@ export function pose(world, p, dt = 0) {
     right = real(follow(b.handR, off(rf, rl, Math.max(0.07, rz)), 220, 0.55, dt));
     left = real(follow(b.handL, off(lf, ll, Math.max(0.07, lz)), 220, 0.55, dt));
     if (floor > 0) { right = mix(right, at(0.32, -0.24, 0.07), floor); left = mix(left, at(0.32, 0.24, 0.07), floor); }
-    if (t && !p.surrendered) left = mix(left, belt, busy);
+    if (t && !p.surrendered) left = mix(left, t.target ? [t.target.x, t.target.y, p.z + 1.15] : belt, busy);
     if (b.after?.kind === 'throw') right = mix(at(0.5, 0, shZ + 0.05), right, smooth(b.after.t / AFTER.throw));
   }
   // The shoulders turn against the hips.
