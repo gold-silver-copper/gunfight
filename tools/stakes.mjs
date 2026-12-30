@@ -1,11 +1,14 @@
 // Whether the order of the key buildings matters: the same districts, with the
-// radio post taken first and taken last, by a player who cannot die:
+// radio post taken first and taken last, by a player who cannot
+// die and does not run dry:
 //   node tools/stakes.mjs first|last [seeds] [seconds]
 // Tells what each cost in blood, how many calls were answered, and how the last
 // stand went.
 
 import { QuickFight } from '../src/modes/quick.js';
 import { adopt, lead } from '../src/modes/auto.js';
+import { addRound, count } from '../src/sim/items.js';
+import { feedOf, heldGun } from '../src/sim/weapon.js';
 
 const [when = 'first', seeds = '1,2,3,4,5,6', seconds = '600'] = process.argv.slice(2);
 const mean = (list) => (list.length === 0 ? 0 : list.reduce((a, b) => a + b, 0) / list.length), rows = [];
@@ -14,10 +17,13 @@ for (const seed of seeds.split(',').map(Number)) {
   adopt(s);
   const place = (h) => (h.role === 'radio' ? (when === 'first' ? 0 : 2) : 1), order = (a, b) => place(a) - place(b) || far(a) - far(b);
   const row = { seed, blood: 0, stood: 0, calls: 0, theirs: 0, took: [], over: null, at: 0 };
+  const load = feedOf(heldGun(me)).rounds.at(-1)[0];
   let worst = 0;
   for (let k = 0; k < seconds * 60 && s.over !== 'cleared'; k++) {
     Object.assign(me, { hp: 100, wounds: [], shock: 0, stamina: 1, state: 'up' });
     s.over = null;
+    const gun = heldGun(me), feed = gun && feedOf(gun);
+    if (feed && count(feed) < 5) addRound(feed, load, 20);
     lead(s, order);
     w.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
     const began = performance.now();

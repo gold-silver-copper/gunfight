@@ -31,7 +31,7 @@ const LAST = {
 const CROWD = 66;
 /** What having each of the key buildings means. */
 const TOLD = { radio: '', arms: 'THEIR BEST GUNS ARE IN THE CRATES', aid: 'THERE ARE KITS IN THE CHESTS' };
-const inside = (r, p, by = 0) => p.x > r.x0 - by && p.x < r.x1 + by && p.y > r.y0 - by && p.y < r.y1 + by;
+export const inside = (r, p, by = 0) => p.x > r.x0 - by && p.x < r.x1 + by && p.y > r.y0 - by && p.y < r.y1 + by;
 
 /** What a fight without a journey keeps: its ground, its clock, its end. */
 class Fight {
@@ -153,7 +153,10 @@ export class QuickFight extends Fight {
     const { holds } = this.g, sky = this.world.sky.name.toUpperCase();
     if (holds) {
       const s = this.stand, name = (r) => r.title.toUpperCase();
-      const line = (r) => (r.hold.held > 0 ? `TAKING THE ${name(r)}   ${(TAKING - r.hold.held).toFixed(1)}` : `${name(r)}   ${bearing(this.me, r.hold)}`);
+      const line = (r) => {
+        if (r.hold.held > 0) return `TAKING THE ${name(r)}   ${(TAKING - r.hold.held).toFixed(1)}`;
+        return `${name(r)}   ${inside(r, this.me) ? `${this.world.people.filter((p) => fighting(p) && inside(r, p)).length} LEFT IN IT` : bearing(this.me, r.hold)}`;
+      };
       const left = !s ? holds.filter((r) => !r.hold.taken).map(line).join('\n') : `KEEP THE ${name(s.r)}   ${Math.max(0, Math.ceil(s.left))}${inside(s.r, this.me, NEAR) ? '' : `\nGET BACK TO IT   ${bearing(this.me, s.r.hold)}`}`;
       return { left, right: `${down} DOWN   ${sky}   ${clock(this.clock)}   SEED ${this.options.seed}` };
     }
