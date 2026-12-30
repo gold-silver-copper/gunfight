@@ -194,7 +194,7 @@ function shout(k, pitch, vowels) {
   return level(out, 0.75, 1.8);
 }
 const A = [750, 1200, 2500], O = [480, 850, 2400], I = [320, 2200, 2900], E = [550, 1800, 2500], U = [340, 750, 2300];
-const SHOUTS = { spotted: [O, A], underFire: [E, I, A], flanking: [A, I], reloading: [I, O, I], manDown: [A, A], fragOut: [A, A], breach: [I, A], grenade: [E, E, I], pain: [A], death: [O], surrender: [O, U] };
+const SHOUTS = { spotted: [O, A], underFire: [E, I, A], flanking: [A, I], reloading: [I, O, I], manDown: [A, A], fragOut: [A, A], breach: [I, A], call: [O, I, E], grenade: [E, E, I], pain: [A], death: [O], surrender: [O, U] };
 
 /** Looped beds, made to meet end to start. */
 function bed(kind) {

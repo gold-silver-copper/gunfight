@@ -13,7 +13,9 @@ const EVERY = 12;
 /** How long news is acted on, and is fresh enough to attack on (s). */
 const REMEMBER = 25, FRESH = 4;
 /** How long flankers are waited for, and a fight goes on before help is called (s). */
-const PATIENCE = 12, ALONE = 5;
+const PATIENCE = 12, ALONE = 2.5;
+/** A call takes this long to make (s); one broken off is tried again by another after so long, and costs those near some nerve. */
+const CALLING = 2.5, AGAIN = 6, SHAKEN = 0.25;
 const HELP_FROM = 60;
 /**
  * How a force fights: so many squads press at once, those nearest, while the
@@ -101,6 +103,7 @@ function decide(world, q) {
   q.of = of.map((p) => p.id);
   const up = of.filter((p) => p.state === 'up'), now = world.time;
   q.up = up.length;
+  if (q.calling) call(world, q, up);
   if (up.length > 0) q.where = { x: up[0].x, y: up[0].y };
   else return void (q.plan = 'down');
   for (const { mind: { foe } } of up) if (foe && (!q.news || foe.at > q.news.at)) q.news = { id: foe.id, x: foe.x, y: foe.y, at: foe.at };
@@ -115,7 +118,7 @@ function decide(world, q) {
   const nearer = world.squads.filter((o) => o !== q && o.up > 0 && o.news && now - o.news.at < FRESH && presses(o) && apart(o.where, q.news) < apart(q.where, q.news));
   if (nearer.length >= tempo(world).pressing) return plan(q, 'wait', up, now);
   if (!attacking(q) || apart(q.news, q.at) > 9) return attack(world, q, up);
-  if (!q.called && now - q.since > ALONE) callHelp(world, q, up[0]);
+  if (!q.called && !q.calling && now - q.since > ALONE && now > (q.quiet ?? 0)) startCall(world, q, up);
   const flank = up.filter((p) => p.mind.order?.do === 'flank'), sapping = up.some((p) => p.mind.order?.do === 'breach');
   if (q.plan === 'flank' && (now - q.since > PATIENCE || (!sapping && flank.every((p) => p.mind.foe?.seen || apart(p, p.mind.order) < 3.5)))) {
     q.plan = 'assault';
@@ -247,17 +250,47 @@ function fallBack(world, q, up) {
   return true;
 }
 
-/** The nearest squad with nothing to do is told, over a set that can be heard; through a radio post, more and from further. */
+/** Whoever is furthest from the trouble gets behind something and calls. It can be heard, seen, and stopped. */
+function startCall(world, q, up) {
+  const free = up.filter((p) => !p.task && p.mind.order?.do !== 'breach');
+  if (free.length === 0 || helpers(world, q).length === 0) return;
+  const p = free.reduce((a, b) => (apart(b, q.news) > apart(a, q.news) ? b : a));
+  // Ended here, and not by its own time.
+  p.task = { kind: 'radio', t: 0, time: CALLING + 1, slow: 0.5 };
+  order(p, 'call', q.news);
+  q.calling = { by: p.id, struck: p.struckAt, until: world.time + CALLING };
+  world.sound(p, 'radio', 1.4, { db: 74 });
+}
+
+/** A call goes through, or is broken off with whoever makes it: a near miss is not enough. */
+function call(world, q, up) {
+  const { by, struck, until } = q.calling, p = up.find((o) => o.id === by), now = world.time;
+  const broken = !p || p.struckAt !== struck || p.stagger > 0 || p.toppled > 0 || p.task?.kind !== 'radio';
+  if (!broken && now < until) return;
+  q.calling = null;
+  if (p?.task?.kind === 'radio') p.task = null;
+  if (p && q.news) order(p, 'pin', q.news);
+  if (!broken) return callHelp(world, q, p);
+  q.quiet = now + AGAIN;
+  for (const { mind: m } of up) m.nerve = Math.max(0, m.nerve - SHAKEN);
+}
+
+/** Who would come if they were told: the nearest squad with nothing to do, or through a radio post more and from further. */
+function helpers(world, q) {
+  const { radio } = world, from = radio ? Infinity : HELP_FROM;
+  if (!q.news || (radio && !radio.on)) return [];
+  return world.squads.filter((o) => o !== q && !o.stays && o.plan === 'calm' && apart(o.home, q.news) < from)
+    .sort((a, b) => apart(a.home, q.news) - apart(b.home, q.news)).slice(0, radio ? CALLED : 1);
+}
+
+/** Those who would come are told, over a set that can be heard. */
 function callHelp(world, q, by) {
-  const { radio } = world;
-  if (radio && !radio.on) return;
+  const near = helpers(world, q);
   q.called = true;
-  const from = radio ? Infinity : HELP_FROM, near = world.squads.filter((o) => o !== q && !o.stays && o.plan === 'calm' && apart(o.home, q.news) < from);
-  near.sort((a, b) => apart(a.home, q.news) - apart(b.home, q.news)).splice(radio ? CALLED : 1);
   if (near.length === 0) return;
   for (const o of near) {
     o.news = { ...q.news };
-    o.reach = Math.max(o.reach, from + 10);
+    o.reach = Math.max(o.reach, world.radio ? Infinity : HELP_FROM + 10);
   }
-  world.sound(by, 'radio', 1.4, { db: 66 });
+  world.sound(by, 'radio', 1.4, { db: 66, done: true });
 }

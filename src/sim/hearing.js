@@ -59,7 +59,7 @@ export function hear(world) {
         if (own || level > noise(world, me)) world.sounds.push({ e, level: own ? Math.min(db, 118) : level, loss, d, own });
       }
     }
-    if (small.has(e) || e.kind === 'case' || e.kind === 'cloth' || e.kind === 'plate') continue;
+    if (small.has(e) || e.kind === 'case' || e.kind === 'cloth' || e.kind === 'plate' || e.kind === 'whoosh') continue;
     for (const p of world.people) {
       if (!p.mind || p.state === 'dead' || p.id === e.by) continue;
       const d = Math.max(1, apart(e, p));
@@ -67,8 +67,9 @@ export function hear(world) {
       // The cheap questions first: what stands between is the dear one.
       if (plain < 32 || !heeds(world, p, e, db)) continue;
       const floor = noise(world, p) + 2;
-      if (plain < floor) continue;
-      if (plain - wallLoss(world, p.x, p.y, 1.6, e.x, e.y, Math.max(0.2, e.z ?? 1)) < floor) continue;
+      // Ears that ring hear as little as the player's do.
+      if (plain - p.deaf * 30 < floor) continue;
+      if (plain - wallLoss(world, p.x, p.y, 1.6, e.x, e.y, Math.max(0.2, e.z ?? 1)) - p.deaf * 30 < floor) continue;
       heard(world, p, e, db);
     }
   }

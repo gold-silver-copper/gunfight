@@ -75,7 +75,7 @@ function stand(world, p, dt) {
     const free = world.seeFar(p.x, p.y, z, c, s, 0, long);
     if (free < long - 0.02) ready = clamp((free - 0.2) / (long - 0.2), 0, 1);
     if (Math.hypot(p.aimX - p.x, p.aimY - p.y) < 0.55) ready = Math.min(ready, 0.35);
-    if (p.task?.kind === 'treat' || p.task?.kind === 'load') ready = 0.2;
+    if (p.task?.kind === 'treat' || p.task?.kind === 'load' || p.task?.kind === 'radio') ready = 0.2;
     else if (p.task) ready = Math.min(ready, 0.75);
     if (p.intent.pace === 'run' && p.speed > 4) ready = Math.min(ready, 0.45);
     if (p.toppled > 0) ready = 0.2;

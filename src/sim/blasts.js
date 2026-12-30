@@ -94,7 +94,8 @@ function goOff(world, t) {
   world.items.drop(t.item);
   if (d.smoke) {
     world.smokes.push({ x: t.x, y: t.y, r: 3.6, born: world.time, life: d.smoke, seed: world.rng.next() });
-    world.emit({ kind: 'smokePop', x: t.x, y: t.y, z: 0.2, by: t.by, db: 76 });
+    // Nobody's: it says that there is smoke, not where whoever threw it is.
+    world.emit({ kind: 'smokePop', x: t.x, y: t.y, z: 0.2, db: 76 });
     return;
   }
   explode(world, { x: t.x, y: t.y, z: Math.max(0.08, t.z), charge: d.blast, fragments: d.fragments * 8, reach: d.reach, by: t.by, name: d.name });

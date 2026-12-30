@@ -7,6 +7,7 @@ import { QuickFight, PRESETS, Sandbox } from '../../src/modes/quick.js';
 import { fair } from '../../src/sim/bots.js';
 import { strike } from '../../src/sim/matter.js';
 import { hold, put, stow } from '../../src/sim/items.js';
+import { hurt } from '../../src/sim/health.js';
 import { muster, patrolTo } from '../../src/sim/squads.js';
 import { explode } from '../../src/sim/blasts.js';
 import { def } from '../../src/data/catalogue.js';
@@ -236,6 +237,30 @@ test('one sent to open a wall sees it through when the rest lose sight of whoeve
   let said = false;
   run(12, () => { said ||= w.events.some((e) => e.what === 'breach'); });
   assert.ok(said, 'never got to it');
+});
+
+test('a call for help can be stopped by hitting whoever makes it, and by nothing less', () => {
+  for (const [what, act, comes] of [
+    ['left alone', () => {}, true],
+    ['shot past', (w, p) => { p.suppressed = 1; }, true],
+    ['hit', (w, p) => hurt(w, p, { damage: 8, part: 'torso', dx: 1, dy: 0 }), false],
+  ]) {
+    const { w, me, squad, run } = field((q) => q.vox.box(20, 0, 0, 20.4, 60, 2.7, MAT.concrete)), rng = new Rng(4);
+    const others = [50, 53, 56].map((y) => addHostile(w, rng, { x: 4, y, kind: 'rifleman', posture: 'guard' }));
+    muster(w, others);
+    const [q, near] = w.squads, heard = [];
+    let caller = null, done = false;
+    run(5.6, () => {
+      for (const p of squad) p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: false };
+      for (const e of w.events) if (e.kind === 'radio' || e.what === 'call') heard.push(e.what ?? (e.done ? 'done' : 'begun'));
+      caller ??= q.calling && w.person(q.calling.by);
+      if (caller?.task?.t > 1 && !done) { done = true; act(w, caller); }
+    });
+    assert.ok(caller, `${what}: nobody called`);
+    assert.ok(heard.includes('begun') && heard.includes('call'), `${what}: it could not be heard: ${heard}`);
+    assert.equal(heard.includes('done'), comes, `${what}: ${heard}`);
+    assert.equal(!!near.news, comes, `${what}: ${comes ? 'nobody was told' : 'they were told all the same'}`);
+  }
 });
 
 test('squads that cannot press give up their turn to those who can', () => {

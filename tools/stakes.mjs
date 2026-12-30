@@ -8,6 +8,7 @@
 import { QuickFight } from '../src/modes/quick.js';
 import { adopt, lead } from '../src/modes/auto.js';
 import { addRound, count } from '../src/sim/items.js';
+import { hurt } from '../src/sim/health.js';
 import { silence } from '../src/sim/squads.js';
 import { feedOf, heldGun } from '../src/sim/weapon.js';
 import { fighting } from '../src/sim/world.js';
@@ -16,7 +17,7 @@ const [what = 'stand', seeds = '1,2,3,4,5,6,7,8'] = process.argv.slice(2), numbe
 const mean = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
 
 /** Plays on until `over` says so. What it cost, how many were upon the player, and for how long nobody was. */
-function play(s, seconds, over = () => false) {
+function play(s, seconds, over = () => false, each = () => {}) {
   const { world: w, me } = s, load = feedOf(heldGun(me)).rounds.at(-1)[0], began = w.time;
   const row = { blood: 0, lives: seconds, shots: 0, calls: 0, near: 0, first: seconds, quiet: 0, worst: 0 }, shooters = new Set();
   let k = 0;
@@ -25,6 +26,7 @@ function play(s, seconds, over = () => false) {
     const gun = heldGun(me), feed = gun && feedOf(gun);
     if (feed && count(feed) < 5) addRound(feed, load, 20);
     lead(s);
+    each(w, me);
     w.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
     const t = performance.now();
     s.step();
@@ -32,7 +34,7 @@ function play(s, seconds, over = () => false) {
     row.blood += 100 - me.hp;
     if (row.blood >= 100) row.lives = Math.min(row.lives, k / 60);
     for (const e of w.events) {
-      if (e.kind === 'radio') row.calls++;
+      if (e.done) row.calls++;
       if (e.kind !== 'shot' || e.by === me.id) continue;
       row.shots++;
       shooters.add(e.by);
@@ -49,12 +51,16 @@ function play(s, seconds, over = () => false) {
 const tell = (name, rows) => console.log(`${name.padEnd(16)} ${['blood', 'lives', 'shots', 'shooters', 'near', 'first', 'quiet', 'calls', 'took', 'worst'].map((k) => `${k} ${mean(rows.map((r) => r[k])).toFixed(1).padStart(6)}`).join('  ')}`);
 
 if (what === 'radio') {
-  const rows = { alive: [], dead: [] };
-  for (const seed of numbers) for (const state of ['alive', 'dead']) {
+  // `stopped` hits whoever calls, a second into it, if they are in the picture.
+  const rows = { alive: [], stopped: [], dead: [] };
+  const stop = (w, me) => {
+    for (const p of w.people) if (p.task?.kind === 'radio' && p.task.t > 1 && Math.abs(p.x - me.x) < 16 && Math.abs(p.y - me.y) < 10) hurt(w, p, { damage: 20, part: 'torso', by: me.id, dx: 1, dy: 0 });
+  };
+  for (const seed of numbers) for (const state of ['alive', 'stopped', 'dead']) {
     const s = new QuickFight({ seed, weather: 'sun' });
     adopt(s);
     if (state === 'dead') silence(s.world);
-    rows[state].push(play(s, 120));
+    rows[state].push(play(s, 120, undefined, state === 'stopped' ? stop : undefined));
   }
   for (const [state, list] of Object.entries(rows)) tell(`STAKES ${state}`, list);
   console.log(`STAKES the radio dead costs less blood in ${rows.dead.filter((r, i) => r.blood < rows.alive[i].blood).length} of ${numbers.length}`);
