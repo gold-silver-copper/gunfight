@@ -269,8 +269,12 @@ class App {
     }
     if (i.take('pause')) {
       if (this.kit.open) this.kit.hide();
-      else if (this.pages.name === 'pause' || this.pages.name === 'journal' || (this.pages.name === 'controls' && s?.begun)) this.resume();
+      else if (this.pages.name === 'pause' || this.pages.name === 'journal' || this.pages.name === 'map' || (this.pages.name === 'controls' && s?.begun)) this.resume();
       else this.pause();
+    }
+    if (i.take('map')) {
+      if (this.pages.name === 'map') this.resume();
+      else if (!this.pages.open && !this.kit.open && s && !s.over) this.pages.show('map', s);
     }
     if (i.take('save')) this.saveJourney();
     if (i.take('load') && s?.kind === 'days' && (!this.pages.open || ['dead', 'day', 'pause'].includes(this.pages.name))) this.loadJourney();

@@ -228,6 +228,14 @@ export class Pages {
       h('div.row', this.item('Back', () => (back === 'title' ? this.app.toTitle() : back === 'close' ? this.app.resume() : this.show(back, ...rest)), { first: true }), this.item('Reset keys', () => { input.reset(); this.app.applySettings(); this.show('controls', back, ...rest); })));
   }
 
+  /** The ground, where the player is on it, and what is to be taken. */
+  map(session) {
+    const left = (session.holds ?? []).filter((q) => !q.taken).map((q) => q.title);
+    return h('main.sheet.wide', h('h1', 'Map'), plan(session, left.length > 0 ? `To be taken: ${left.join(', ')}` : 'You are marked on it'),
+      left.length > 0 ? h('p.quiet', 'The radio post calls squads in and sends them faster. The armoury has their best guns. The aid post has kits. Whichever you leave till last, you will have to keep.') : null,
+      h('div.row', this.item('Back', () => this.app.resume(), { first: true, key: keyName(this.app.input.keys.map) })));
+  }
+
   journal(session) {
     const rows = session.log ?? [];
     return h('main.sheet', h('h1', 'Journal'), rows.length === 0 ? h('p.quiet', 'Nothing written yet.') : rows.map((l) => h('p', h('b', `Day ${l.day}. ${l.title}. `), `${cap(say(l.down))} down, ${say(l.left)} left standing, ${clock(l.seconds)}.`)), h('div.row', this.item('Back', () => this.app.resume(), { first: true })));

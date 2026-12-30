@@ -1,4 +1,4 @@
-// The day's ground from above, small, for its card.
+// The ground from above, small: for a day's card, and for the map.
 
 import { GROUND_COLOURS } from '../sim/materials.js';
 import { LOW, SHUT } from '../sim/nav.js';
@@ -8,7 +8,7 @@ import { h } from './dom.js';
 /** Picture pixels to a metre. */
 const K = 4;
 
-export function plan({ g, world: w, today }, leaves) {
+export function plan({ g, world: w, today, holds = [], begun, me }, leaves) {
   const c = h('canvas.ground', { width: Math.round(w.w * K), height: Math.round(w.h * K), role: 'img', 'aria-label': `The ground from above. ${leaves}.` });
   const x = c.getContext('2d'), img = x.createImageData(c.width, c.height);
   for (let i = 0; i < c.width * c.height; i++) {
@@ -24,8 +24,24 @@ export function plan({ g, world: w, today }, leaves) {
     x.strokeStyle = '#e0b13e'; x.lineWidth = 5; x.setLineDash([14, 9]);
     x.strokeRect(x0 * K, (w.h - y1) * K, (x1 - x0) * K, (y1 - y0) * K);
   }
-  dot(g.arrived, '#7cc4d8');
-  dot(today.building ? g.on ?? g.back : g.exit, '#8fd07a');
+  if (g.arrived) {
+    dot(g.arrived, '#7cc4d8');
+    dot(today.building ? g.on ?? g.back : g.exit, '#8fd07a');
+  }
   if (g.post) dot(g.post, '#d9a441', 4);
+  x.font = '600 17px sans-serif';
+  x.textAlign = 'center';
+  for (const q of holds) {
+    dot(q, q.taken ? '#7e8a84' : '#e0b13e');
+    x.lineWidth = 5; x.strokeStyle = '#14181a'; x.fillStyle = q.taken ? '#aab4ae' : '#f4e6bd';
+    const words = q.taken ? `${q.title}, taken` : q.title, at = [q.x * K, (w.h - q.y) * K - 16];
+    x.strokeText(words, ...at); x.fillText(words, ...at);
+  }
+  if (begun && me) {
+    // The player, pointing the way they face.
+    const point = (a, r) => [me.x * K + Math.cos(me.face + a) * r, (w.h - me.y) * K - Math.sin(me.face + a) * r];
+    x.beginPath(); x.moveTo(...point(0, 13)); x.lineTo(...point(2.5, 10)); x.lineTo(...point(-2.5, 10)); x.closePath();
+    x.lineWidth = 4; x.strokeStyle = '#14181a'; x.stroke(); x.fillStyle = '#7cc4d8'; x.fill();
+  }
   return c;
 }

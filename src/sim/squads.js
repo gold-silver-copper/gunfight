@@ -14,11 +14,15 @@ const EVERY = 12;
 const REMEMBER = 25, FRESH = 4;
 /** How long flankers are waited for, and a fight goes on before help is called (s). */
 const PATIENCE = 12, ALONE = 5;
-/** This many squads press at once, those nearest; the rest keep their distance. */
-const PRESSING = 2;
 const HELP_FROM = 60;
-/** Someone is always coming for whoever is known of: how many squads, and how long between sending two (s). */
-const COMING = 2, SENDING = 7;
+/**
+ * How a force fights: so many squads press at once, those nearest, while the
+ * rest keep their distance; so many are on their way to whoever is known of,
+ * with so long between sending two (s). Through a radio post it does all of it
+ * faster than by itself, and once that is dead, slower.
+ */
+const TEMPO = { alone: { pressing: 2, coming: 2, sending: 7 }, radio: { pressing: 3, coming: 3, sending: 5 }, silent: { pressing: 2, coming: 1, sending: 16 } };
+const tempo = ({ radio }) => (!radio ? TEMPO.alone : radio.on ? TEMPO.radio : TEMPO.silent);
 /** A grenade opens a wall whose voxels hold no more than this (J), and a squad tries one this often (s). */
 const THIN = 20, SAPPING = 30;
 /** A radio with less than this share of its set left is dead. While it lives, a call brings so many squads from anywhere. */
@@ -50,7 +54,7 @@ export function command(world) {
 export function silence(world) {
   if (!world.radio?.on) return;
   world.radio.on = false;
-  world.say(world.player, 'THEIR RADIO IS DEAD   NOBODY ELSE CAN BE CALLED');
+  world.say(world.player, 'THEIR RADIO IS DEAD   EACH SQUAD IS ON ITS OWN');
 }
 
 /** Everyone still able is told to go for a place that was theirs. */
@@ -74,10 +78,10 @@ export function patrolTo(world, at) {
 
 /** Sends the nearest squad that knows where to go, when too few are on their way. */
 function send(world) {
-  const now = world.time, knows = world.squads.filter((q) => q.up > 0 && q.news);
-  if (knows.length === 0 || now < (world.sentAt ?? 0) + SENDING) return;
+  const now = world.time, { coming, sending } = tempo(world), knows = world.squads.filter((q) => q.up > 0 && q.news);
+  if (knows.length === 0 || now < (world.sentAt ?? 0) + sending) return;
   const idle = knows.filter((q) => q.plan === 'hold');
-  if (knows.length - idle.length >= COMING) return;
+  if (knows.length - idle.length >= coming) return;
   const [next] = idle.filter((q) => !q.stays).sort((a, b) => apart(a.where, a.news) - apart(b.where, b.news));
   if (!next) return;
   next.reach = Infinity;
@@ -107,7 +111,7 @@ function decide(world, q) {
   if (age > FRESH) return search(world, q, up);
   // Asked afresh each time of who is nearer, so no squad can keep a turn it does not use.
   const nearer = world.squads.filter((o) => o !== q && o.up > 0 && o.news && now - o.news.at < FRESH && presses(o) && apart(o.where, q.news) < apart(q.where, q.news));
-  if (nearer.length >= PRESSING) return plan(q, 'wait', up, now);
+  if (nearer.length >= tempo(world).pressing) return plan(q, 'wait', up, now);
   if (!attacking(q) || apart(q.news, q.at) > 9) return attack(world, q, up);
   if (!q.called && now - q.since > ALONE) callHelp(world, q, up[0]);
   const flank = up.filter((p) => p.mind.order?.do === 'flank'), sapping = up.some((p) => p.mind.order?.do === 'breach');

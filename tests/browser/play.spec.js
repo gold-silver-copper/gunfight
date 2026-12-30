@@ -294,6 +294,30 @@ test('a look is chosen, kept, and worn into the fight', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('the map shows what is to be taken, and M opens and closes it', async ({ page }) => {
+  const errors = watch(page);
+  await light(page);
+  await page.goto('./?here&weather=sun&seed=7');
+  await steps(page, 20);
+  await shot(page, 'district-hud');
+  await expect(page.locator('#order')).toContainText('RADIO POST');
+  await page.keyboard.press('KeyM');
+  await expect(page.locator('canvas.ground')).toBeVisible();
+  await shot(page, 'map');
+  await page.keyboard.press('KeyM');
+  await expect(page.locator('canvas.ground')).toHaveCount(0);
+  await steps(page, 5);
+  // Close to the set itself, to see that it reads as one.
+  await page.evaluate(() => {
+    const { world: w, me } = globalThis.gunfight.app.far.host.session, [x, y] = w.radio.points[30], near = w.nav.near(x, y, 4);
+    Object.assign(me, { x: near[0], y: near[1], hp: 1e6 });
+    for (const p of w.people) if (p !== me) p.mind = null;
+  });
+  await steps(page, 40);
+  await shot(page, 'radio');
+  expect(errors).toEqual([]);
+});
+
 for (const seed of [3, 4, 7]) {
   test(`district ${seed}, as it looks`, async ({ page }) => {
     test.setTimeout(200_000);
