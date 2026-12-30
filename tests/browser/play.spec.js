@@ -458,16 +458,23 @@ test('brick dust spreads and thins after a blast', async ({ page }) => {
     const { explode } = await import(new URL('src/sim/blasts.js', document.baseURI).href);
     const { MAT } = await import(new URL('src/sim/materials.js', document.baseURI).href);
     for (const p of world.people) p.mind = null;
+    // A clear look past the starting barricade. Hold the clock between pictures.
+    globalThis.gunfight.app.due = () => {};
     const x = me.x + 5, y = me.y;
+    world.vox.box(me.x + 0.5, y - 3, 0, x, y + 3, 3, 0);
     world.vox.box(x, y - 4, 0, x + 0.18, y + 4, 2.7, MAT.brick);
     explode(world, { x: x - 0.05, y, z: 1.3, charge: 0.25 });
   });
-  await steps(page, 8);
-  expect(await page.evaluate(() => globalThis.gunfight.app.far.host.session.world.smokes.some((s) => s.dust))).toBe(true);
-  await shot(page, 'dust-0');
-  await steps(page, 55);
-  await shot(page, 'dust-1');
-  await steps(page, 110);
-  await shot(page, 'dust-2');
+  for (const [i, count] of [8, 76, 122].entries()) {
+    const target = await page.evaluate(async (count) => {
+      const { app } = globalThis.gunfight, { view, fallback } = app.session.world;
+      const { news } = await app.far.ask('go', { intents: Array(count).fill(null), view, fallback });
+      app.told.push(...news);
+      return app.far.host.session.world.steps;
+    }, count);
+    await expect.poll(async () => (await status(page)).steps).toBe(target);
+    expect(await page.evaluate(() => globalThis.gunfight.app.session.world.smokes.some((s) => s.dust))).toBe(true);
+    await shot(page, `dust-${i}`);
+  }
   expect(errors).toEqual([]);
 });

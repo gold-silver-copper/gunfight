@@ -185,7 +185,7 @@ test('what stands on one voxel stands, and falls when that goes, however big it 
   assert.equal(w.falling.length, 0);
 });
 
-test('a frag against brick hides two people from one another along the wall for two to three seconds', () => {
+test('a frag against brick hides two people from one another along the wall for two to three seconds', (t) => {
   const w = field('brick');
   const a = w.add({ team: 'player', player: true, x: 9.5, y: 4 });
   const b = w.add({ team: 'hostile', x: 9.5, y: 12 });
@@ -202,6 +202,7 @@ test('a frag against brick hides two people from one another along the wall for 
     assert.equal(shows(w, a, b) === 0, shows(w, b, a) === 0);
     if (!shows(w, a, b)) hidden++;
   }
+  t.diagnostic(`${hidden} steps hidden`);
   assert.ok(hidden >= 120 && hidden <= 180, `${hidden} steps hidden`);
   assert.equal(w.smokes.length, 0);
   assert.ok(shows(w, a, b) > 0);

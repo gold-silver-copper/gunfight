@@ -204,7 +204,7 @@ export const spread = (s, age) => s.r * (0.28 + 0.72 * Math.sqrt(Math.min(1, age
 
 /** Dust goes up all at once, then drifts east and settles. */
 export const drift = (s, age) => s.dust ? age * 0.16 : 0;
-export const thickness = (s, age) => s.dust ? (1 - age / s.life) ** 1.5 : Math.min(age / 1.4, 1) * Math.min(1, (s.life - age) / 5);
+export const thickness = (s, age) => s.dust ? Math.max(0, 1 - age / s.life) ** 1.5 : Math.min(age / 1.4, 1) * Math.min(1, (s.life - age) / 5);
 
 /** Whether smoke hides one point from another. */
 export function smoky(world, ax, ay, bx, by) {
