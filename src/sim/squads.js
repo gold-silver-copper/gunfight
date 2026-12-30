@@ -21,6 +21,8 @@ const HELP_FROM = 60;
 const COMING = 2, SENDING = 7;
 /** A grenade opens a wall whose voxels hold no more than this (J), and a squad tries one this often (s). */
 const THIN = 20, SAPPING = 30;
+/** A radio with less than this share of its set left is dead. While it lives, a call brings so many squads from anywhere. */
+const WORKS = 0.6, CALLED = 2;
 /** How far from a place a patrol sent that way may end up looking (m). */
 const WIDE = 14;
 
@@ -39,7 +41,24 @@ export function command(world) {
   world.squads.forEach((q, n) => { if ((world.steps + n * 5) % EVERY === 0) decide(world, q); });
   if (world.steps % EVERY !== 0) return;
   world.squads = world.squads.filter((q) => q.of.length > 0);
+  const { radio } = world;
+  if (radio?.on && radio.points.filter(([x, y, z]) => world.vox.at(x, y, z) !== 0).length < radio.points.length * WORKS) silence(world);
   send(world);
+}
+
+/** Their radio falls silent: nobody can be called from now on. Where there is no radio at all, sets carried by hand do. */
+export function silence(world) {
+  if (!world.radio?.on) return;
+  world.radio.on = false;
+  world.say(world.player, 'THEIR RADIO IS DEAD   NOBODY ELSE CAN BE CALLED');
+}
+
+/** Everyone still able is told to go for a place that was theirs. */
+export function rouse(world, at) {
+  for (const q of world.squads) {
+    q.reach = Infinity;
+    if (!q.news || world.time - q.news.at > FRESH) q.news = { id: world.player.id, x: at.x, y: at.y, at: world.time };
+  }
 }
 
 /** The nearest squad with nothing to do, one that walks if there is one, goes to look about roughly where `at` is. */
@@ -218,12 +237,17 @@ function fallBack(world, q, up) {
   return true;
 }
 
-/** The nearest squad with nothing to do is told, over a set that can be heard. */
+/** The nearest squad with nothing to do is told, over a set that can be heard; through a radio post, more and from further. */
 function callHelp(world, q, by) {
+  const { radio } = world;
+  if (radio && !radio.on) return;
   q.called = true;
-  const near = world.squads.filter((o) => o !== q && o.plan === 'calm' && apart(o.home, q.news) < HELP_FROM).sort((a, b) => apart(a.home, q.news) - apart(b.home, q.news))[0];
-  if (!near) return;
-  near.news = { ...q.news };
-  near.reach = Math.max(near.reach, HELP_FROM + 10);
+  const from = radio ? Infinity : HELP_FROM, near = world.squads.filter((o) => o !== q && !o.stays && o.plan === 'calm' && apart(o.home, q.news) < from);
+  near.sort((a, b) => apart(a.home, q.news) - apart(b.home, q.news)).splice(radio ? CALLED : 1);
+  if (near.length === 0) return;
+  for (const o of near) {
+    o.news = { ...q.news };
+    o.reach = Math.max(o.reach, from + 10);
+  }
   world.sound(by, 'radio', 1.4, { db: 66 });
 }

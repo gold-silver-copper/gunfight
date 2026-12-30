@@ -8,6 +8,8 @@ import { fair } from '../../src/sim/bots.js';
 import { strike } from '../../src/sim/matter.js';
 import { hold, put, stow } from '../../src/sim/items.js';
 import { muster, patrolTo } from '../../src/sim/squads.js';
+import { explode } from '../../src/sim/blasts.js';
+import { def } from '../../src/data/catalogue.js';
 import { MAT } from '../../src/sim/materials.js';
 import { Rng } from '../../src/core/rng.js';
 import { apart } from '../../src/core/math.js';
@@ -253,7 +255,53 @@ test('a hold is taken by standing in it with nobody left there, in any order', (
     for (let k = 0; k < 240; k++) s.step();
     assert.equal(r.hold.taken, true, r.name);
   }
+  assert.equal(s.over, null, 'the last is still to be kept');
+  assert.equal(s.stand.r, s.g.holds[order[2]]);
+  // Out of it the time stands still; in it, it runs out.
+  const { left } = s.stand, { x, y } = s.me;
+  Object.assign(s.me, { x: s.g.start.x, y: s.g.start.y, hp: 1e6 });
+  for (let k = 0; k < 60; k++) s.step();
+  assert.ok(Math.abs(s.stand.left - left) < 0.05, 'kept from afar');
+  for (let k = 0; k < 70 * 60 && !s.over; k++) { Object.assign(s.me, { x, y, hp: 1e6, wounds: [], state: 'up' }); s.step(); }
   assert.equal(s.over, 'cleared');
+  assert.ok(s.stand.sent >= 2, 'nobody came for it');
+});
+
+test('the three key buildings are what they are called, and hold what they should', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const g = district({ seed }), w = g.world, role = (name) => g.holds.find((r) => r.hold.role === name);
+    assert.deepEqual(g.holds.map((r) => r.hold.role).sort(), ['aid', 'arms', 'radio']);
+    const has = (r) => w.stores.filter((s) => s.place.x > r.x0 && s.place.x < r.x1 && s.place.y > r.y0 && s.place.y < r.y1).flatMap((s) => w.items.ownedBy(s)).map((i) => def(i.def));
+    assert.ok(has(role('arms')).filter((d) => d.kind === 'gun' && d.tier > 2).length >= 1, `${seed}: no good gun in the armoury`);
+    assert.ok(has(role('aid')).some((d) => d.treats === 'kit'), `${seed}: no kit in the aid post`);
+    assert.ok(w.radio.on, `${seed}: no radio`);
+    const [x, y] = w.radio.points[0], r = role('radio');
+    assert.ok(x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1, `${seed}: the radio is somewhere else`);
+    assert.ok(w.radio.points.every((p) => w.vox.at(...p) !== 0), `${seed}: the set is not where it is thought to be`);
+  }
+});
+
+test('while the radio lives a call brings squads from anywhere; blown up, it brings nobody', () => {
+  for (const dead of [false, true]) {
+    const g = district({ seed: 4 }), w = g.world, [q] = w.squads, me = w.player;
+    if (dead) {
+      const [x, y, z] = w.radio.points[30];
+      explode(w, { x, y, z, charge: 0.4 });
+      for (let k = 0; k < 40; k++) w.step();
+      assert.equal(w.radio.on, false, 'it came through a blast');
+    }
+    // One squad fights someone it cannot reach yet; everyone else hears nothing.
+    const others = w.squads.filter((o) => o !== q);
+    for (let k = 0; k < 12 * 60; k++) {
+      me.hp = 1e6;
+      const at = w.person(q.of[0]);
+      if (at?.mind) q.news = { id: me.id, x: at.x + 12, y: at.y, at: w.time };
+      w.step();
+    }
+    const told = others.filter((o) => o.reach === Infinity).length;
+    if (dead) assert.equal(told, 0, `${told} came`);
+    else assert.ok(told >= 1, 'nobody came');
+  }
 });
 
 test('the same seed is the same fight, step for step', () => {

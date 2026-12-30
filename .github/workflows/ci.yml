@@ -105,6 +105,19 @@ jobs:
         with: { node-version: 22 }
       - run: node tools/still.mjs 1,2,3,4,5,6,7,8 ${{ matrix.way }}
 
+  stakes:
+    name: Radio
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { when: [first, last] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: node tools/stakes.mjs ${{ matrix.when }} 1,2,3,4,5,6 600
+
   browser:
     name: Browser
     runs-on: ubuntu-24.04

@@ -9,13 +9,14 @@ export function adopt(s) {
   s.me.mind.hurry = true;
 }
 
-/** Sends the player's mind on: to the next foe, the next hold, or the way out. */
-export function lead(s) {
+/** Sends the player's mind on: to the next foe, the next hold, or the way out. `first` puts the holds left in order; the nearest comes first without it. */
+export function lead(s, first = (a, b) => apart(a, s.me) - apart(b, s.me)) {
   const me = s.me, w = s.world, m = me.mind;
   if (!m) adopt(s);
   if (!me.mind || me.mind.foe || w.steps % 30 !== 0) return;
   const foes = w.people.filter(fighting).sort((a, b) => apart(a, me) - apart(b, me));
-  const holds = s.g.holds?.filter((r) => !r.hold.taken).map((r) => r.hold).sort((a, b) => apart(a, me) - apart(b, me)) ?? [];
+  const holds = s.g.holds?.filter((r) => !r.hold.taken).map((r) => r.hold).sort(first) ?? [];
+  if (s.stand) holds.unshift(s.stand.r.hold);
   // Through whoever is close, and on to the next hold.
   const to = s.met ? s.g.exit : holds[0] && !(foes[0] && apart(foes[0], me) < 14) ? holds[0] : foes[0];
   if (!to) return;

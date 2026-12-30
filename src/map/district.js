@@ -15,9 +15,15 @@ import { stock } from './stock.js';
 
 /** The built part (m), and the open strip round it. */
 const WIDE = [118, 130], HIGH = [90, 100], ROUND = 6;
+/** What the three key buildings are: what stands in each, and how much better armed those in it are. */
+const ROLES = {
+  radio: { title: 'radio post', props: [['radio', 1]] },
+  arms: { title: 'armoury', props: [['weapons_crate', 3]], armed: 0.8 },
+  aid: { title: 'aid post', props: [['aid_chest', 2]] },
+};
 /** The least and most a block may be. */
 const LEAST = [26, 20], MOST = [42, 31];
-const PAVEMENT = 1, HOLDS = 3;
+const PAVEMENT = 1;
 /** At most this many people: so many in each hold, so many squads of so many in the streets, the rest about the other blocks. */
 const MOST_PEOPLE = 60, IN_HOLD = 8, PATROLS = 4, PATROL = 3;
 /** What a kind of site is called by those who fight over it, where its name will not do. */
@@ -92,17 +98,34 @@ function lay(rng, { seed, quarter, mirrored }) {
   const ends = (x) => streets.filter((s) => Math.abs(s[x] - inner[x]) < 0.01 && s[2] - s[0] > s[3] - s[1]).map((s) => (s[1] + s[3]) / 2);
   const start = { x: 2.6, y: rng.pick(ends(0)) }, exit = { x: L.w - 2.6, y: rng.pick(ends(2)) };
   L.box(start.x + 1.5, start.y - 2, 0, start.x + 1.8, start.y + 2, 2.7, 'concrete');
+  hold(L, new Rng(hash(seed, 'holds')), sites, start);
   return { world, L, start, exit, sites, streets };
 }
 
-/** The sites that hold the district: far from the start and from each other. */
-function holds(g) {
-  const at = (r) => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 }), out = [];
-  while (out.length < HOLDS) {
-    const far = (r) => Math.min(...[g.start, ...out.map(at)].map((q) => apart(q, at(r))));
-    out.push(g.rooms.filter((r) => !out.includes(r)).sort((a, b) => far(b) - far(a))[0]);
+/** Gives the sites that hold the district their parts: those far from the start and from each other. */
+function hold(L, rng, sites, start) {
+  const at = (s) => ({ x: s.x + s.w / 2, y: s.y + s.h / 2 }), chosen = [];
+  for (const role of rng.shuffle(Object.keys(ROLES))) {
+    const far = (s) => Math.min(...[start, ...chosen.map(at)].map((q) => apart(q, at(s))));
+    const s = sites.filter((o) => !chosen.includes(o)).sort((a, b) => far(b) - far(a))[0], { title, props } = ROLES[role];
+    chosen.push(s);
+    Object.assign(s, { role, title });
+    const rooms = rng.shuffle(s.zones.filter((z) => z.inside).map((z) => z.r));
+    for (const [name, n] of props) {
+      let left = n;
+      for (const r of [...rooms, [s.x, s.y, s.x + s.w, s.y + s.h]]) if (left > 0) left -= scatter(L, rng, r, name, 1, 0.45);
+    }
   }
-  for (const r of out) r.hold = { ...at(r), taken: false, held: 0 };
+}
+
+/** The key buildings as places in the world. */
+function holds(g) {
+  const out = g.rooms.filter((r) => g.sites[r.n].role);
+  for (const r of out) {
+    const { role } = g.sites[r.n];
+    r.hold = { role, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, taken: false, held: 0 };
+    r.armed = ROLES[role].armed ?? 0;
+  }
   return out;
 }
 
@@ -114,7 +137,7 @@ export function district({ seed, kit = 'operator', weather = null }) {
   g.holds = holds(g);
   const me = world.add({ team: 'player', x: g.start.x, y: g.start.y, player: true, face: Math.atan2(g.exit.y - g.start.y, g.exit.x - g.start.x) });
   issue(world, me, kit, { rng, band: 'armband.blue' });
-  let left = MOST_PEOPLE - PATROLS * PATROL - HOLDS * IN_HOLD;
+  let left = MOST_PEOPLE - PATROLS * PATROL - g.holds.length * IN_HOLD;
   const counts = g.rooms.map((r) => {
     if (r.hold) return IN_HOLD;
     const n = Math.min(left, rng.int(3, 5));
@@ -123,7 +146,7 @@ export function district({ seed, kit = 'operator', weather = null }) {
   });
   garrison(g, { rng, counts, minimum: 24 });
   patrol(g, rng);
-  stock(world, rng);
+  stock(world, rng, g.holds);
   if (world.sky.daylight < 0.2) for (const p of world.people) p.torch = p === me;
   return g;
 }

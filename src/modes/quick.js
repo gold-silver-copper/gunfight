@@ -8,7 +8,7 @@ import { district } from '../map/district.js';
 import { addHostile, makeGround, quickFight } from '../map/ground.js';
 import { DT, fighting } from '../sim/world.js';
 import { suspect } from '../sim/bots.js';
-import { patrolTo } from '../sim/squads.js';
+import { muster, patrolTo, rouse, silence } from '../sim/squads.js';
 import { hurt } from '../sim/health.js';
 import { issue } from '../sim/loadout.js';
 import { refresh } from '../sim/items.js';
@@ -17,6 +17,15 @@ import { refresh } from '../sim/items.js';
 const QUIET = 14, AGAIN = 9;
 /** How long a hold is stood in to take it (s). */
 const TAKING = 3;
+/** The last of them must be kept this long (s), staying within so far of it (m). */
+const STAND = 60, NEAR = 3;
+/** What comes for it from outside: one squad of so many each so often (s), and more of them if the radio was not dead before. */
+const COMES = 3, OFTEN = 14, WAVES = 2, CALLED = 4;
+/** Nobody more comes while this many are left. */
+const CROWD = 66;
+/** What having each of the key buildings means. */
+const TOLD = { radio: '', arms: 'THEIR BEST GUNS ARE IN THE CRATES', aid: 'THERE ARE KITS IN THE CHESTS' };
+const inside = (r, p, by = 0) => p.x > r.x0 - by && p.x < r.x1 + by && p.y > r.y0 - by && p.y < r.y1 + by;
 
 /** What a fight without a journey keeps: its ground, its clock, its end. */
 class Fight {
@@ -52,26 +61,69 @@ export class QuickFight extends Fight {
     super('quick', options, options.theme ? quickFight(options) : district(options));
     this.shots = 0;
     this.stirAt = QUIET + 6;
+    /** The last stand, once there is one: { r, left, clock, waves, roused }. */
+    this.stand = null;
+    if (this.g.holds) this.world.say(this.me, 'TAKE THEIR RADIO POST, ARMOURY AND AID POST, IN ANY ORDER');
   }
 
   goOn() {
-    if (this.g.holds ? this.take() : this.g.rooms.every((r) => r.clear)) this.over = 'cleared';
-    else this.stir();
+    if (this.stand) return this.defend();
+    if (this.g.holds) this.take();
+    else if (this.g.rooms.every((r) => r.clear)) this.over = 'cleared';
+    if (!this.over && !this.stand) this.stir();
   }
 
-  /** A hold is taken by standing in it a while with nobody left there to fight. Returns whether all are. */
+  /** A hold is taken by standing in it a while with nobody left there to fight. The last is then fought for. */
   take() {
-    const me = this.me, { holds } = this.g, inside = (r, p) => p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1;
+    const me = this.me, { holds } = this.g;
     for (const r of holds) {
       if (r.hold.taken) continue;
       const free = me.state === 'up' && inside(r, me) && !this.world.people.some((p) => fighting(p) && inside(r, p));
       r.hold.held = free ? r.hold.held + DT : 0;
       if (r.hold.held < TAKING) continue;
       r.hold.taken = true;
-      const left = holds.filter((q) => !q.hold.taken).length;
-      this.world.say(me, left > 0 ? `${r.title.toUpperCase()} TAKEN   ${left} TO GO` : 'THEIR HOLD IS BROKEN');
+      const w = this.world, called = !!w.radio?.on;
+      w.say(me, `${r.title.toUpperCase()} TAKEN   ${TOLD[r.hold.role]}`.trim());
+      if (r.hold.role === 'radio') silence(w);
+      if (!holds.every((q) => q.hold.taken)) continue;
+      this.stand = { r, left: STAND, clock: 0, waves: called ? CALLED : WAVES, sent: 0, roused: 0 };
+      w.say(me, called ? 'THEY GOT A CALL OUT   ALL OF THEM ARE COMING' : 'WHAT IS LEFT OF THEM IS COMING');
     }
-    return holds.every((r) => r.hold.taken);
+  }
+
+  /** The last stand: kept for long enough, or until nobody is left to come, it wins the fight. */
+  defend() {
+    const s = this.stand, w = this.world, me = this.me;
+    s.clock += DT;
+    if (me.state === 'up' && inside(s.r, me, NEAR)) s.left -= DT;
+    if (s.sent < s.waves && s.clock > s.sent * OFTEN) {
+      s.sent++;
+      this.reinforce();
+    }
+    if (s.clock >= s.roused) {
+      s.roused += QUIET;
+      rouse(w, s.r.hold);
+    }
+    if (s.left <= 0 || (s.sent >= s.waves && !w.people.some(fighting))) this.over = 'cleared';
+  }
+
+  /** A squad comes in at the edge of the ground, a good way off and out of sight. */
+  reinforce() {
+    const w = this.world, me = this.me, spots = [];
+    if (w.people.filter(fighting).length + COMES > CROWD) return;
+    for (let d = 4; d < w.w + w.h; d += 4) {
+      for (const [x, y] of d < w.w ? [[d, 2], [d, w.h - 2]] : [[2, d - w.w], [w.w - 2, d - w.w]]) {
+        const near = w.nav.near(x, y, 3), at = near && { x: near[0], y: near[1] };
+        if (at && w.nav.reached(this.g.reach, at.x, at.y) && apart(at, me) > 30 && !w.clearLine(me.x, me.y, 1.6, at.x, at.y, 1.6)) spots.push(at);
+      }
+    }
+    if (spots.length === 0) return;
+    const at = w.rng.pick(spots);
+    muster(w, Array.from({ length: COMES }, () => {
+      const [x, y] = w.nav.near(at.x + w.rng.range(-1.5, 1.5), at.y + w.rng.range(-1.5, 1.5), 3) ?? [at.x, at.y];
+      return addHostile(w, w.rng, { x, y, kind: w.rng.weighted([['rifleman', 3], ['smg_rusher', 2], ['breacher', 1]]), boost: 0.6, band: this.g.band, room: -1 });
+    }), { reach: Infinity });
+    rouse(w, this.stand.r.hold);
   }
 
   /** Keeps a fight from going cold: a patrol comes the player's way, but is told of nobody. */
@@ -92,9 +144,10 @@ export class QuickFight extends Fight {
     const down = this.world.people.filter((p) => p.team === 'hostile' && p.state === 'dead').length;
     const { holds } = this.g, sky = this.world.sky.name.toUpperCase();
     if (holds) {
-      const next = holds.filter((r) => !r.hold.taken).sort((a, b) => apart(a.hold, this.me) - apart(b.hold, this.me))[0];
-      const to = !next ? 'ALL TAKEN' : next.hold.held > 0 ? `TAKING THE ${next.title.toUpperCase()}   ${(TAKING - next.hold.held).toFixed(1)}` : `TAKE THE ${next.title.toUpperCase()}   ${bearing(this.me, next.hold)}`;
-      return { left: `HOLDS ${holds.filter((r) => r.hold.taken).length}/${holds.length}   ${to}`, right: `${down} DOWN   ${sky}   ${clock(this.clock)}   SEED ${this.options.seed}` };
+      const s = this.stand, name = (r) => r.title.toUpperCase();
+      const line = (r) => (r.hold.held > 0 ? `TAKING THE ${name(r)}   ${(TAKING - r.hold.held).toFixed(1)}` : `${name(r)}   ${bearing(this.me, r.hold)}`);
+      const left = !s ? holds.filter((r) => !r.hold.taken).map(line).join('\n') : `KEEP THE ${name(s.r)}   ${Math.max(0, Math.ceil(s.left))}${inside(s.r, this.me, NEAR) ? '' : `\nGET BACK TO IT   ${bearing(this.me, s.r.hold)}`}`;
+      return { left, right: `${down} DOWN   ${sky}   ${clock(this.clock)}   SEED ${this.options.seed}` };
     }
     return { left: `ROOM ${now < 0 ? rooms.length : now + 1}/${rooms.length}   ${left} LEFT   ${down} DOWN`, right: `${(rooms[Math.max(0, now)] ?? rooms[0]).name.toUpperCase()}   ${sky}   ${clock(this.clock)}   SEED ${this.options.seed}` };
   }
