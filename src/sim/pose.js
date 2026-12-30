@@ -22,7 +22,7 @@ const AFTER = { bolt: 0.32, throw: 0.3, cycle: 0.42 };
 const spring = (n = 3) => ({ x: new Array(n).fill(0), v: new Array(n).fill(0) });
 const fresh = () => ({
   vx: 0, vy: 0, set: false, hip: spring(), neck: spring(), head: spring(), gun: spring(6), handL: spring(), handR: spring(), wrench: spring(1),
-  feet: [0, 1].map(() => ({ x: 0, y: 0, z: 0, fx: 0, fy: 0, s: -1 })), after: null, last: null, t: 0, held: null, next: 0, bows: 0, pulls: 0, props: 0, under: 1, knees: [[1, 0, 0], [1, 0, 0]],
+  feet: [0, 1].map(() => ({ x: 0, y: 0, z: 0, fx: 0, fy: 0, s: -1 })), after: null, last: null, t: 0, held: null, next: 0, bows: 0, pulls: 0, props: 0, under: 1, crawls: 0, knees: [[1, 0, 0], [1, 0, 0]],
 });
 
 /** Draws a weight toward a place: `k` how hard, `z` how soon it stops swinging. At once when no time passes. */
@@ -188,7 +188,9 @@ export function pose(world, p, dt = 0) {
   b.vx += (p.vx - b.vx) * ease;
   b.vy += (p.vy - b.vy) * ease;
   const tipX = clamp((p.vx - b.vx) * 0.045, -0.16, 0.16) * up, tipY = clamp((p.vy - b.vy) * 0.045, -0.16, 0.16) * up;
-  const sway = (up > 0.5 ? -0.035 * Math.min(1, p.speed / 1.5) : 0.05 * Math.min(1, p.speed * 3)) * swing;
+  // A crawl is eased into and out of.
+  b.crawls = dt === 0 ? 0 : toward(b.crawls, down > 0.5 && p.speed > 0.05 ? 1 : 0, dt * 4);
+  const sway = lerp(0.05 * b.crawls, -0.035 * Math.min(1, p.speed / 1.5), up) * swing;
   const bob = up * pace * (-0.025 * Math.cos(2 * p.phase) - 0.045), breath = 0.006 * Math.sin(p.swayT * 1.4);
   // Eyes and shoulders go down to what the hands are at.
   b.bows = dt === 0 ? 0 : toward(b.bows, t && t.kind !== 'cook' && t.kind !== 'toss' ? 1 : 0, dt * 5);
@@ -216,7 +218,7 @@ export function pose(world, p, dt = 0) {
   b.under = dt === 0 ? stands : toward(b.under, stands, dt * 5);
   const under = smooth(b.under), flat = 1 - smooth(clamp((hipO[2] - 0.17) / 0.28, 0, 1));
   for (let k = 0; k < 2; k++) {
-    const side = k === 0 ? 1 : -1, f = b.feet[k], draws = Math.max(0, swing * side) * Math.min(1, p.speed * 3);
+    const side = k === 0 ? 1 : -1, f = b.feet[k], draws = Math.max(0, swing * side) * smooth(b.crawls);
     const hip = real([hipO[0] - s * side * 0.1, hipO[1] + c * side * 0.1, hipO[2]]);
     let foot = [f.x, f.y, world.nav.levelAt(f.x, f.y) + 0.07 + f.z];
     if (p.vault) foot = at(-0.12, side * 0.13, 0.34);
