@@ -382,10 +382,31 @@ test('the last fight plays on the dead page and stops on Again', async ({ page }
   await expect(page.locator('.replay figcaption')).toHaveText(sentence);
   await shot(page, 'death');
   expect(await page.evaluate(() => !!globalThis.gunfight.app.pages.playReplay)).toBe(true);
+  const still = await canvas.evaluate((picture) => picture.toDataURL());
+  await expect.poll(() => canvas.evaluate((picture, first) => picture.toDataURL() !== first, still)).toBe(true);
   await page.locator('#again').click();
   await expect(page.locator('#pages')).toBeHidden();
   await steps(page, 3);
   await expect(canvas).toHaveCount(0);
   expect(await page.evaluate(() => globalThis.gunfight.app.pages.playReplay)).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('a journey ends with a still picture when steady is on', async ({ page }) => {
+  const errors = watch(page);
+  await page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ steady: true, seenHelp: true })));
+  await page.goto('./?here&seed=12');
+  await page.locator('#go').click();
+  await steps(page, 5);
+  await page.evaluate(() => {
+    const { me } = globalThis.gunfight.app.far.host.session;
+    me.hp = 0.001;
+    me.wounds.push({ part: 'torso', damage: 10, rate: 1, open: true });
+  });
+  await expect(page.locator('.replay canvas')).toHaveAttribute('aria-label', 'You bled to death.');
+  expect(await page.evaluate(() => globalThis.gunfight.app.pages.playReplay)).toBeNull();
+  await page.keyboard.press('KeyN');
+  await expect(page.locator('#go')).toBeVisible();
+  await expect(page.locator('.replay')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

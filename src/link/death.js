@@ -32,37 +32,52 @@ export class LastFight {
 }
 
 /** Rounds leave from the shot's muzzle, then from the last place they reached. */
+function shots(frames, involved) {
+  const lines = [];
+  let flying = [];
+  frames.forEach(({ events }, step) => {
+    const next = [];
+    for (const e of events) {
+      if (e.kind === 'shot' && involved.has(e.by)) flying.push(e);
+      if (e.kind !== 'flew') continue;
+      const from = flying.find((p) => p.x === e.x && p.y === e.y && p.z === e.z);
+      if (!from) continue;
+      const { by } = from;
+      next.push({ x: e.tx, y: e.ty, z: e.tz, by });
+      lines.push({ step, by, x: e.x, y: e.y, tx: e.tx, ty: e.ty });
+    }
+    flying = next;
+  });
+  return lines;
+}
+
+/** Include a shot at the player even if it stopped short of a near miss. */
+function aimedAt(player, shooter, shot) {
+  const dx = player.x - shot.x, dy = player.y - shot.y;
+  return shooter.aims || (dx * shot.dx + dy * shot.dy > 0 && Math.abs(dx * shot.dy - dy * shot.dx) < 1);
+}
+
+/** Keep only the paths of those who took part, with no orders attached. */
 function replay(me, frames) {
   const last = me.killedBy, bled = !last || last.cause === 'blood loss' || last.at < me.diedAt;
   const killer = !bled && last.by !== me.id ? last.by : null;
-  const involved = new Set([me.id, killer]), lines = [], pins = [], flanks = new Set();
-  let flying = [];
-  frames.forEach(({ people, events }, step) => {
+  const involved = new Set([me.id, killer]), pins = [], flanks = new Set();
+  for (const { people, events } of frames) {
     const player = people.find((p) => p.id === me.id);
     for (const p of people) {
       if (p.near) involved.add(p.id);
       if (p.id === killer && p.order === 'flank' && p.squad != null) flanks.add(p.squad);
     }
-    const next = [];
     for (const e of events) {
-      if (e.kind === 'flew') {
-        const from = flying.find((p) => p.x === e.x && p.y === e.y && p.z === e.z);
-        if (!from) continue;
-        const { by } = from;
-        next.push({ x: e.tx, y: e.ty, z: e.tz, by });
-        lines.push({ step, by, x: e.x, y: e.y, tx: e.tx, ty: e.ty });
-      } else if (e.kind === 'shot') {
-        flying.push(e);
+      if (e.kind === 'flew' || e.by == null || e.by === me.id) continue;
+      if (e.kind === 'shot') {
         const shooter = people.find((p) => p.id === e.by);
-        if (!shooter || shooter === player) continue;
-        const dx = player.x - e.x, dy = player.y - e.y;
-        if (!shooter.aims && !(dx * e.dx + dy * e.dy > 0 && Math.abs(dx * e.dy - dy * e.dx) < 1)) continue;
-        involved.add(e.by);
-        if (shooter.order === 'pin' && direction(player, shooter) === 'in front of you') pins.push(shooter.squad);
-      } else involved.add(e.by);
+        if (!shooter || !aimedAt(player, shooter, e)) continue;
+        if (e.by !== killer && shooter.order === 'pin' && direction(player, shooter) === 'in front of you') pins.push(shooter.squad);
+      }
+      involved.add(e.by);
     }
-    flying = next;
-  });
+  }
   const tracks = [];
   for (const id of involved) {
     const path = [];
@@ -74,7 +89,7 @@ function replay(me, frames) {
   }
   const enemy = tracks.find((t) => t.id === killer)?.path.at(-1);
   const sentence = explain(me, bled, enemy, pins.some((squad) => flanks.has(squad)));
-  return { tracks, lines: lines.filter((line) => involved.has(line.by)), killer, sentence, end: frames.length - 1 };
+  return { tracks, lines: shots(frames, involved), killer, sentence, end: frames.length - 1 };
 }
 
 /** Directions are relative to where the player was looking, not to the screen. */
@@ -92,6 +107,6 @@ function explain(me, bled, enemy, flanked) {
   if (by === me.id) return /grenade/i.test(cause) ? 'Your own grenade killed you.' : 'You dealt the last blow yourself.';
   if (!enemy) return `You died from ${cause}.`;
   const where = direction(me, enemy), distance = Math.round(apart(me, enemy));
-  if (flanked && where === 'behind you') return 'One fired from the front while a flanker from the same squad was behind you.';
+  if (flanked && where === 'behind you') return 'One fired from the front; the squad’s flanker killed you from behind.';
   return `Your killer was ${distance < 1 ? 'within reach' : `${distance} metre${distance === 1 ? '' : 's'} away`}, ${where}.`;
 }
