@@ -263,6 +263,28 @@ test('a call for help can be stopped by hitting whoever makes it, and by nothing
   }
 });
 
+test('something tossed draws a squad to where it lands, and not to whoever tossed it', () => {
+  const w = new World({ w: 70, h: 40, seed: 5 }), rng = new Rng(3);
+  // A wall between them, which it goes over.
+  w.vox.box(26, 0, 0, 26.3, 40, 2.2, MAT.concrete);
+  w.ready();
+  const me = w.add({ team: 'player', x: 20, y: 20, player: true }), squad = [16, 20, 24].map((y) => addHostile(w, rng, { x: 48, y, kind: 'rifleman', posture: 'guard' }));
+  muster(w, squad);
+  for (let k = 0; k < 30; k++) w.step();
+  const can = w.items.make('med.bandage');
+  put(can, null);
+  w.thrown.push({ id: w.nextId++, item: can, x: 27, y: 28, z: 2.4, vx: 6, vy: 3, vz: 2, fuse: Infinity, by: me.id, live: false, spin: 0, struck: false, kg: 0.3 });
+  let landed = null, told = null;
+  for (let k = 0; k < 5 * 60; k++) {
+    w.step();
+    landed ??= w.events.find((e) => e.kind === 'clink') ?? null;
+    told ??= w.squads[0].news;
+  }
+  assert.ok(landed, 'it made no sound');
+  assert.ok(told, 'nobody heard it');
+  assert.ok(apart(told, landed) < 6 && apart(told, landed) < apart(told, me), `they think it was at ${told.x.toFixed(0)}, ${told.y.toFixed(0)}; it was at ${landed.x.toFixed(0)}, ${landed.y.toFixed(0)}`);
+});
+
 test('squads that cannot press give up their turn to those who can', () => {
   const { w, me, squad, run } = field(), rng = new Rng(4);
   // Two more squads close by, attacking when all of them go down for good.
