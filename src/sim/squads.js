@@ -16,6 +16,8 @@ const REMEMBER = 25, FRESH = 4;
 const PATIENCE = 12, ALONE = 2.5;
 /** A call takes this long to make (s); one broken off is tried again by another after so long, and costs those near some nerve. */
 const CALLING = 2.5, AGAIN = 12, SHAKEN = 0.25;
+/** About how far from the trouble whoever calls is (m): any further, and nobody could do anything about it. */
+const STANDS_OFF = 12;
 const HELP_FROM = 60;
 /**
  * How a force fights: so many squads press at once, those nearest, while the
@@ -252,11 +254,12 @@ function fallBack(world, q, up) {
   return true;
 }
 
-/** Whoever is furthest from the trouble gets behind something and calls. It can be heard, seen, and stopped. */
+/** One who is out of the thick of it, but not out of sight of it, gets behind something and calls. It can be heard, seen, and stopped. */
 function startCall(world, q, up) {
   const free = up.filter((p) => !p.task && !(p.stagger > 0) && !(p.toppled > 0) && !p.mind.fleeing && p.suppressed < 0.1 && world.time > p.mind.shakenUntil && p.mind.order?.do !== 'breach');
   if (free.length === 0 || helpers(world, q).length === 0) return;
-  const p = free.reduce((a, b) => (apart(b, q.news) > apart(a, q.news) ? b : a));
+  const off = (p) => Math.abs(apart(p, q.news) - STANDS_OFF);
+  const p = free.reduce((a, b) => (off(b) < off(a) ? b : a));
   // Ended here, and not by its own time.
   p.task = { kind: 'radio', t: 0, time: CALLING + 1, slow: 0.5 };
   order(p, 'call', q.news);
