@@ -22,7 +22,7 @@ const HELP_FROM = 60;
  * faster than by itself, and once that is dead, slower. For its last place it
  * throws in all it has.
  */
-const TEMPO = { alone: { pressing: 2, coming: 2, sending: 7 }, radio: { pressing: 3, coming: 3, sending: 5 }, silent: { pressing: 2, coming: 1, sending: 16 }, last: { pressing: 5, coming: 99, sending: 1 } };
+const TEMPO = { alone: { pressing: 2, coming: 2, sending: 7 }, radio: { pressing: 3, coming: 3, sending: 5 }, silent: { pressing: 2, coming: 1, sending: 16 }, last: { pressing: 4, coming: 99, sending: 1 } };
 const tempo = ({ radio, lastStand }) => (lastStand ? TEMPO.last : !radio ? TEMPO.alone : radio.on ? TEMPO.radio : TEMPO.silent);
 /** A grenade opens a wall whose voxels hold no more than this (J), and a squad tries one this often (s). */
 const THIN = 20, SAPPING = 30;

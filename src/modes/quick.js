@@ -18,7 +18,9 @@ const QUIET = 14, AGAIN = 9;
 /** How long a hold is stood in to take it (s). */
 const TAKING = 3;
 /** The last of them must be kept this long (s), staying within so far of it (m). */
-const STAND = 60, NEAR = 3;
+const STAND = 50, NEAR = 3;
+/** What is left of them hears of it this long after (s): time to dress a wound or open a crate. */
+const CALM = 8;
 /** What comes for it from outside: a squad of so many each so often (s), so many times, so much better armed than most. */
 const COMING = { waves: 2, comes: 3, boost: 0.4 }, OFTEN = 14;
 /** What is left standing to the last has served them until then, and each in its own way. */
@@ -95,7 +97,7 @@ export class QuickFight extends Fight {
       if (r.hold.role === 'radio') silence(w);
       if (!holds.every((q) => q.hold.taken)) continue;
       const last = LAST[r.hold.role === 'radio' && !called ? 'runners' : r.hold.role];
-      this.stand = { ...COMING, ...last, r, left: STAND, clock: 0, sent: 0, roused: 0, from: [] };
+      this.stand = { ...COMING, ...last, r, left: STAND, clock: 0, sent: 0, roused: CALM, from: [] };
       w.say(me, last.told);
     }
   }
@@ -105,7 +107,7 @@ export class QuickFight extends Fight {
     const s = this.stand, w = this.world, me = this.me;
     s.clock += DT;
     if (me.state === 'up' && inside(s.r, me, NEAR)) s.left -= DT;
-    if (s.sent < s.waves && s.clock > s.sent * OFTEN) {
+    if (s.sent < s.waves && s.clock > CALM + s.sent * OFTEN) {
       s.sent++;
       this.reinforce();
     }
