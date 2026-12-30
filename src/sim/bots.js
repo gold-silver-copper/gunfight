@@ -898,6 +898,16 @@ function go(world, p, m, x, y, pace, shun = null) {
   while (m.leg < m.path.length && Math.hypot(m.path[m.leg][0] - p.x, m.path[m.leg][1] - p.y) < 0.35) m.leg++;
   const w = m.path[m.leg];
   if (!w) return;
+  // Walking and getting nowhere, whatever the legs do: another way out of the spot is felt for.
+  const now = world.time;
+  if (!m.went || now - m.went.last > 0.5 || apart(p, m.went) > 0.6) m.went = { x: p.x, y: p.y, at: now };
+  m.went.last = now;
+  if (now - m.went.at > 3) {
+    if (now - m.went.at > 4.5) m.went = null;
+    m.path = null;
+    m.pathAt = now;
+    return grope(world, p, x, y);
+  }
   let dx = w[0] - p.x, dy = w[1] - p.y;
   const l = Math.hypot(dx, dy) || 1;
   dx /= l; dy /= l;
