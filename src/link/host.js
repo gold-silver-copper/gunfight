@@ -20,6 +20,8 @@ export class Host {
     this.answer = answer;
     this.session = null;
     this.teller = null;
+    /** How the player has chosen to look, if they have. */
+    this.look = null;
     this.practice = this.rehearsal();
   }
 
@@ -33,11 +35,13 @@ export class Host {
     }
   }
 
-  begin({ kind, options }) {
+  begin({ kind, options, look = null }) {
+    this.look = look;
     return this.take(SESSIONS[kind](options));
   }
 
-  open({ data }) {
+  open({ data, look = null }) {
+    this.look = look;
     return this.take(openJourney(data));
   }
 
@@ -48,6 +52,7 @@ export class Host {
 
   /** The ground the session is on, whole. */
   arrive() {
+    if (this.look) this.session.me.look = this.look;
     this.teller = new Teller(this.session.world);
     const ground = this.teller.ground();
     return { ground, news: this.tell(true) };

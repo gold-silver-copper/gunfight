@@ -1,6 +1,8 @@
 // The page: one loop at sixty steps a second, drawn once a frame.
 
 import { clamp } from './core/math.js';
+import { Rng } from './core/rng.js';
+import { anyone } from './data/looks.js';
 import { DT } from './sim/world.js';
 import { loaded } from './sim/weapon.js';
 import { Far } from './link/far.js';
@@ -79,6 +81,11 @@ class App {
     return crypto.getRandomValues(new Uint32Array(1))[0];
   }
 
+  /** The look chosen for the player, or null for someone new each time. */
+  chosen() {
+    return this.settings.look.skin ? this.settings.look : null;
+  }
+
   /** Whether leaving now would lose a journey's progress. */
   unsaved() {
     const j = this.session;
@@ -131,7 +138,7 @@ class App {
 
   /** Makes a session of a kind and goes to it; without a seed, on a fresh one. */
   async begin(kind, options = {}) {
-    const opening = await this.make(MAKING[kind], 'begin', { kind, options: { ...options, seed: options.seed ?? this.freshSeed() } });
+    const opening = await this.make(MAKING[kind], 'begin', { kind, options: { ...options, seed: options.seed ?? this.freshSeed() }, look: this.chosen() ?? anyone(new Rng(this.freshSeed())) });
     if (!opening) return;
     const s = new Mirror(opening);
     if (s.short > 0) this.hud.note(`ONLY ${options.enemies - s.short} WOULD FIT HERE`);
@@ -238,7 +245,7 @@ class App {
       const data = await get(JOURNEY);
       const why = refused(data);
       if (why) throw new Error(why);
-      const opening = await this.make('Back on the road', 'open', { data });
+      const opening = await this.make('Back on the road', 'open', { data, look: this.chosen() });
       if (!opening) return;
       const j = new Mirror(opening);
       this.take(j);

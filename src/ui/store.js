@@ -1,8 +1,10 @@
 // What is kept between visits: settings in local storage, journeys in the
 // browser's own database. A page that may keep nothing still plays.
 
+import { known } from '../data/looks.js';
+
 const NAME = 'gunfight', SHELF = 'saves';
-const DEFAULTS = { volume: 0.8, steady: false, calmAudio: false, contrast: false, uiScale: 1, bindings: {}, seenHelp: false, best: {} };
+const DEFAULTS = { volume: 0.8, steady: false, calmAudio: false, contrast: false, uiScale: 1, bindings: {}, seenHelp: false, best: {}, look: {} };
 
 export function loadSettings() {
   let kept = {};
@@ -15,6 +17,7 @@ export function loadSettings() {
   for (const [k, v] of Object.entries(DEFAULTS)) if (typeof kept?.[k] === typeof v && kept[k] !== null) out[k] = kept[k];
   if (!(out.volume >= 0 && out.volume <= 1)) out.volume = DEFAULTS.volume;
   if (!(out.uiScale >= 0.75 && out.uiScale <= 2)) out.uiScale = 1;
+  out.look = known(out.look);
   return out;
 }
 

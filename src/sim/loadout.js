@@ -3,8 +3,10 @@
 
 import { GUN_ITEMS } from '../data/guns.js';
 import { def, ofKind, spec } from '../data/catalogue.js';
-import { HAIR, KITS, SKINS } from '../data/kits.js';
+import { KITS } from '../data/kits.js';
+import { HAIR, SKINS, STYLES, features } from '../data/looks.js';
 import { clamp } from '../core/math.js';
+import { Rng, hash } from '../core/rng.js';
 import { addRound, chamberless, combine, hold, put, refresh, stow, wear } from './items.js';
 import { chamber } from './weapon.js';
 
@@ -62,7 +64,7 @@ const tagged = (list, tags) => {
 export function issue(world, p, name, { rng, boost = 0, band = null }) {
   const kit = KITS[name];
   const tier = Math.max(0, rng.range(...kit.tier) + boost);
-  p.look = { skin: rng.pick(SKINS), hair: rng.pick(HAIR), style: rng.int(0, 4), ...p.look };
+  p.look = { skin: rng.pick(SKINS), hair: rng.pick(Object.values(HAIR)), style: rng.pick(STYLES), ...features(new Rng(hash(world.seed, p.id, 'face'))), ...p.look };
   const dress = (d) => {
     const i = world.items.make(d.id);
     return wear(p, i).ok ? i : (world.items.drop(i), null);
