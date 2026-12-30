@@ -21,6 +21,7 @@ const TIPS = [
   () => 'Halve a squad and the rest fall back to the next. Stay on them.',
   () => 'Someone alone, with rounds going past, may run or give up.',
   () => 'Those who bleed leave a trail. So do you, and they follow it.',
+  () => 'There are two bands here, and their armbands are of two colours. One has nothing against you, for as long as none of them sees you do them harm.',
   () => 'Broken glass is loud under anyone\'s feet.',
   (k) => `Lean with ${k('leanLeft')} and ${k('leanRight')} to see past a corner with less of you to hit.`,
   (k) => `Hold ${k('look')} to look further the way you point.`,

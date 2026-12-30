@@ -8,7 +8,7 @@ import { THEMES } from '../data/themes.js';
 import { World } from '../sim/world.js';
 import { issue } from '../sim/loadout.js';
 import { muster } from '../sim/squads.js';
-import { addHostile, edge, garrison, makeGround, skyFor } from './ground.js';
+import { BANDS, addHostile, edge, garrison, makeGround, skyFor } from './ground.js';
 import { Lay } from './lay.js';
 import { scatter, site } from './sites.js';
 import { stock } from './stock.js';
@@ -26,6 +26,8 @@ const LEAST = [26, 20], MOST = [42, 31];
 const PAVEMENT = 1;
 /** At most this many people: so many in each hold, so many squads of so many in the streets, the rest about the other blocks. */
 const MOST_PEOPLE = 60, IN_HOLD = 8, PATROLS = 4, PATROL = 3;
+/** Of them all, the squads of another band, at war with those who hold the place and with nobody else. */
+const OTHERS = 2, OF_THEM = 4;
 /** What a kind of site is called by those who fight over it, where its name will not do. */
 const TITLES = { home: 'houses', office: 'offices', ward: 'clinic', cqb: 'training house', cells: 'police cells', ruin: 'ruins', base: 'barracks' };
 /** What a block may hold, and how likely where it fits. */
@@ -139,7 +141,7 @@ export function district({ seed, kit = 'operator', weather = null }) {
   g.holds = holds(g);
   const me = world.add({ team: 'player', x: g.start.x, y: g.start.y, player: true, face: Math.atan2(g.exit.y - g.start.y, g.exit.x - g.start.x) });
   issue(world, me, kit, { rng, band: 'armband.blue' });
-  let left = MOST_PEOPLE - PATROLS * PATROL - g.holds.length * IN_HOLD;
+  let left = MOST_PEOPLE - PATROLS * PATROL - OTHERS * OF_THEM - g.holds.length * IN_HOLD;
   const counts = g.rooms.map((r) => {
     if (r.hold) return IN_HOLD;
     const n = Math.min(left, rng.int(3, 5));
@@ -147,14 +149,18 @@ export function district({ seed, kit = 'operator', weather = null }) {
     return n;
   });
   garrison(g, { rng, counts, minimum: 24 });
-  patrol(g, rng);
+  patrol(g, rng, { squads: PATROLS, size: PATROL, team: 'hostile', band: g.band });
+  world.peace = ['player', 'others'];
+  const dice = new Rng(hash(seed, 'others'));
+  g.others = dice.pick(BANDS.slice(1).filter((b) => b !== g.band));
+  patrol(g, dice, { squads: OTHERS, size: OF_THEM, team: 'others', band: g.others });
   stock(world, rng, g.holds);
   if (world.sky.daylight < 0.2) for (const p of world.people) p.torch = p === me;
   return g;
 }
 
-/** Squads that walk the streets, from crossing to crossing. */
-function patrol(g, rng) {
+/** Squads of a band that walk the streets, from crossing to crossing. */
+function patrol(g, rng, { squads, size, team, band }) {
   const { world, L } = g, spots = [];
   for (const [x0, y0, x1, y1] of g.streets) {
     const n = Math.max(1, Math.round(Math.max(x1 - x0, y1 - y0) / 9)), along = x1 - x0 > y1 - y0;
@@ -164,12 +170,12 @@ function patrol(g, rng) {
     }
   }
   const open = rng.shuffle(spots.filter((q) => apart(q, g.start) > 34 && !world.clearLine(g.start.x, g.start.y, 1.6, q.x, q.y, 1.6)));
-  for (let k = 0; k < PATROLS && open.length > 0; k++) {
+  for (let k = 0; k < squads && open.length > 0; k++) {
     const at = open.pop(), round = [...spots].sort((a, b) => apart(a, at) - apart(b, at)).slice(2, 14);
     const beat = [at, ...Array.from({ length: 3 }, () => rng.pick(round))].map((q) => [q.x, q.y]);
-    const squad = Array.from({ length: PATROL }, () => {
+    const squad = Array.from({ length: size }, () => {
       const [x, y] = world.nav.near(at.x + rng.range(-2, 2), at.y + rng.range(-2, 2), 4) ?? [at.x, at.y];
-      return addHostile(world, rng, { x, y, kind: rng.weighted([['rifleman', 3], ['militia', 2], ['smg_rusher', 1.5]]), boost: 0.4, band: g.band, room: -1, beat });
+      return addHostile(world, rng, { x, y, kind: rng.weighted([['rifleman', 3], ['militia', 2], ['smg_rusher', 1.5]]), boost: 0.4, band, room: -1, beat, team });
     });
     // One leads; the others go where that one goes.
     for (const p of squad.slice(1)) p.mind.beat = null;

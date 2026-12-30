@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Rng } from '../../src/core/rng.js';
 import { addHostile } from '../../src/map/ground.js';
-import { heard } from '../../src/sim/bots.js';
+import { against, heard } from '../../src/sim/bots.js';
 import { hurt } from '../../src/sim/health.js';
+import { MAT } from '../../src/sim/materials.js';
+import { muster } from '../../src/sim/squads.js';
 import { World } from '../../src/sim/world.js';
+import { district } from '../../src/map/district.js';
 
 const field = () => {
   const w = new World({ w: 60, h: 40, seed: 5 });
@@ -41,4 +44,79 @@ test('two bands fight it out where there is no player', () => {
   }
   assert.deepEqual([...fired].sort(), ['hostile', 'others']);
   assert.ok(all.some((p) => p.wounds.length > 0 || p.state === 'dead'), 'nobody was hit');
+});
+
+/** Four of a band that is at peace with the player, close by and looking on. */
+function neighbours() {
+  const { w, rng } = field(), me = w.add({ team: 'player', x: 14, y: 20, player: true });
+  me.hp = 1e6;
+  w.peace = ['player', 'others'];
+  const squad = [17, 19, 21, 23].map((y) => Object.assign(addHostile(w, rng, { x: 26, y, kind: 'rifleman', posture: 'free', team: 'others' }), { face: Math.PI }));
+  muster(w, squad, { reach: 99 });
+  const fired = new Set(), run = (s) => { for (let k = 0; k < s * 60; k++) { w.step(); for (const e of w.events) if (e.kind === 'shot') fired.add(e.by); } };
+  return { w, me, squad, fired, run };
+}
+
+test('a band at peace lets the player be, even when it hears them fire', () => {
+  const { w, me, squad, fired, run } = neighbours();
+  run(5);
+  w.sound(me, 'shot', 1.4, { db: 130 });
+  run(10);
+  assert.equal(fired.size, 0);
+  assert.ok(squad.every((p) => !against(w, p, me)));
+});
+
+test('one who is hurt holds it against whoever did it, and so does the squad', () => {
+  const { w, me, squad, fired, run } = neighbours();
+  hurt(w, squad[0], { damage: 20, part: 'torso', by: me.id, dx: 1, dy: 0 });
+  run(10);
+  assert.ok(squad.filter((p) => p.state === 'up').every((p) => against(w, p, me)), 'not all of them');
+  assert.ok(squad.slice(1).some((p) => fired.has(p.id)), 'nobody took it up');
+});
+
+test('a death is held against nobody when whoever did it is not to be seen', () => {
+  for (const seen of [true, false]) {
+    const { w, me, squad, run } = neighbours();
+    if (!seen) Object.assign(me, { x: 14, y: 36 });
+    if (!seen) w.vox.box(2, 32, 0, 58, 32.3, 2.7, MAT.concrete);
+    hurt(w, squad[0], { damage: 500, part: 'torso', by: me.id });
+    run(2);
+    assert.equal(squad[0].state, 'dead');
+    assert.equal(squad.slice(1).some((p) => against(w, p, me)), seen, seen ? 'they saw and do not mind' : 'they know what they cannot');
+  }
+});
+
+test('a district has two bands at war, and one of them has nothing against the player', () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const { world: w } = district({ seed }), others = w.people.filter((p) => p.team === 'others'), theirs = w.people.filter((p) => p.team === 'hostile');
+    assert.ok(others.length >= 4, `${seed}: ${others.length} of the others`);
+    assert.ok(w.people.length <= 61, `${seed}: ${w.people.length} people`);
+    const band = (p) => p.worn.band?.def ?? null, worn = new Set(others.map(band));
+    assert.equal(worn.size, 1, `${seed}: ${[...worn]}`);
+    assert.ok(!worn.has(null) && !theirs.some((p) => worn.has(band(p))), `${seed}: they cannot be told apart`);
+    assert.ok(others.every((p) => !against(w, p, w.player) && against(w, p, theirs[0])));
+    assert.ok(theirs.every((p) => against(w, p, w.player) && against(w, p, others[0])));
+  }
+});
+
+test('the bands of a district find and fight each other while the player only stands at its edge', (t) => {
+  let hurtBy = 0;
+  for (const seed of [1, 2, 3]) {
+    const { world: w } = district({ seed }), me = w.player, shots = { hostile: 0, others: 0 }, at = { hostile: 0, others: 0 };
+    let first = null, atMe = 0;
+    me.hp = 1e6;
+    for (let k = 0; k < 120 * 60; k++) {
+      w.step();
+      for (const e of w.events) {
+        const by = w.person(e.by);
+        if (e.kind === 'shot') { shots[by.team]++; first ??= w.time; }
+        if (e.kind === 'wounded' && e.person === me.id) atMe++;
+        else if (e.kind === 'wounded' && by && by.team !== w.person(e.person).team) at[by.team]++;
+      }
+    }
+    const dead = (team) => w.people.filter((p) => p.team === team && p.state === 'dead').length;
+    hurtBy += at.hostile + at.others;
+    t.diagnostic(`WAR seed ${seed}: first shot ${first?.toFixed(0) ?? 'never'} s, shots ${shots.hostile} and ${shots.others}, hits ${at.hostile} and ${at.others}, dead ${dead('hostile')} and ${dead('others')}, hits on the player ${atMe}`);
+  }
+  assert.ok(hurtBy > 0, 'they never met');
 });

@@ -73,7 +73,9 @@ export class QuickFight extends Fight {
     this.stirAt = QUIET + 6;
     /** The last stand, once there is one: where, how long is left, and what is coming. */
     this.stand = null;
-    if (this.g.holds) this.world.say(this.me, 'TAKE THEIR RADIO POST, ARMOURY AND AID POST, IN ANY ORDER');
+    if (!this.g.holds) return;
+    this.world.say(this.me, 'TAKE THEIR RADIO POST, ARMOURY AND AID POST, IN ANY ORDER');
+    this.world.say(this.me, `${this.g.others.split('.')[1].toUpperCase()} ARMBANDS ARE AT WAR WITH THEM   NOT WITH YOU, UNLESS THEY SEE CAUSE`);
   }
 
   goOn() {

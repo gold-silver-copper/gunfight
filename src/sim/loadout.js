@@ -60,8 +60,8 @@ const tagged = (list, tags) => {
   return some.length > 0 ? some : list;
 };
 
-/** Gives a person everything a kit draws. */
-export function issue(world, p, name, { rng, boost = 0, band = null }) {
+/** Gives a person everything a kit draws; one who is `marked` never goes without the band. */
+export function issue(world, p, name, { rng, boost = 0, band = null, marked = false }) {
   const kit = KITS[name];
   const tier = Math.max(0, rng.range(...kit.tier) + boost);
   p.look = { skin: rng.pick(SKINS), hair: rng.pick(Object.values(HAIR)), style: rng.pick(STYLES), ...features(new Rng(hash(world.seed, p.id, 'face'))), ...p.look };
@@ -103,7 +103,7 @@ export function issue(world, p, name, { rng, boost = 0, band = null }) {
   const carry = (slot) => byTier(rng, tagged(ofKind('carry').filter((a) => a.slot === slot), [...kit.clothes, 'mil']), tier);
   if (rng.chance(w.rig ?? 0)) dress(carry('rig'));
   if (rng.chance(w.pack ?? 0)) dress(carry('pack'));
-  if (band && rng.chance(w.band ?? 0)) dress(def(band));
+  if (band && (rng.chance(w.band ?? 0) || marked)) dress(def(band));
 
   let first = null;
   for (const g of kit.guns) {

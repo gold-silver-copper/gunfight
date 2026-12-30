@@ -14,7 +14,7 @@ import { Lay } from './lay.js';
 import { scatter, site } from './sites.js';
 
 const EDGE = 5, GAP = 8;
-const BANDS = ['armband.blue', 'armband.white', 'armband.red', 'armband.yellow'];
+export const BANDS = ['armband.blue', 'armband.white', 'armband.red', 'armband.yellow'];
 
 /** Lays sites out in a row, round a corner, or side by side. */
 function arrange(rng, names, shape) {
@@ -174,11 +174,11 @@ export function garrison(g, { rng, counts, boost = 0, start = g.start, minimum =
 
 const beat = (rng, r) => Array.from({ length: rng.int(2, 4) }, () => rng.pick(r.open)).map((q) => [q.x, q.y]);
 
-export function addHostile(world, rng, { x, y, kind, boost = 0, band = null, room = 0, posture = 'free', beat: walk = null, name = '' }) {
-  const p = world.add({ team: 'hostile', x, y, face: rng.range(-Math.PI, Math.PI), name });
+export function addHostile(world, rng, { x, y, kind, boost = 0, band = null, room = 0, posture = 'free', beat: walk = null, name = '', team = 'hostile' }) {
+  const p = world.add({ team, x, y, face: rng.range(-Math.PI, Math.PI), name });
   p.kind = kind;
   p.room = room;
-  issue(world, p, ARCHETYPES[kind].kit, { rng, boost, band });
+  issue(world, p, ARCHETYPES[kind].kit, { rng, boost, band, marked: team !== 'hostile' });
   giveMind(world, p, kind, { posture: walk ? 'patrol' : posture, beat: walk, post: longestLook(world, p) });
   return p;
 }

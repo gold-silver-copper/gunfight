@@ -46,7 +46,16 @@ export function think(world) {
 
 const grenadeOf = (p) => (p.hands && spec(p.hands).kind === 'grenade' ? spec(p.hands) : null);
 const smoking = (p) => !!grenadeOf(p)?.smoke;
-const enemies = (world, p) => world.people.filter((o) => o.team !== p.team && o.state !== 'dead' && !o.surrendered);
+/** Whether one person is against another: those of another band are, unless the two bands are at peace and this one bears that one no grudge. */
+export const against = (world, p, o) => o.team !== p.team && (!atPeace(world, p, o) || !!p.mind?.grudges?.has(o.id));
+const atPeace = (world, p, o) => !!world.peace && world.peace.includes(p.team) && world.peace.includes(o.team);
+/** Whether someone unseen may be one they have nothing against. */
+const unsure = (world, p) => p.mind.foe?.id === null && !!world.peace?.includes(p.team);
+const resent = (m, id) => (m.grudges ??= new Set()).add(id);
+
+const enemies = (world, p) => world.people.filter((o) => against(world, p, o) && o.state !== 'dead' && !o.surrendered);
+/** Those who are not to be hit: their own, and whoever they have nothing against. */
+const bystanders = (world, p) => world.people.filter((o) => o !== p && !against(world, p, o));
 const friends = (world, p) => world.people.filter((o) => o !== p && o.team === p.team && o.mind);
 
 function mind(world, p, m) {
@@ -184,6 +193,7 @@ function look(world, p, m) {
     m.poor = 1;
     m.alertUntil = world.time + ALERT_FOR;
     const by = world.person(p.lastHit?.by);
+    if (by && by.team !== p.team) resent(m, by.id);
     if (by && !m.foe && by.team !== p.team) {
       const d = apart(by, p);
       m.foe = suspect(world, by.id, by.x + world.rng.normal() * d * 0.08, by.y + world.rng.normal() * d * 0.08);
@@ -196,6 +206,9 @@ function look(world, p, m) {
     if (d > 12) continue;
     if (f.state === 'dead' && !m[`mourned${f.id}`] && d < 9 && world.clearLine(p.x, p.y, 1.5, f.x, f.y, 0.4)) {
       m[`mourned${f.id}`] = true;
+      // Blamed is whoever did it, if they are there to be seen.
+      const by = world.person(f.killedBy?.by);
+      if (by && by.team !== p.team && shows(world, p, by, sight) > 0) resent(m, by.id);
       m.bereavedUntil = world.time + 12;
       m.alertUntil = world.time + ALERT_FOR;
       shout(world, p, 'manDown', null);
@@ -390,7 +403,7 @@ function shoot(world, p, m, d) {
     return false;
   }
   m.blockedFor = 0;
-  for (const f of friends(world, p)) {
+  for (const f of bystanders(world, p)) {
     if (f.state !== 'dead' && pointSegment(f.x, f.y, p.x, p.y, m.foe.x, m.foe.y) < 0.4) return false;
   }
   if (world.time < m.holdUntil) return true;
@@ -636,7 +649,7 @@ function withdraw(world, p, m, o) {
 /** Fires at a place without seeing who is there; `often` for those told to. */
 function suppress(world, p, m, d, often = 1) {
   const g = heldGun(p);
-  if (!g || p.task || loaded(g) < 3 || d > gunClass(p).engage * 1.35) return false;
+  if (!g || p.task || loaded(g) < 3 || d > gunClass(p).engage * 1.35 || unsure(world, p)) return false;
   if (m.suppressing < world.time && !world.rng.chance(Math.max(m.a.suppress, often > 1 ? 0.15 : 0) * 2.5 * often * STEP)) return false;
   const f = m.foe, ux = (f.x - p.x) / d, uy = (f.y - p.y) / d;
   // Two thin layers at most, never masonry.
@@ -649,7 +662,7 @@ function suppress(world, p, m, d, often = 1) {
     return solid > 0.35 || layers > 2;
   });
   if (solid > 0.35 || layers > 2) return false;
-  if (friends(world, p).some((o) => o.state !== 'dead' && pointSegment(o.x, o.y, p.x, p.y, f.x, f.y) < 0.6)) return false;
+  if (bystanders(world, p).some((o) => o.state !== 'dead' && pointSegment(o.x, o.y, p.x, p.y, f.x, f.y) < 0.6)) return false;
   if (m.suppressing < world.time) m.suppressing = world.time + 0.4;
   m.poor = 0.85;
   aimAt(world, p, m, d);
@@ -678,8 +691,8 @@ function throwAt(world, p, m, d, age) {
     }
     return true;
   }
-  if (p.task || age > 6 || d < 10 || d > 25 || world.time - m.threwAt < 15 || !world.rng.chance(0.33 * STEP)) return false;
-  if (friends(world, p).some((o) => o.state === 'up' && apart(o, f) < 13)) return false;
+  if (p.task || age > 6 || d < 10 || d > 25 || world.time - m.threwAt < 15 || unsure(world, p) || !world.rng.chance(0.33 * STEP)) return false;
+  if (bystanders(world, p).some((o) => o.state === 'up' && apart(o, f) < 13)) return false;
   if (!lobClears(world, p, f, d)) return false;
   return takeGrenade(world, p, (g) => g.blast);
 }
