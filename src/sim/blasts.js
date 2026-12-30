@@ -200,24 +200,27 @@ function shatter(world, { x, y, z, size, scars }) {
 }
 
 /** How wide smoke has spread by now (m). */
-export const spread = (s, age) => s.r * (0.28 + 0.72 * Math.sqrt(Math.min(1, age / 2.4)));
+export const spread = (s, age) => s.r * (0.28 + 0.72 * Math.sqrt(Math.min(1, age / (s.dust ? 1.6 : 2.4))));
 
-/** How thick smoke is at a point, 0 to 1. */
-function smokeAt(world, x, y) {
-  let k = 0;
-  for (const s of world.smokes) {
-    const age = world.time - s.born;
-    if (Math.hypot(x - s.x, y - s.y) > spread(s, age) * 0.85) continue;
-    k = Math.max(k, Math.min(age / 1.4, 1) * Math.min(1, (s.life - age) / 5));
-  }
-  return k;
-}
+/** Dust goes up all at once, then drifts east and settles. */
+export const drift = (s, age) => s.dust ? age * 0.16 : 0;
+export const thickness = (s, age) => s.dust ? (1 - age / s.life) ** 1.5 : Math.min(age / 1.4, 1) * Math.min(1, (s.life - age) / 5);
 
 /** Whether smoke hides one point from another. */
 export function smoky(world, ax, ay, bx, by) {
   if (world.smokes.length === 0) return false;
-  const l = Math.hypot(bx - ax, by - ay);
-  const n = Math.ceil(l / 0.6);
-  for (let i = 0; i <= n; i++) if (smokeAt(world, ax + ((bx - ax) * i) / Math.max(1, n), ay + ((by - ay) * i) / Math.max(1, n)) > 0.32) return true;
+  const dx = bx - ax, dy = by - ay, length2 = dx * dx + dy * dy;
+  for (const s of world.smokes) {
+    const age = world.time - s.born;
+    if (thickness(s, age) <= 0.32) continue;
+    const x = s.x + drift(s, age) - ax, y = s.y - ay;
+    // Only the nearest sample on the line can matter, however long the look.
+    let t = length2 === 0 ? 0 : clamp((x * dx + y * dy) / length2, 0, 1);
+    if (!s.dust) {
+      const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.6));
+      t = Math.round(t * n) / n;
+    }
+    if ((x - dx * t) ** 2 + (y - dy * t) ** 2 <= (spread(s, age) * 0.85) ** 2) return true;
+  }
   return false;
 }

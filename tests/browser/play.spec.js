@@ -446,3 +446,28 @@ test('a journey ends with a still picture when steady is on', async ({ page }) =
   await expect(page.locator('.replay')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('brick dust spreads and thins after a blast', async ({ page }) => {
+  const errors = watch(page);
+  await page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ steady: true, seenHelp: true })));
+  await page.goto('./?here&theme=open&seed=2&weather=sun');
+  await steps(page, 5);
+  await page.mouse.move(1020, 400);
+  await page.evaluate(async () => {
+    const { world, me } = globalThis.gunfight.app.far.host.session;
+    const { explode } = await import(new URL('src/sim/blasts.js', document.baseURI).href);
+    const { MAT } = await import(new URL('src/sim/materials.js', document.baseURI).href);
+    for (const p of world.people) p.mind = null;
+    const x = me.x + 5, y = me.y;
+    world.vox.box(x, y - 4, 0, x + 0.18, y + 4, 2.7, MAT.brick);
+    explode(world, { x: x - 0.05, y, z: 1.3, charge: 0.25 });
+  });
+  await steps(page, 8);
+  expect(await page.evaluate(() => globalThis.gunfight.app.far.host.session.world.smokes.some((s) => s.dust))).toBe(true);
+  await shot(page, 'dust-0');
+  await steps(page, 55);
+  await shot(page, 'dust-1');
+  await steps(page, 110);
+  await shot(page, 'dust-2');
+  expect(errors).toEqual([]);
+});

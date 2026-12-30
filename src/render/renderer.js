@@ -6,7 +6,7 @@ import { spec } from '../data/catalogue.js';
 import { COUNT, GROUND_COLOURS, MATERIALS } from '../sim/materials.js';
 import { RES } from '../sim/voxels.js';
 import { boxes, rotate } from '../sim/bodies.js';
-import { spread } from '../sim/blasts.js';
+import { drift, spread, thickness } from '../sim/blasts.js';
 import { leafAngle } from '../sim/doors.js';
 import { eyeHeight } from '../sim/people.js';
 import { outline, outlook } from '../sim/sight.js';
@@ -376,11 +376,24 @@ export class Renderer {
     for (const s of world.smokes) {
       const age = world.time - s.born;
       const r = spread(s, age);
-      const k = Math.min(1, age / 1.4) * Math.min(1, (s.life - age) / 5) * 0.62;
+      const k = thickness(s, age);
+      if (s.dust) {
+        const colours = MATERIALS[s.dust].colours.map((hex) => mix3(tint(hex), [0.95, 0.87, 0.74], 0.34));
+        const x = s.x + drift(s, age);
+        // Small sunlit curls over a darker centre. The outer ones thin first.
+        for (let i = 0; i < 36; i++) {
+          const a = i * 2.399963 + s.seed * 6, edge = Math.sqrt(i / 36);
+          const q = r * edge * (0.87 + 0.13 * Math.sin(i * 7 + age));
+          const size = r * (0.52 - 0.28 * edge + 0.09 * Math.cos(i * 4));
+          const z = 0.55 + (i % 5) * 0.29 + age * 0.1;
+          add(x + Math.cos(a) * q, s.y + Math.sin(a) * q, z, size, colours[i % 3], k * (0.96 - 0.49 * edge), 0, s.seed);
+        }
+        continue;
+      }
       const c = s.dark ? [0.1, 0.095, 0.09] : [0.8, 0.81, 0.8];
       for (let i = 0; i < 26; i++) {
         const a = i * 2.399963 + s.seed * 6, q = Math.sqrt((i + 0.5) / 26) * r * 0.86;
-        add(s.x + Math.cos(a) * q + Math.sin(world.time * 0.5 + i) * 0.14, s.y + Math.sin(a) * q + Math.cos(world.time * 0.4 + i) * 0.14, 0.7 + (i % 5) * 0.3, r * 0.42, c, k, 0, s.seed + i * 0.13);
+        add(s.x + Math.cos(a) * q + Math.sin(world.time * 0.5 + i) * 0.14, s.y + Math.sin(a) * q + Math.cos(world.time * 0.4 + i) * 0.14, 0.7 + (i % 5) * 0.3, r * 0.42, c, k * 0.62, 0, s.seed + i * 0.13);
       }
     }
     for (const p of fx.puffs) add(p.x, p.y, p.z, p.size, p.colour, p.alpha * (1 - p.age / p.life), p.glow, p.seed);

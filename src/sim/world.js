@@ -3,7 +3,7 @@
 
 import { apart, clamp } from '../core/math.js';
 import { Rng } from '../core/rng.js';
-import { GROUND, MAT, OPAQUE } from './materials.js';
+import { BREAK, GROUND, MAT, MATERIALS, OPAQUE } from './materials.js';
 import { Voxels } from './voxels.js';
 import { Nav } from './nav.js';
 import { makePerson, settleBody, walk } from './people.js';
@@ -90,6 +90,32 @@ export class World {
   emit(event) {
     event.step = this.steps;
     this.events.push(event);
+  }
+
+  /** Dust from a blast or a piece hitting the ground. A handful makes only chips. */
+  dust(x, y, m, count) {
+    const kind = MATERIALS[m].breaks;
+    if (count < 100 || (kind !== BREAK.masonry && kind !== BREAK.plaster && m !== MAT.earth)) return;
+    let clouds = 0, oldest, near;
+    for (const s of this.smokes) {
+      if (!s.dust) continue;
+      oldest ??= s;
+      clouds++;
+      if ((s.x - x) ** 2 + (s.y - y) ** 2 < Math.max(1.2, s.r) ** 2) near = s;
+    }
+    // Replace at the tail so the page hears even a change in size alone.
+    if (near) {
+      this.smokes.splice(this.smokes.indexOf(near), 1);
+      const left = near.count * (1 - (this.time - near.born) / near.life);
+      x = (x * count + near.x * left) / (count + left);
+      y = (y * count + near.y * left) / (count + left);
+      if (left > count) m = near.dust;
+      count += left;
+    } else if (clouds >= 12) this.smokes.splice(this.smokes.indexOf(oldest), 1);
+    const r = Math.min(2.2, 0.14 * Math.cbrt(count));
+    const seed = near?.seed ?? this.rng.next();
+    const born = near && this.time - near.born < 0.6 ? near.born : this.time;
+    this.smokes.push({ x, y, r, born, life: 5, seed, dust: m, count });
   }
 
   /** Notes a voxel gone, for asking later what still stands. */
