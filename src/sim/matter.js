@@ -132,7 +132,10 @@ export function burst(world, { x, y, z, todo }, energy, most) {
     }
     else heard.set(key, { kind: 'broke', x: (bx * 8 + 4) * VOX, y: (by * 8 + 4) * VOX, z: (bz * 8 + 4 - g) * VOX, m: main, count, fuel, push: [(mx / far) * 6, (my / far) * 6, 2] });
   }
-  for (const e of [...heard.values()].sort((p, q) => q.count - p.count).slice(0, 8)) world.emit(e);
+  for (const e of [...heard.values()].sort((p, q) => q.count - p.count).slice(0, 8)) {
+    world.emit(e);
+    world.dust(e.x, e.y, e.m, e.count);
+  }
 }
 
 /** Parts of bricks looked at in one step while asking what still stands. */

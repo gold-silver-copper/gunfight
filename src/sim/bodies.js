@@ -189,6 +189,7 @@ export function pieces(world, dt) {
     if (lands) {
       p.z = floor - low + VOX / 2;
       if (p.vz < -1.4) {
+        if (p.struck === 0) world.dust(p.x, p.y, p.cells[0][3] & 127, p.cells.length);
         if (p.struck++ < 3) world.emit({ kind: 'thud', x: p.x, y: p.y, z: floor, m: p.cells[0][3] & 127, mass: p.mass, speed: -p.vz });
         p.vz *= -0.22;
       } else p.vz = 0;
@@ -257,5 +258,6 @@ export function settle(world, p) {
     v.set(x, y, z, m);
     laid++;
   }
+  if (p.struck === 0) world.dust(p.x, p.y, p.cells[0][3] & 127, p.cells.length);
   world.emit({ kind: 'settled', x: p.x, y: p.y, z: p.z, m: p.cells[0][3] & 127, count: laid });
 }
