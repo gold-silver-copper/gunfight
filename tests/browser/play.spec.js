@@ -478,3 +478,28 @@ test('brick dust spreads and thins after a blast', async ({ page }) => {
   }
   expect(errors).toEqual([]);
 });
+
+test('F rigs a door and the grenade shows on the near side', async ({ page }) => {
+  const errors = watch(page);
+  await light(page);
+  await page.goto('./?here&theme=open&seed=2&weather=sun');
+  await steps(page, 5);
+  await page.mouse.move(1020, 400);
+  await page.evaluate(async () => {
+    const { world, me } = globalThis.gunfight.app.far.host.session;
+    const { hang } = await import(new URL('src/sim/doors.js', document.baseURI).href);
+    const { hold, put } = await import(new URL('src/sim/items.js', document.baseURI).href);
+    for (const p of world.people) p.mind = null;
+    const x = me.x + 1.15, y = me.y;
+    world.vox.box(me.x + 0.4, y - 1, 0, x + 0.4, y + 1, 3, 0);
+    hang(world, { x, y: y - 0.65, a: Math.PI / 2, length: 1.3 });
+    if (me.hands) put(me.hands, { at: 'floor', x: me.x - 2, y, a: 0 });
+    hold(world, me, world.items.make('grenade.frag'));
+  });
+  await expect(page.locator('.prompt')).toHaveText('[F] RIG DOOR');
+  await page.keyboard.press('KeyF');
+  await expect(page.locator('.prompt')).toHaveText('[F] TAKE GRENADE OFF');
+  await steps(page, 15);
+  await shot(page, 'rigged');
+  expect(errors).toEqual([]);
+});

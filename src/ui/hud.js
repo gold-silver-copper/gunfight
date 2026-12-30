@@ -2,6 +2,7 @@
 
 import { apart } from '../core/math.js';
 import { spec } from '../data/catalogue.js';
+import { doorTask } from '../sim/doors.js';
 import { PARTS } from '../sim/people.js';
 import { bleeding, openWounds } from '../sim/health.js';
 import { chamberless, count } from '../sim/items.js';
@@ -146,11 +147,13 @@ export class Hud {
   prompting(session, w, me) {
     if (me.state === 'dead') return '';
     const item = w.underHand(me), k = keyName(this.input.keys.use);
+    const door = w.doorNear(me), task = doorTask(me, door);
+    if (task) return `[${k}] ${task === 'rig' ? 'RIG DOOR' : 'TAKE GRENADE OFF'}`;
     if (item) return `[${k}] TAKE ${spec(item).name.toUpperCase()}`;
     const own = session.prompt();
     const near = w.people.find((p) => p !== me && (p.state === 'dead' || p.surrendered) && apart(p, me) < 1.4);
     if (own) return own;
-    if (w.doorNear(me)) return `[${k}] DOOR`;
+    if (door) return `[${k}] DOOR`;
     if (near || w.stores.some((s) => apart(s.place, me) < 1.5)) return `[${keyName(this.input.keys.kit)}] SEARCH`;
     return '';
   }

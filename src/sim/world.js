@@ -11,7 +11,7 @@ import { pose } from './pose.js';
 import { Items, near } from './items.js';
 import { collapse } from './matter.js';
 import { letGo, pieces } from './bodies.js';
-import { along, doors, handle, nearestDoor } from './doors.js';
+import { along, doors, doorTask, handle, nearestDoor } from './doors.js';
 import { rounds } from './rounds.js';
 import { explode, thrown, waves } from './blasts.js';
 import { vitals } from './health.js';
@@ -269,12 +269,18 @@ export class World {
 
   /** F: what lies under the hand, a door, or whatever the mode answers. */
   interact(p) {
+    const d = this.doorNear(p), kind = doorTask(p, d);
+    if (kind) {
+      const item = d.grenade ?? p.hands;
+      p.task = { kind, item, door: d.id, target: along(d, 0.5), t: 0, time: kind === 'rig' ? 1.2 : 1, slow: 0.4 };
+      if (kind === 'rig') this.sound(p, 'handled', 1.15, { what: 'selector', db: 52 });
+      return;
+    }
     const it = this.underHand(p);
     if (it) {
       p.task = { kind: 'carry', item: it, to: { at: 'any' }, t: 0, time: 0.45, slow: 0.7 };
       return;
     }
-    const d = this.doorNear(p);
     if (d) return handle(this, p, d);
     if (this.onInteract) this.onInteract(p);
   }
