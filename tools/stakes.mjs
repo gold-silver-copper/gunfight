@@ -9,7 +9,7 @@
 
 import { QuickFight } from '../src/modes/quick.js';
 import { adopt, lead } from '../src/modes/auto.js';
-import { addRound, count } from '../src/sim/items.js';
+import { addRound, count, hold } from '../src/sim/items.js';
 import { hurt } from '../src/sim/health.js';
 import { silence } from '../src/sim/squads.js';
 import { feedOf, heldGun } from '../src/sim/weapon.js';
@@ -20,7 +20,7 @@ const mean = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length
 
 /** Plays on until `over` says so. What it cost, how many were upon the player, and for how long nobody was. */
 function play(s, seconds, over = () => false, each = () => {}) {
-  const { world: w, me } = s, load = feedOf(heldGun(me)).rounds.at(-1)[0], began = w.time;
+  const { world: w, me } = s, own = heldGun(me), load = feedOf(own).rounds.at(-1)[0], began = w.time;
   const row = { blood: 0, killed: 0, hurt: null, shots: 0, calls: 0, near: 0, first: seconds, quiet: 0, worst: 0 }, shooters = new Set();
   let k = 0;
   for (; k < seconds * 60 && !over(); k++) {
@@ -39,6 +39,8 @@ function play(s, seconds, over = () => false, each = () => {}) {
       row.killed++;
       s.over = null;
       me.ragdoll = null;
+      me.state = 'up';
+      hold(w, me, own);
     }
     if (row.blood >= 100) row.hurt ??= k / 60;
     for (const e of w.events) {
