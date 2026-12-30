@@ -85,7 +85,12 @@ if (what === 'radio') {
       if (role !== 'radio') silence(w);
       const [at] = [...r.open].filter((q) => q.inside).sort((a, b) => Math.hypot(a.x - r.hold.x, a.y - r.hold.y) - Math.hypot(b.x - r.hold.x, b.y - r.hold.y));
       Object.assign(me, { x: at.x, y: at.y });
-      while (!s.stand && w.time < 10) { me.hp = 100; s.step(); }
+      while (!s.stand && w.time < 60) {
+        Object.assign(me, { hp: 100, wounds: [], state: 'up', x: at.x, y: at.y });
+        for (const p of w.people) if (p !== me && p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1) p.surrendered = true;
+        s.step();
+      }
+      if (!s.stand) throw new Error(`no stand on seed ${seed}`);
       rows.push(play(s, 180, () => s.over === 'cleared'));
       const row = rows.at(-1), done = s.over === 'cleared', how = !done ? 'not done at 180 s' : row.hurt === null ? 'done unhurt or nearly' : 'done, 100 points taken on the way';
       over[how] = (over[how] ?? 0) + 1;

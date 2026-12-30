@@ -6,10 +6,10 @@
 import { QuickFight } from '../src/modes/quick.js';
 import { adopt, lead } from '../src/modes/auto.js';
 const LONG = 25;
-const [seeds, way] = process.argv.slice(2), sums = new Map(), shown = new Map();
+const [seeds, way, weather = 'sun'] = process.argv.slice(2), sums = new Map(), shown = new Map();
 const statues = new Map();
 for (const seed of seeds.split(',').map(Number)) {
-  const s = new QuickFight({ seed, weather: 'sun' }), { world: w, me } = s, at = new Map(), fired = new Map();
+  const s = new QuickFight({ seed, weather }), { world: w, me } = s, at = new Map(), fired = new Map();
   adopt(s);
   const mind = me.mind;
   for (let k = 1; k <= 300 * 60; k++) {

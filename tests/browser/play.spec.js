@@ -548,3 +548,36 @@ test('a lamp is aimed at with the mouse and shot out, and the room goes dark', a
   await shot(page, 'lamp-after');
   expect(errors).toEqual([]);
 });
+
+test('a crowd with torches at night is drawn without lights going missing, and what that costs', async ({ page }) => {
+  test.setTimeout(200_000);
+  const errors = watch(page);
+  await light(page);
+  await page.goto('./?here&weather=night&seed=7');
+  await steps(page, 10);
+  // Forty of them round the player with torches on, and a flash among them.
+  await page.evaluate(() => {
+    const { world: w, me } = globalThis.gunfight.app.far.host.session;
+    me.hp = 1e6;
+    w.people.filter((p) => p !== me).slice(0, 40).forEach((p, k) => {
+      const at = w.nav.near(me.x + 3 + (k % 8) * 1.6, me.y - 5 + Math.floor(k / 8) * 2.2, 4) ?? [p.x, p.y];
+      p.mind = null;
+      Object.assign(p, { x: at[0], y: at[1], torch: true, face: k });
+    });
+  });
+  await steps(page, 20);
+  const cost = await page.evaluate(() => {
+    const { app } = globalThis.gunfight, { renderer: r, fx, camera, session: { world: w } } = app, times = [];
+    fx.light(w.player.x + 2, w.player.y, 4, [1, 1, 1], 4, 9);
+    let n = 0;
+    for (let k = 0; k < 60; k++) { const t = performance.now(); n = r.shine(w, fx, camera); times.push(performance.now() - t); }
+    const lights = r.lights.data, flash = Array.from({ length: n }, (_, i) => [lights[i * 12], lights[i * 12 + 1]]).some(([x, y]) => Math.hypot(x - w.player.x - 2, y - w.player.y) < 0.1);
+    times.sort((a, b) => a - b);
+    return { half: times[30], worst: times[59], n, flash, torches: w.people.filter((p) => p.torch).length };
+  });
+  console.log(`NIGHT ${cost.torches} torches: ${cost.n} lights worked out in ${cost.half.toFixed(2)} ms, worst ${cost.worst.toFixed(2)}`);
+  await shot(page, 'night-crowd');
+  expect(cost.flash).toBe(true);
+  expect(cost.n).toBeLessThanOrEqual(40);
+  expect(errors).toEqual([]);
+});
