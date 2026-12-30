@@ -22,10 +22,10 @@ const STAND = 60, NEAR = 3;
 /** What is left of them hears of it this long after (s): time to dress a wound or open a crate, and not counted. */
 const CALM = 8;
 /** What comes for it from outside: a squad of so many each so often (s), so many times, so much better armed than most. */
-const COMING = { waves: 2, comes: 3, boost: 0.4 }, OFTEN = 14;
+const COMING = { waves: 2, comes: 3, boost: 0.4, often: 14 };
 /** What is left standing to the last has served them until then, and each in its own way. */
 const LAST = {
-  radio: { waves: 4, told: 'THEY GOT A CALL OUT   TWICE AS MANY ARE COMING' },
+  radio: { waves: 4, often: 7, told: 'THEY GOT A CALL OUT   TWICE AS MANY ARE COMING' },
   // The set was broken before, but not the people round it.
   runners: { waves: 3, told: 'THEIR RADIO WAS DEAD, SO THEY SENT RUNNERS   MORE ARE COMING' },
   arms: { boost: 1.5, told: 'THEY ARMED HERE FIRST   THOSE COMING HAVE THE BEST THERE IS' },
@@ -107,7 +107,7 @@ export class QuickFight extends Fight {
     const s = this.stand, w = this.world, me = this.me;
     s.clock += DT;
     if (s.clock > CALM && me.state === 'up' && inside(s.r, me, NEAR)) s.left -= DT;
-    if (s.sent < s.waves && s.clock > CALM + s.sent * OFTEN) {
+    if (s.sent < s.waves && s.clock > CALM + s.sent * s.often) {
       s.sent++;
       this.reinforce();
     }

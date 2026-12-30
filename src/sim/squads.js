@@ -15,7 +15,7 @@ const REMEMBER = 25, FRESH = 4;
 /** How long flankers are waited for, and a fight goes on before help is called (s). */
 const PATIENCE = 12, ALONE = 2.5;
 /** A call takes this long to make (s); one broken off is tried again by another after so long, and costs those near some nerve. */
-const CALLING = 2.5, AGAIN = 6, SHAKEN = 0.25;
+const CALLING = 2.5, AGAIN = 12, SHAKEN = 0.25;
 const HELP_FROM = 60;
 /**
  * How a force fights: so many squads press at once, those nearest, while the

@@ -253,6 +253,8 @@ test('a call for help can be stopped by hitting whoever makes it, and by nothing
     run(5.6, () => {
       for (const p of squad) p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: false };
       for (const e of w.events) if (e.kind === 'radio' || e.what === 'call') heard.push(e.what ?? (e.done ? 'done' : 'begun'));
+      // They hear no shouting, which would bring them without a call.
+      if (!heard.includes('done')) { Object.assign(near, { news: null, plan: 'calm' }); for (const p of others) p.mind.foe = null; }
       caller ??= q.calling && w.person(q.calling.by);
       if (caller?.task?.t > 1 && !done) { done = true; act(w, caller); }
     });
