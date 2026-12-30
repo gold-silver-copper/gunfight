@@ -139,7 +139,7 @@ test('a journey keeps the hands at the door, then the grenade on it', () => {
   days.g.world = room.world;
   const halfway = openJourney(keepJourney(days));
   assert.equal(halfway.me.task.door, room.door.id);
-  assert.deepEqual(halfway.me.task.target, { x: 7, y: 10 });
+  assert.deepEqual(halfway.me.task.target, room.me.task.target);
   run(halfway.world, 75);
   const { world } = openJourney(keepJourney(halfway));
   const door = world.doors[0], item = world.items.get(room.item.id);
