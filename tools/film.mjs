@@ -9,6 +9,7 @@ import { World } from '../src/sim/world.js';
 import { hold, stow } from '../src/sim/items.js';
 import { issue, makeGun } from '../src/sim/loadout.js';
 import { hurt } from '../src/sim/health.js';
+import { explode } from '../src/sim/blasts.js';
 
 const out = process.argv[2] ?? 'artifacts/film', CELL = 170, SHOTS = 12, SCALE = 74;
 const first = (test) => [...ITEMS.values()].find((d) => d.kind === 'gun' && test(d));
@@ -101,5 +102,8 @@ film('12-turn', RIFLE, 1.2, (w, me) => { me.intent.aimX = me.x - 20; me.intent.a
 film('13-hit', RIFLE, 0.5, (w, me, t) => { if (t < 0.01) hurt(w, me, { damage: 34, part: 'torso', dx: -1, dy: 0 }); });
 if (BOLT) film('14-bolt', BOLT, 0.7, (w, me, t) => { me.intent.trigger = t > 0.05 && t < 0.12; });
 if (PUMP) film('16-pump', PUMP, 0.7, (w, me, t) => { me.intent.trigger = t > 0.05 && t < 0.12; });
+film('17-leg-shot', RIFLE, 1.6, (w, me, t) => { if (t < 0.01) hurt(w, me, { damage: 40, part: 'thighL', dx: -1, dy: 0, bleed: 0 }); });
+film('18-blast', RIFLE, 2.4, (w, me, t) => { if (t < 0.01) { me.hp = 1000; explode(w, { x: me.x + 1.8, y: me.y + 0.4, z: 0.3, charge: 0.25 }); } });
+film('19-leg-shot-running', RIFLE, 1.6, (w, me, t) => { go(me, 1, 'run'); if (Math.abs(t - 0.5) < 0.008) hurt(w, me, { damage: 40, part: 'thighR', dx: -1, dy: 0, bleed: 0 }); });
 film('15-put-away', RIFLE, 1.4, (w, me, t) => once(me, t, 0.1, { do: 'putAway' }));
 console.log(`filmed to ${out}; ${PISTOL} ${PUMP} ${BOLT}`);
