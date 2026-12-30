@@ -5,7 +5,7 @@ import { apart } from '../core/math.js';
 import { MATERIALS } from './materials.js';
 import { VOX } from './voxels.js';
 import { nearestDoor } from './doors.js';
-import { heard } from './bots.js';
+import { heard, heeds } from './bots.js';
 
 /** The loss through what stands between two points (dB). */
 export function wallLoss(world, ax, ay, az, bx, by, bz) {
@@ -62,6 +62,8 @@ export function hear(world) {
       if (!p.mind || p.state === 'dead' || p.id === e.by) continue;
       const d = Math.max(1, apart(e, p));
       const plain = db - 20 * Math.log10(d) - 0.0028 * d;
+      // The cheap questions first: what stands between is the dear one.
+      if (plain < 32 || !heeds(world, p, e, db)) continue;
       const floor = noise(world, p) + 2;
       if (plain < floor) continue;
       if (plain - wallLoss(world, p.x, p.y, 1.6, e.x, e.y, Math.max(0.2, e.z ?? 1)) < floor) continue;
