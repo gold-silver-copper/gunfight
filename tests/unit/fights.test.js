@@ -152,7 +152,7 @@ test('a squad opens a thin wall on someone indoors, and is not caught by its own
     // A hut whose one door is on the far side.
     const { w, me, squad, run } = field((q) => {
       for (const [a, b, c, d] of [[26, 26, 26.1, 34], [26, 26, 34, 26.1], [26, 33.9, 34, 34], [33.9, 26, 34, 29], [33.9, 31, 34, 34]]) q.vox.box(a, b, 0, c, d, 2.7, MAT[m]);
-      for (let y = 26 * 4; y < 34 * 4; y++) roofRow(q, 26 * 4, y, 32);
+      q.surface(26, 26, 34, 34, null, 1);
     });
     for (const p of squad) stow(w, p, w.items.make('grenade.frag'));
     const said = new Set();
@@ -166,9 +166,6 @@ test('a squad opens a thin wall on someone indoors, and is not caught by its own
     assert.ok(squad.every((p) => p.state === 'up'), `${m}: ${squad.map((p) => p.state)}`);
   }
 });
-
-/** A roof over a row of route cells. */
-const roofRow = (w, x, y, n) => w.roof.fill(1, x + y * w.gw, x + n + y * w.gw);
 
 test('squads that cannot press give up their turn to those who can', () => {
   const { w, me, squad, run } = field(), rng = new Rng(4);
