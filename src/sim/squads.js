@@ -21,6 +21,8 @@ const HELP_FROM = 60;
 const COMING = 2, SENDING = 7;
 /** A grenade opens a wall whose voxels hold no more than this (J), and a squad tries one this often (s). */
 const THIN = 20, SAPPING = 30;
+/** How far from a place a patrol sent that way may end up looking (m). */
+const WIDE = 14;
 
 /**
  * Makes a squad. It answers news within `reach` metres of where it stands, and
@@ -38,6 +40,17 @@ export function command(world) {
   if (world.steps % EVERY !== 0) return;
   world.squads = world.squads.filter((q) => q.of.length > 0);
   send(world);
+}
+
+/** The nearest squad with nothing to do, one that walks if there is one, goes to look about roughly where `at` is. */
+export function patrolTo(world, at) {
+  const [q] = world.squads.filter((s) => s.plan === 'calm' && s.up > 0 && !s.stays).sort((a, b) => b.walks - a.walks || apart(a.where, at) - apart(b.where, at));
+  const spot = q && world.nav.near(at.x + world.rng.range(-WIDE, WIDE), at.y + world.rng.range(-WIDE, WIDE), 6);
+  if (!spot) return;
+  const up = q.of.map((id) => world.person(id)).filter((p) => p?.mind && p.state === 'up' && !p.surrendered);
+  q.walks = true;
+  for (const { mind: m } of up) Object.assign(m, { posture: 'free', hurry: true });
+  if (up.length > 0) Object.assign(up[0].mind, { goal: spot, home: spot, beat: null, waitAt: 0, path: null });
 }
 
 /** Sends the nearest squad that knows where to go, when too few are on their way. */

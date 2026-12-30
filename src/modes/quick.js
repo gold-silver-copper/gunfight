@@ -7,7 +7,8 @@ import { spec } from '../data/catalogue.js';
 import { district } from '../map/district.js';
 import { addHostile, makeGround, quickFight } from '../map/ground.js';
 import { DT, fighting } from '../sim/world.js';
-import { sendAfter, suspect } from '../sim/bots.js';
+import { suspect } from '../sim/bots.js';
+import { patrolTo } from '../sim/squads.js';
 import { hurt } from '../sim/health.js';
 import { issue } from '../sim/loadout.js';
 import { refresh } from '../sim/items.js';
@@ -73,7 +74,7 @@ export class QuickFight extends Fight {
     return holds.every((r) => r.hold.taken);
   }
 
-  /** Keeps a fight from going cold: the nearest two come looking. */
+  /** Keeps a fight from going cold: a patrol comes the player's way, but is told of nobody. */
   stir() {
     const w = this.world, me = this.me;
     if (w.shots !== this.shots) {
@@ -82,9 +83,7 @@ export class QuickFight extends Fight {
     }
     if (this.clock < this.stirAt) return;
     this.stirAt = this.clock + AGAIN;
-    const near = w.people.filter((p) => p.mind && p.state === 'up' && fighting(p) && !p.mind.foe?.seen)
-      .sort((a, b) => apart(a, me) - apart(b, me));
-    for (const p of near.slice(0, 2)) sendAfter(w, p, me, 4);
+    patrolTo(w, me);
   }
 
   lines() {
