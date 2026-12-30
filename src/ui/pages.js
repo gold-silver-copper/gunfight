@@ -13,6 +13,7 @@ import { plan } from './plan.js';
 import { portrait } from './portrait.js';
 import { replay } from './replay.js';
 import { ACTIONS, keyName } from './input.js';
+import { tip, tips } from './tips.js';
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
@@ -190,6 +191,7 @@ export class Pages {
     this.playReplay = play;
     return h('main.sheet.end', h('h1', days ? `Dead on day ${session.day}` : 'Dead'), h('p.order', how), figure, places.length > 0 ? h('p', `Hit in the ${places.join(', ')}.`) : null,
       days ? h('p', `${say(session.day - 1)[0].toUpperCase()}${say(session.day - 1).slice(1)} ${session.day === 2 ? 'day' : 'days'} behind you, ${clock(session.clock)} on your feet.`) : h('p', `Alive for ${clock(session.clock)}.`),
+      h('p.quiet.tip', tip(a.input.keys)),
       h('div.row', this.item(days ? 'Again, from day one' : 'Again', () => a.replay(), { first: true, id: 'again', letter: 'R' }), this.item(days ? 'New journey' : 'New seed', () => a.reroll(), { letter: 'N' }), a.hasSave && days && !session.practice ? this.item('Load the journey', () => a.loadJourney(), { key: keyName(a.input.keys.load) }) : null, this.item('Title', () => a.toTitle(), { letter: 'M' })));
   }
 
@@ -231,6 +233,7 @@ export class Pages {
     } }, keyName(input.keys[x.id]));
     return h('main.sheet.wide', h('h1', 'Controls'), h('p.quiet', 'Choose a key to change it. In the kit: drag to move, right click to take or drop, R turns, X unloads, Z splits. A gamepad works too.'),
       h('div.columns.controls', groups.map((g) => h('section', h('h2', g), ACTIONS.filter((x) => x.group === g).map((x) => h('div.binding', h('span', x.name), button(x)))))),
+      h('h2', 'Worth knowing'), h('ul.tips', tips(input.keys).map((t) => h('li', t))),
       h('div.row', this.item('Back', () => (back === 'title' ? this.app.toTitle() : back === 'close' ? this.app.resume() : this.show(back, ...rest)), { first: true }), this.item('Reset keys', () => { input.reset(); this.app.applySettings(); this.show('controls', back, ...rest); })));
   }
 
@@ -248,7 +251,7 @@ export class Pages {
   }
 
   wait(words) {
-    return h('main.sheet.wait', { role: 'status' }, h('p', words));
+    return h('main.sheet.wait', h('p', { role: 'status' }, words), h('p.quiet', tip(this.app.input.keys)));
   }
 
   broken(why) {
