@@ -5,7 +5,7 @@ import { clamp, lerp, smooth, toward, turn } from '../core/math.js';
 import { LOW, RADIUS, SHUT } from './nav.js';
 import { slideDoors } from './doors.js';
 import { STEP_DB } from './materials.js';
-import { pose } from './pose.js';
+import { jolt, pose } from './pose.js';
 
 export const PARTS = [
   'head', 'torso', 'pelvis', 'upperArmL', 'forearmL', 'handL', 'upperArmR', 'forearmR', 'handR',
@@ -205,6 +205,7 @@ export function eye(p) {
 /** Knocks a body off its balance the way a blow of `damage` was going. */
 export function rock(p, dx, dy, damage) {
   const b = p.rock, v = 1.5 + damage / 12;
+  jolt(p, dx, dy, Math.min(6, v));
   b.vx += dx * v;
   b.vy += dy * v;
   // Nine pellets at once are one hard knock, not nine.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Rng } from '../../src/core/rng.js';
-import { hold } from '../../src/sim/items.js';
+import { hold, stow } from '../../src/sim/items.js';
 import { issue, makeGun } from '../../src/sim/loadout.js';
 import { def } from '../../src/data/catalogue.js';
 import { World } from '../../src/sim/world.js';
@@ -14,6 +14,7 @@ function rifleman() {
   issue(w, me, 'operator', { rng: new Rng(2) });
   if (me.hands) w.items.drop(me.hands);
   hold(w, me, makeGun(w, new Rng(2), def('gun.maple_m4'), 0.5).gun);
+  stow(w, me, makeGun(w, new Rng(2), def('gun.maple_m4'), 0.5).gun.mag, { packFirst: true });
   me.intent.aimX = 50;
   me.intent.aimY = 10;
   for (let k = 0; k < 40; k++) w.step();

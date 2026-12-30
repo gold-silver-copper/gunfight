@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { Rng } from '../src/core/rng.js';
 import { ITEMS, spec } from '../src/data/catalogue.js';
 import { World } from '../src/sim/world.js';
-import { hold } from '../src/sim/items.js';
+import { hold, stow } from '../src/sim/items.js';
 import { issue, makeGun } from '../src/sim/loadout.js';
 import { hurt } from '../src/sim/health.js';
 
@@ -22,7 +22,11 @@ function someone(gun) {
   issue(w, me, 'operator', { rng });
   me.slots.forEach((i) => i && w.items.drop(i));
   if (me.hands) w.items.drop(me.hands);
-  if (gun) hold(w, me, makeGun(w, rng, spec({ def: gun }), 0.5).gun);
+  if (gun) {
+    const one = makeGun(w, rng, spec({ def: gun }), 0.5), spare = makeGun(w, rng, spec({ def: gun }), 0.5).gun.mag;
+    hold(w, me, one.gun);
+    stow(w, me, spare ?? w.items.make(one.ammo.id, { n: 8 }), { packFirst: true });
+  }
   me.intent.aimX = 30;
   me.intent.aimY = 10;
   for (let k = 0; k < 40; k++) w.step();
@@ -90,10 +94,11 @@ film('06-goes-down', RIFLE, 1.1, (w, me) => { me.state = 'down'; me.hp = 15; });
 film('07-crawl', RIFLE, 2.4, (w, me) => { me.state = 'down'; me.hp = 15; go(me, 1); });
 film('08-gets-up', RIFLE, 2, (w, me, t) => { me.state = t < 0.8 ? 'down' : 'up'; me.hp = t < 0.8 ? 15 : 90; });
 film('09-reload-rifle', RIFLE, 2.8, (w, me, t) => { if (t < 0.01) me.hands.mag.rounds = []; once(me, t, 0.1, { do: 'reload' }); });
-if (PISTOL) film('10-reload-pistol', PISTOL, 2.6, (w, me, t) => once(me, t, 0.1, { do: 'reload' }));
-if (PUMP) film('11-shells', PUMP, 1.7, (w, me, t) => once(me, t, 0.1, { do: 'reload' }));
+if (PISTOL) film('10-reload-pistol', PISTOL, 2.6, (w, me, t) => { if (t < 0.01) me.hands.mag.rounds = []; once(me, t, 0.1, { do: 'reload' }); });
+if (PUMP) film('11-shells', PUMP, 1.7, (w, me, t) => { if (t < 0.01) me.hands.rounds = me.hands.rounds.slice(0, 1).map(([a]) => [a, 1]); once(me, t, 0.1, { do: 'reload' }); });
 film('12-turn', RIFLE, 1.2, (w, me) => { me.intent.aimX = me.x - 20; me.intent.aimY = me.y + 1; });
-film('13-hit', RIFLE, 0.7, (w, me, t) => { if (t < 0.01) hurt(w, me, { damage: 34, part: 'torso', dx: -1, dy: 0 }); });
-if (BOLT) film('14-bolt', BOLT, 1.4, (w, me, t) => { me.intent.trigger = t > 0.05 && t < 0.12; });
+film('13-hit', RIFLE, 0.5, (w, me, t) => { if (t < 0.01) hurt(w, me, { damage: 34, part: 'torso', dx: -1, dy: 0 }); });
+if (BOLT) film('14-bolt', BOLT, 0.7, (w, me, t) => { me.intent.trigger = t > 0.05 && t < 0.12; });
+if (PUMP) film('16-pump', PUMP, 0.7, (w, me, t) => { me.intent.trigger = t > 0.05 && t < 0.12; });
 film('15-put-away', RIFLE, 1.4, (w, me, t) => once(me, t, 0.1, { do: 'putAway' }));
 console.log(`filmed to ${out}; ${PISTOL} ${PUMP} ${BOLT}`);

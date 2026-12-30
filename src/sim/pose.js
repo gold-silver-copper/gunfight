@@ -16,13 +16,13 @@ const STANCE = [[[0.05, 0.12], [-0.05, -0.12]], [[0.2, 0.12], [-0.3, -0.14]]];
 /** How a gun is held while it is worked on, against how it is aimed: ahead, left, up (m), pitch, yaw, roll. */
 const AIMED = [0, 0, 0, 0, 0, 0], OPENED = [-0.03, 0.02, 0, 0.35, 0.25, 0.5], RAISED = [-0.12, 0.03, 0.04, 0.5, 0.15, 0.35];
 const BROKEN = [-0.02, 0.02, -0.06, -0.55, 0.2, 0.2], LOWERED = [-0.1, 0, -0.2, -0.7, 0.1, 0], SLUNG = [-0.2, -0.05, -0.32, -0.9, -0.2, 0];
-/** Working the action takes this long after a fresh feed, following a throw through this long (s). */
-const AFTER = { bolt: 0.32, throw: 0.3 };
+/** How long what follows a thing lasts: the action worked after a fresh feed, a throw followed through, a pump or a bolt after a shot (s). */
+const AFTER = { bolt: 0.32, throw: 0.3, cycle: 0.42 };
 
 const spring = (n = 3) => ({ x: new Array(n).fill(0), v: new Array(n).fill(0) });
 const fresh = () => ({
   vx: 0, vy: 0, set: false, hip: spring(), neck: spring(), head: spring(), gun: spring(6), handL: spring(), handR: spring(),
-  feet: [0, 1].map(() => ({ x: 0, y: 0, z: 0, fx: 0, fy: 0, s: -1 })), after: null, last: null, t: 0, held: null,
+  feet: [0, 1].map(() => ({ x: 0, y: 0, z: 0, fx: 0, fy: 0, s: -1 })), after: null, last: null, t: 0, held: null, next: 0,
 });
 
 /** Draws a weight toward a place: `k` how hard, `z` how soon it stops swinging. At once when no time passes. */
@@ -78,26 +78,29 @@ function bend(s, e, l1, l2, hint) {
 }
 
 /**
- * Moves the feet on by a step. While walking each swings for one half of the
- * legs' clock and stands for the other; at rest one is put right at a time,
- * once the body has turned or drifted off it.
+ * Moves the feet on by a step. Walking, each swings for one half of the legs'
+ * clock and stands for the other; running it stands for less, and for a moment
+ * neither is down. At rest one is put right at a time, once the body has
+ * turned or drifted off it.
  */
 function step(world, p, b, low, dt) {
   const c = Math.cos(p.face), s = Math.sin(p.face), go = Math.hypot(p.vx, p.vy), walks = p.speed > 0.3 && go > 0.1;
-  const long = p.speed > 4 ? 1.25 : p.speed > 1.6 ? 0.8 : 0.55, ahead = walks ? Math.min(0.42, long / 2) / go : 0;
+  const long = p.speed > 4 ? 1.25 : p.speed > 1.6 ? 0.8 : 0.55, stands = 1 - 0.5 * clamp((p.speed - 2.5) / 2.5, 0, 1), ahead = walks ? (stands * long * 0.46) / go : 0;
   b.feet.forEach((f, k) => {
     const from = STANCE[0][k], to = STANCE[1][k], at = lerp(from[0], to[0], low), side = lerp(from[1], to[1], low);
     const x = p.x + c * at - s * side + p.vx * ahead, y = p.y + s * at + c * side + p.vy * ahead;
     const other = b.feet[1 - k], off = Math.hypot(f.x - x, f.y - y);
-    if (dt === 0 || off > 1.3) return void Object.assign(f, { x, y, z: 0, s: -1 });
-    const clock = (((p.phase / Math.PI + k) % 2) + 2) % 2;
-    if (f.s < 0 && (walks ? clock < 0.85 : off > 0.13 && other.s < 0)) Object.assign(f, { fx: f.x, fy: f.y, s: 0 });
+    if (dt === 0 || off > 1.8) return void Object.assign(f, { x, y, z: 0, s: -1 });
+    // How far through its swing a foot should be: under nought it stands.
+    const clock = (((p.phase / Math.PI + k) % 2) + 2) % 2, due = ((clock < 1 ? clock + 2 : clock) - 1 - stands) / (2 - stands);
+    if (f.s < 0 && (walks ? due >= 0 && due < 0.8 : off > 0.13 && other.s < 0)) Object.assign(f, { fx: f.x, fy: f.y, s: 0 });
     if (f.s < 0) return;
-    f.s = walks ? (clock < 1 ? Math.max(f.s, clock) : 1) : f.s + dt / 0.2;
-    const t = smooth(clamp(f.s, 0, 1));
+    f.s = walks ? (due >= 0 ? Math.max(f.s, due) : 1) : f.s + dt / 0.2;
+    const q = clamp(f.s, 0, 1), t = lerp(q, smooth(q), 0.5);
     f.x = lerp(f.fx, x, t);
     f.y = lerp(f.fy, y, t);
-    f.z = Math.sin(Math.PI * clamp(f.s, 0, 1)) * Math.min(0.2, 0.04 + p.speed * 0.028);
+    // Highest early on, as the heel comes up behind.
+    f.z = Math.sin(Math.PI * q ** 0.7) * Math.min(0.36, 0.05 + p.speed * 0.05) * (1 - 0.5 * low);
     if (f.s < 1) return;
     // Down it comes, and the body feels it.
     f.s = -1;
@@ -116,6 +119,21 @@ function holding(p, d) {
     case 'treat': case 'load': case 'carry': return LOWERED;
     default: return AIMED;
   }
+}
+
+/** A blow of so much speed (m/s) along (dx, dy): the knees give, the chest folds, the gun is knocked off. */
+export function jolt(p, dx, dy, v) {
+  const b = p.body;
+  if (!b) return;
+  const side = dy * Math.cos(p.face) - dx * Math.sin(p.face);
+  b.hip.v[2] -= v * 0.28;
+  b.neck.v[0] += dx * v * 0.3;
+  b.neck.v[1] += dy * v * 0.3;
+  b.neck.v[2] -= v * 0.34;
+  b.head.v[2] -= v * 0.3;
+  b.gun.v[2] -= v * 0.3;
+  b.gun.v[3] -= v * 1.3;
+  b.gun.v[4] += side * v * 1.6;
 }
 
 /**
@@ -139,6 +157,8 @@ export function pose(world, p, dt = 0) {
     if (b.last === 'reload' || b.last === 'shells') b.after = { kind: 'bolt', t: 0 };
     if (b.last === 'cook' || b.last === 'toss') b.after = { kind: 'throw', t: 0 };
   } else if (b.last === 'cook' && t.kind !== 'cook') b.after = { kind: 'throw', t: 0 };
+  if ((d?.action === 'pump' || d?.action === 'bolt') && (p.hands.next ?? 0) > b.next && dt > 0) b.after = { kind: 'cycle', t: 0 };
+  b.next = p.hands?.next ?? 0;
   if (b.after && (b.after.t += dt) > AFTER[b.after.kind]) b.after = null;
   if ((p.hands?.id ?? null) !== b.held) {
     // Fresh from the sling or a pocket: it comes up from there.
@@ -201,7 +221,7 @@ export function pose(world, p, dt = 0) {
   }
 
   // The hands: to what is held and what is done with it, or free.
-  const h = p.held, belt = at(0.1, 0.2 - lean, Math.max(0.1, shZ - 0.42)), busy = smooth(clamp(p.reachIn, 0, 1)), floor = Math.sin(Math.PI * down);
+  const h = p.held, belt = at(0.1, 0.2 - lean, Math.max(0.1, shZ - 0.42)), busy = smooth(clamp(p.reachIn, 0, 1)), floor = Math.min(1, 1.7 * Math.sin(Math.PI * down));
   let right, left;
   p.carry = null;
   if (h) {
@@ -241,12 +261,12 @@ export function pose(world, p, dt = 0) {
     else if (t) does = belt;
     if (does) left = mix(support, does, t.kind === 'reload' || t.kind === 'rack' || t.kind === 'mode' ? 1 : busy);
     else if (b.after?.kind === 'bolt') left = through(b.after.t / AFTER.bolt, [[0, bolt], [0.4, drawn], [0.55, bolt], [1, support]]);
-    else if ((d?.action === 'pump' || d?.action === 'bolt') && !p.hands.cocked && p.hands.next > world.time) {
+    else if (b.after?.kind === 'cycle') {
       // Worked between shots: the fore-end by the left hand, a bolt by the right.
-      const q = clamp((1 - (p.hands.next - world.time) / d.every - 0.25) / 0.75, 0, 1);
+      const q = clamp((b.after.t / AFTER.cycle - 0.2) / 0.8, 0, 1);
       if (d.action === 'pump') left = on(h.support - 0.13 * Math.sin(Math.PI * q), 0, -0.04);
       else right = through(q, [[0, grip], [0.3, on(0.04, -0.03, 0.05)], [0.55, on(-0.07, -0.03, 0.05)], [0.75, on(0.04, -0.03, 0.05)], [1, grip]]);
-    } else if (p.state === 'down' && p.speed > 0.05) left = at(0.4 + swing * 0.2, 0.22, 0.07 + Math.max(0, Math.cos(p.phase)) * 0.05);
+    } else if (p.state === 'down' && down > 0.6 && p.speed > 0.05) left = at(0.4 + swing * 0.2, 0.22, 0.07 + Math.max(0, Math.cos(p.phase)) * 0.05);
     if (floor > 0 && !does) left = mix(left, at(0.32, 0.24, 0.07), floor);
     if (use(p, 'armL') < 0.2) left = at(0.02, 0.24, Math.max(0.08, shZ - 0.5));
     p.hold = { at: grip, dir: X, turn: face, roll: g[5], muzzle, yaw, pitch: aim };
