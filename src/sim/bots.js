@@ -39,7 +39,7 @@ export function think(world) {
     const m = p.mind;
     if (!m || p.state === 'dead') continue;
     if ((world.steps + k) % EVERY === 0) mind(world, p, m);
-    if (p.intent.trigger && !fair(world, p)) p.intent.trigger = false;
+    if (p.intent.trigger && !fair(world, p) && !smoking(p)) p.intent.trigger = false;
   }
 }
 
@@ -54,6 +54,9 @@ export function fair(world, p) {
   if (!world.player || p.team === 'player') return true;
   return pictured(world, p, -1.5) && (p.shown ?? 0) > 0.08;
 }
+
+/** Whether it is smoke they hold, which hurts nobody and may be thrown from anywhere. */
+const smoking = (p) => !!p.hands && !!spec(p.hands).smoke;
 
 const enemies = (world, p) => world.people.filter((o) => o.team !== p.team && o.state !== 'dead' && !o.surrendered);
 const friends = (world, p) => world.people.filter((o) => o !== p && o.team === p.team && o.mind);
@@ -590,8 +593,9 @@ function throwAt(world, p, m, d, age) {
   const f = m.foe;
   if (live) {
     if (p.task) return true;
-    const smoke = !!spec(held).smoke;
-    if (smoke ? d < 2 : d < 9.5) {
+    const smoke = smoking(p);
+    // Too near, or not to be thrown from here: away with it, not stood with.
+    if (smoke ? d < 2 : d < 9.5 || !fair(world, p)) {
       p.intent.act = { do: 'putAway' };
       return true;
     }
@@ -604,7 +608,7 @@ function throwAt(world, p, m, d, age) {
     }
     return true;
   }
-  if (p.task || age > 6 || d < 10 || d > 25 || world.time - m.threwAt < 15 || !world.rng.chance(0.33 * STEP)) return false;
+  if (p.task || age > 6 || d < 10 || d > 25 || world.time - m.threwAt < 15 || !fair(world, p) || !world.rng.chance(0.33 * STEP)) return false;
   if (friends(world, p).some((o) => o.state === 'up' && apart(o, f) < 13)) return false;
   if (!lobClears(world, p, f, d)) return false;
   return takeGrenade(world, p, (g) => g.blast);

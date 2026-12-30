@@ -238,12 +238,12 @@ for (const seed of [3, 4, 7]) {
     test.setTimeout(200_000);
     const errors = watch(page);
     await light(page);
-    await page.goto(`/?here&weather=sun&seed=${seed}`);
+    await page.goto(`./?here&weather=sun&seed=${seed}`);
     await steps(page, 5);
     await shot(page, `district-${seed}-start`);
     // From above and whole: what was laid, not how it is played.
     await page.evaluate(async () => {
-      const { app } = globalThis.gunfight, w = app.far.host.session.world, { plan } = await import('/src/ui/plan.js'), s = app.far.host.session;
+      const { app } = globalThis.gunfight, w = app.far.host.session.world, { plan } = await import(new URL('src/ui/plan.js', document.baseURI).href), s = app.far.host.session;
       const c = plan({ g: { arrived: s.g.start, exit: s.g.exit }, world: w, today: {} }, '');
       const x = c.getContext('2d');
       x.fillStyle = '#d5402f';
