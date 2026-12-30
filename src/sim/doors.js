@@ -93,6 +93,8 @@ export function hitDoor(world, d, i, k, energy, by = null) {
   if (broke === 0) return;
   d.lost += broke;
   d.version++;
+  // Light and looks go through the hole.
+  world.sightVersion++;
   const a = leafAngle(d);
   const x = d.x + (Math.cos(a) * i) / RES, y = d.y + (Math.sin(a) * i) / RES;
   world.emit({ kind: 'broke', x, y, z: k / RES, m: d.m, count: broke, push: [0, 0, 0], by });

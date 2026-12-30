@@ -562,8 +562,9 @@ test('a crowd with torches at night is drawn without lights going missing, and w
     w.people.filter((p) => p !== me).slice(0, 40).forEach((p, k) => {
       const at = w.nav.near(me.x + 3 + (k % 8) * 1.6, me.y - 5 + Math.floor(k / 8) * 2.2, 4) ?? [p.x, p.y];
       p.mind = null;
-      Object.assign(p, { x: at[0], y: at[1], torch: true, face: k });
+      Object.assign(p, { x: at[0], y: at[1], torch: true, face: Math.atan2(me.y - at[1], me.x - at[0]) });
     });
+    w.addLamp(me.x + 1, me.y + 1, { kind: 'warm', on: true });
   });
   await steps(page, 20);
   const cost = await page.evaluate(() => {
@@ -571,13 +572,16 @@ test('a crowd with torches at night is drawn without lights going missing, and w
     fx.light(w.player.x + 2, w.player.y, 4, [1, 1, 1], 4, 9);
     let n = 0;
     for (let k = 0; k < 60; k++) { const t = performance.now(); n = r.shine(w, fx, camera); times.push(performance.now() - t); }
-    const lights = r.lights.data, flash = Array.from({ length: n }, (_, i) => [lights[i * 12], lights[i * 12 + 1]]).some(([x, y]) => Math.hypot(x - w.player.x - 2, y - w.player.y) < 0.1);
+    const { data } = r.lights, me = w.player, near = (a, b) => Array.from({ length: n }, (_, i) => i * 12).some((i) => Math.hypot(data[i] - me.x - a, data[i + 1] - me.y - b) < 0.15);
+    const flash = near(2, 0), lamp = near(1, 1);
     times.sort((a, b) => a - b);
-    return { half: times[30], worst: times[59], n, flash, torches: w.people.filter((p) => p.torch).length };
+    return { half: times[30], worst: times[59], n, flash, lamp, torches: w.people.filter((p) => p.torch).length };
   });
   console.log(`NIGHT ${cost.torches} torches: ${cost.n} lights worked out in ${cost.half.toFixed(2)} ms, worst ${cost.worst.toFixed(2)}`);
   await shot(page, 'night-crowd');
   expect(cost.flash).toBe(true);
+  expect(cost.lamp).toBe(true);
+  expect(cost.n).toBeGreaterThan(12);
   expect(cost.n).toBeLessThanOrEqual(40);
   expect(errors).toEqual([]);
 });

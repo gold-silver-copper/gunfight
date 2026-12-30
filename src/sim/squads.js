@@ -254,7 +254,7 @@ function fallBack(world, q, up) {
 
 /** Whoever is furthest from the trouble gets behind something and calls. It can be heard, seen, and stopped. */
 function startCall(world, q, up) {
-  const free = up.filter((p) => !p.task && !p.mind.fleeing && p.suppressed < 0.1 && world.time > p.mind.shakenUntil && p.mind.order?.do !== 'breach');
+  const free = up.filter((p) => !p.task && !(p.stagger > 0) && !(p.toppled > 0) && !p.mind.fleeing && p.suppressed < 0.1 && world.time > p.mind.shakenUntil && p.mind.order?.do !== 'breach');
   if (free.length === 0 || helpers(world, q).length === 0) return;
   const p = free.reduce((a, b) => (apart(b, q.news) > apart(a, q.news) ? b : a));
   // Ended here, and not by its own time.

@@ -155,11 +155,28 @@ test('a journey keeps the hands at the door, then the grenade on it', () => {
 test('a rigged door is taken off only from the side it hangs on', () => {
   const { world, me, door, item } = rig();
   run(world, 95);
-  me.x = 8;
+  // Round to the blind side, and facing it.
+  Object.assign(me, { x: 7.8, face: Math.PI });
+  Object.assign(me.intent, { aimX: 0, aimY: 10 });
+  assert.equal(world.doorNear(me), door);
   me.intent.act = { do: 'interact' };
   world.step();
   assert.notEqual(me.task?.kind, 'unrig');
-  assert.ok(door.grenade === item || world.thrown.some((t) => t.item === item));
+  run(world, 20);
+  assert.ok(Math.abs(door.swing) > 0.35 && world.thrown.some((t) => t.item === item), 'it did not swing and set it off');
+});
+
+test('wherever a door can be reached from, it can be rigged from', () => {
+  const world = new World({ w: 20, h: 20, seed: 4 });
+  hang(world, { x: 7, y: 9.5, a: Math.PI / 2, length: 1 });
+  world.ready();
+  const me = world.add({ team: 'player', x: 6.5, y: 11.3, player: true, face: -1.2 });
+  Object.assign(me.intent, { aimX: 7.2, aimY: 9.4 });
+  hold(world, me, world.items.make('grenade.frag'));
+  assert.ok(world.doorNear(me));
+  me.intent.act = { do: 'interact' };
+  run(world, 90);
+  assert.ok(world.doors[0].grenade, 'begun and broken off');
 });
 
 test('creeping through a door is quiet wherever it is pushed, and running is not', () => {

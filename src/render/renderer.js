@@ -9,7 +9,7 @@ import { boxes, rotate } from '../sim/bodies.js';
 import { drift, spread, thickness } from '../sim/blasts.js';
 import { along, leafAngle, sideOf } from '../sim/doors.js';
 import { eyeHeight } from '../sim/people.js';
-import { BEAM, HALF_BEAM, outline, outlook, torchAt, torchesFor } from '../sim/sight.js';
+import { BEAM, HALF_BEAM, LAMPLIGHT, outline, outlook, torchAt, torchesFor } from '../sim/sight.js';
 import { Target, program, rgb, texture } from './gl.js';
 import { BOX_F, BOX_V, FINAL, FULL, LIGHT_F, LIGHT_V, PUFF_F, PUFF_V, VOXELS } from './shaders.js';
 import { Marks } from './marks.js';
@@ -356,14 +356,21 @@ export class Renderer {
       add(x, y, BEAM, [1, 0.96, 0.84], 1.5, p.face, HALF_BEAM, cast(x, y, z, BEAM, p.face, HALF_BEAM + 0.1));
     };
     const { on, others } = torchesFor(world, cam, TORCHES), me = world.player;
-    for (const p of on) beam(p);
+    // What lights the player comes before all else: lamps, then torches. Of a great many on them at once the nearest will do.
+    this.lamps(world, me ? world.lamps.filter((l) => l.on && apart(l, me) < 7) : [], cam, add);
+    for (const p of on.slice(0, ROWS / 2)) beam(p);
     for (const l of fx.lights) add(l.x, l.y, l.reach, l.colour, (fx.calm ? 0.45 : 1.7) * (1 - l.age / l.life), 0, 9, cast(l.x, l.y, l.z, l.reach));
-    let budget = 5;
-    // Those that may light the player before any other.
-    const from = (l) => (me && apart(l, me) < 7 ? -1 : apart(l, cam));
-    const lamps = world.lamps.filter((l) => l.on).sort((a, b) => from(a) - from(b));
+    this.lamps(world, world.lamps.filter((l) => l.on && !(me && apart(l, me) < 7)).sort((a, b) => apart(a, cam) - apart(b, cam)).slice(0, 30), cam, add);
+    // A crowd's torches come last, and not all of them: they would leave no room for anything else.
+    for (const p of others) beam(p);
+    return n;
+  }
+
+  /** Lamps, each with the shadows kept for it, worked out afresh a few at a time. */
+  lamps(world, lamps, cam, add) {
     const day = world.sky.daylight;
-    for (const l of lamps.slice(0, 30)) {
+    let budget = 5;
+    for (const l of lamps) {
       const reach = 7.5;
       if (Math.abs(l.x - cam.x) > cam.hw + reach || Math.abs(l.y - cam.y) > cam.hh + reach) continue;
       let row = this.lampRows.get(l.id);
@@ -371,13 +378,10 @@ export class Renderer {
         if (row) budget--;
         else this.lampRows.set(l.id, (row = { data: new Float32Array(RAYS) }));
         row.version = world.sightVersion;
-        outline(world, l.x, l.y, 1.95, reach, row.data);
+        outline(world, l.x, l.y, LAMPLIGHT, reach, row.data);
       }
       add(l.x, l.y, reach, LAMPS[l.kind] ?? LAMPS.warm, lerp(0.75, 0.08, day) * l.power, 0, 9, (out) => out.set(row.data));
     }
-    // A crowd's torches come last, and not all of them: they would leave no room for anything else.
-    for (const p of others) beam(p);
-    return n;
   }
 
   smoke(world, fx) {

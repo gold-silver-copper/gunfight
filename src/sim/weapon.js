@@ -347,7 +347,7 @@ function rack(world, p, gun) {
 function task(world, p, dt) {
   const t = p.task, it = t.item;
   const door = t.door && world.doors.find((d) => d.id === t.door);
-  if (t.door && (doorTask(p, door) !== t.kind || apart(p, t.target) > 1.4 || (door.grenade ?? p.hands) !== it)) {
+  if (t.door && (doorTask(p, door) !== t.kind || apart(p, t.target) > 1.45 || (door.grenade ?? p.hands) !== it)) {
     p.task = null;
     return;
   }

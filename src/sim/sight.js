@@ -22,13 +22,16 @@ function dayAt(world, x, y) {
   return clamp(s.daylight * (1 - 0.35 * s.cloud), 0, 1) * (s.indoors || world.roofed(x, y) ? 0.2 : 1);
 }
 
+/** Lamplight goes level at this height (m): so it is drawn, and so it finds people. */
+export const LAMPLIGHT = 1.95;
+
 /** How bright it is at a place, 0 dark to 1 a clear day. */
 export function lightAt(world, x, y) {
   let l = dayAt(world, x, y);
   for (const p of world.lamps) {
     if (!p.on) continue;
     const d = Math.hypot(p.x - x, p.y - y);
-    if (d < 6.5 && 0.26 * p.power * (1 - d / 8) > l && world.clearLine(x, y, 1.6, p.x, p.y, p.z - 0.12)) l = Math.max(l, 0.26 * p.power * (1 - d / 8));
+    if (d < 6.5 && 0.26 * p.power * (1 - d / 8) > l && world.clearLine(p.x, p.y, LAMPLIGHT, x, y, LAMPLIGHT)) l = Math.max(l, 0.26 * p.power * (1 - d / 8));
   }
   return l;
 }
@@ -58,7 +61,8 @@ export function torchesFor(world, cam, most) {
     if (p === me || (me && lights(world, p, me))) on.push(p);
     else if (apart(p, cam) <= cam.hw + BEAM) others.push(p);
   }
-  return { on, others: others.sort((a, b) => apart(a, cam) - apart(b, cam)).slice(0, Math.max(0, most - on.length)) };
+  const near = (at) => (a, b) => apart(a, at) - apart(b, at);
+  return { on: me ? on.sort(near(me)) : on, others: others.sort(near(cam)).slice(0, Math.max(0, most - on.length)) };
 }
 
 /** Whether a person can be made out however dark it is round them: by a torch, their own or another's, or a shot just now. */

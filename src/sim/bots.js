@@ -480,18 +480,23 @@ function coverSpot(world, p, m, retreat) {
   return best;
 }
 
+/** Makes for cover from whoever is known of, or straight away from them where there is none. Returns whether they are in it. */
+function getAway(world, p, m, pace) {
+  const f = m.foe, spot = coverSpot(world, p, m, true);
+  if (spot && apart(spot, p) <= 0.4) return true;
+  if (spot) go(world, p, m, spot.x, spot.y, pace);
+  else {
+    const a = Math.atan2(p.y - f.y, p.x - f.x), to = world.nav.near(p.x + Math.cos(a) * 7, p.y + Math.sin(a) * 7, 3);
+    if (to) go(world, p, m, to[0], to[1], 'run');
+  }
+  return false;
+}
+
 function fallBack(world, p, m, pinned) {
   m.plan = 'back';
   const f = m.foe, i = p.intent;
   face(p, f.x, f.y);
-  const spot = coverSpot(world, p, m, true);
-  if (spot && apart(spot, p) > 0.4) go(world, p, m, spot.x, spot.y, pinned ? 'walk' : 'run');
-  else if (!spot) {
-    const a = Math.atan2(p.y - f.y, p.x - f.x);
-    const to = world.nav.near(p.x + Math.cos(a) * 7, p.y + Math.sin(a) * 7, 3);
-    if (to) go(world, p, m, to[0], to[1], 'run');
-  }
-  i.stance = pinned || (spot && apart(spot, p) <= 0.4) ? 'crouch' : 'stand';
+  i.stance = getAway(world, p, m, pinned ? 'walk' : 'run') || pinned ? 'crouch' : 'stand';
   if (!canFight(world, p)) smokeOut(world, p, m, 0.3);
 }
 
@@ -565,12 +570,11 @@ function breach(world, p, m, o) {
 
 /** Calls for others from behind whatever there is, gun down, saying so first. */
 function callIn(world, p, m) {
-  const spot = coverSpot(world, p, m, true), o = m.order;
+  const o = m.order;
   m.plan = 'call';
   if (o && !o.said) o.said = shout(world, p, 'call', null, true);
   face(p, m.foe.x, m.foe.y);
-  p.intent.stance = 'crouch';
-  if (spot && apart(spot, p) > 0.4) go(world, p, m, spot.x, spot.y, 'run');
+  p.intent.stance = getAway(world, p, m, 'run') ? 'crouch' : 'stand';
 }
 
 /** Does a squad's bidding toward a foe out of sight. Returns whether there was any. */

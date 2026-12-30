@@ -34,18 +34,19 @@ export class Days extends Journey {
     return { left, right };
   }
 
+  /** What can be done here. A key is named by what it does, for the page to say as it is bound. */
   prompt() {
     const { me } = this, at = this.at(), post = this.g.post;
     if (at === 'out') {
       if (!this.met) return `NOT YET: ${order(this.today).toUpperCase()}`;
       const left = this.standing, open = openWounds(me), cost = nightCost(me.hp, open);
-      return `[F] LEAVE${left > 0 ? `   ${left} LEFT STANDING` : ''}${open > 0 ? `   ${open} OPEN ${open === 1 ? 'WOUND' : 'WOUNDS'}, ${cost} HP BY MORNING` : ''}`;
+      return `[use] LEAVE${left > 0 ? `   ${left} LEFT STANDING` : ''}${open > 0 ? `   ${open} OPEN ${open === 1 ? 'WOUND' : 'WOUNDS'}, ${cost} HP BY MORNING` : ''}`;
     }
-    if (at) return `[F] STAIRS ${at.startsWith('up') ? 'UP' : 'DOWN'}`;
+    if (at) return `[use] STAIRS ${at.startsWith('up') ? 'UP' : 'DOWN'}`;
     if (post && this.post !== 'saved' && this.post !== 'lost') {
       const d = apart(post, me);
       if (this.post === 'calling') return `HOLD THE POST   ${Math.max(0, 5 - (this.dayClock - this.postAt)).toFixed(1)}`;
-      if (d < 2) return '[F6] CALL FROM THE FIELD POST   IT WILL BE HEARD';
+      if (d < 2) return '[call] CALL FROM THE FIELD POST   IT WILL BE HEARD';
       if (d < 9 && this.world.clearLine(me.x, me.y, 1.6, post.x, post.y, 0.8)) return 'FIELD POST';
     }
     return '';

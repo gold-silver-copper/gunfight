@@ -279,7 +279,7 @@ export class World {
     const d = this.doorNear(p), kind = doorTask(p, d);
     if (kind) {
       const item = d.grenade ?? p.hands;
-      p.task = { kind, item, door: d.id, target: along(d, 0.5), t: 0, time: kind === 'rig' ? 1.2 : 1, slow: 0.4 };
+      p.task = { kind, item, door: d.id, target: along(d, 0.6), t: 0, time: kind === 'rig' ? 1.2 : 1, slow: 0.4 };
       if (kind === 'rig') this.sound(p, 'handled', 1.15, { what: 'selector', db: 52 });
       return;
     }

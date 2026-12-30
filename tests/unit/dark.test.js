@@ -7,7 +7,7 @@ import { hang } from '../../src/sim/doors.js';
 import { MAT } from '../../src/sim/materials.js';
 import { hold } from '../../src/sim/items.js';
 import { makeGun } from '../../src/sim/loadout.js';
-import { BEAM, HALF_BEAM, hidden, lights, outline, shows, sightOf, torchAt, torchesFor } from '../../src/sim/sight.js';
+import { BEAM, HALF_BEAM, LAMPLIGHT, hidden, lights, outline, shows, sightOf, torchAt, torchesFor } from '../../src/sim/sight.js';
 import { def } from '../../src/data/catalogue.js';
 import { Rng } from '../../src/core/rng.js';
 import { SKIES } from '../../src/map/ground.js';
@@ -240,7 +240,7 @@ test('every torch on the player is drawn, however many are nearer the camera, an
   w.ready();
   w.sky = { ...w.sky, daylight: 0, cloud: 0, fog: 0, rain: 0, snow: 0 };
   const me = w.add({ team: 'player', x: 18, y: 14, player: true, face: 0 }), crowd = Array.from({ length: 20 }, (_, k) => w.add({ team: 'hostile', x: 21 + (k % 5), y: 8 + Math.floor(k / 5) * 2, face: Math.PI }));
-  const far = w.add({ team: 'hostile', x: 18, y: 31, face: -Math.PI / 2 });
+  const far = w.add({ team: 'hostile', x: 21, y: 30, face: Math.atan2(-16, -3) });
   for (const p of crowd) p.torch = true;
   const seen = (cam) => { const { on, others } = torchesFor(w, { hw: 16, hh: 10, ...cam }, 12); return [on, others]; };
   assert.equal(hidden(w, me), true, 'lit through a wall');
@@ -255,7 +255,24 @@ test('every torch on the player is drawn, however many are nearer the camera, an
   // What is drawn of a beam reaches the player just when it is on them.
   for (const p of [...crowd, far]) {
     const { x, y, z } = torchAt(p), row = outline(w, x, y, z, BEAM, new Float32Array(256), p.face, HALF_BEAM), a = Math.atan2(me.y - y, me.x - x);
-    const reaches = row[Math.round(((a + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 256) % 256] >= Math.hypot(me.x - x, me.y - y) - 0.1;
+    // As the shader reads it.
+    const reaches = row[Math.floor(((a + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 256) % 256] + 0.16 >= Math.hypot(me.x - x, me.y - y);
     assert.equal(lights(w, p, me), reaches, `one at ${p.x}, ${p.y}`);
+  }
+  far.face += HALF_BEAM + 0.03;
+  assert.equal(lights(w, far, me), false, 'lit from beside the beam');
+});
+
+test('a lamp finds people over and behind a low wall just as it is drawn', () => {
+  for (const [high, lit] of [[1.8, true], [2.1, false]]) {
+    const w = new World({ w: 30, h: 20, seed: 4 });
+    w.vox.box(12, 0, 0, 12.2, 20, high, MAT.brick);
+    w.ready();
+    w.sky = { ...w.sky, daylight: 0, cloud: 0, fog: 0, rain: 0, snow: 0 };
+    w.addLamp(14, 10, { kind: 'warm', on: true });
+    const me = w.add({ team: 'player', x: 11, y: 10, player: true });
+    const row = outline(w, 14, 10, LAMPLIGHT, 7.5, new Float32Array(256));
+    assert.equal(row[128] + 0.16 >= 3, lit, `${high} m, as drawn`);
+    assert.equal(hidden(w, me), !lit, `${high} m, as it finds them`);
   }
 });
