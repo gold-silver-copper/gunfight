@@ -22,8 +22,8 @@ A state is one of these. Only a passing check in CI makes something verified.
 - **partial**: some of it is written; what is missing is named
 - **missing**: not started
 
-States and measurements below are from the CI run of `96d964e`, the last seen to
-pass whole, unless they say otherwise.
+States and measurements below are from the CI run of `96d964e`, unless they say
+otherwise. What has been added since is under "Beyond the reference".
 
 | Area | State | Evidence, or what is missing |
 |---|---|---|
@@ -72,7 +72,31 @@ are not a like-for-like comparison.
 | Fallen matter becomes solid matter again | deleted within 6 s | yes, tested | passes |
 | Optics lengthen the look | no effect on the camera | yes | not yet |
 
+## Beyond the reference
+
+Each is checked by the named test in CI.
+
+| What | Checked by |
+|---|---|
+| A quick fight is one district held by squads that share what they know, pin, flank, search, breach thin walls and call for help | `tests/unit/fights.test.js` |
+| Nobody in a fight stands still for 25 seconds, by day or night, whether the player moves, holds a place or hides | `tools/still.mjs` |
+| A radio post, an armoury and an aid post to take in any order, and a last stand in whichever is last | `tests/unit/fights.test.js`, measured by `tools/stakes.mjs` |
+| A call for help takes time and can be stopped | `tests/unit/fights.test.js` |
+| Grenades rigged to doors | `tests/unit/doors.test.js` |
+| Lamps shot out, and darkness that hides whoever stands in it, by one rule for both sides | `tests/unit/dark.test.js` |
+| Dust from broken masonry hides people for a while | `tests/unit/matter.test.js` |
+| Bodies with weight: planted feet, reloads that are seen, people knocked back, to a knee and flat | `tests/unit/pose.test.js`, `tests/unit/people.test.js` |
+| How one died, replayed from above | `tests/unit/death.test.js` |
+| The player's own looks | `tests/unit/looks.test.js` |
+
+How hard a last stand is for a person is not known: `tools/stakes.mjs` plays it
+with one who cannot die, and compares one place with another.
+
 ## Chosen differences
+
+- Squads hold the days of a journey as well. In runs by the tests' own player of
+  all ten days, twelve of each, 72 of 120 ended in death in the first release
+  and 97 of 120 since.
 
 - An emptied gun that is reloaded chambers itself. The reference needs a key
   that is easy to miss.
@@ -84,4 +108,5 @@ are not a like-for-like comparison.
 ## Decisions for the owner
 
 - Loading after death stays, as in the reference. Should one life mean one life?
+- Whether a journey should be as hard as squads have made it.
 - Which licence the code is published under. None is granted yet.
