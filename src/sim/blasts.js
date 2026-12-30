@@ -12,7 +12,7 @@ import { eyeHeight } from './people.js';
 
 const FASTEST = 17;
 /** Bricks all blasts together strike in one step: what is further off goes a step or two later. */
-const A_STEP = 150;
+const A_STEP = 75;
 
 /** The launch that carries a throw from the hand to a point: { v, up }. */
 export function lob(reach, low = false) {

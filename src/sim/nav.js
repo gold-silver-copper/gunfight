@@ -184,8 +184,8 @@ export class Nav {
     const g = gx + w * gy;
     const guess = (i) => {
       const dx = Math.abs((i % w) - gx), dy = Math.abs(((i / w) | 0) - gy);
-      // A little eager: far fewer cells looked at, for a way hardly longer.
-      return 1.15 * (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy));
+      // Eager: far fewer cells looked at, for a way some 3% longer.
+      return 1.8 * (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy));
     };
     const heap = this.heap;
     heap.size = 0;
