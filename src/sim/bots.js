@@ -503,11 +503,12 @@ function breach(world, p, m, o) {
   else if (apart(p, o) > 0.4) {
     go(world, p, m, o.x, o.y, 'run');
     if (!m.path && m.pathAt > world.time) o.do = 'assault';
-  } else if (live && !p.task) {
+  } else if (live) {
+    // Aimed until it has left the hand, which is a moment after the pin.
     const i = p.intent;
     [i.aimX, i.aimY] = o.wall;
     face(p, i.aimX, i.aimY);
-    i.trigger = Math.abs(turn(p.face, Math.atan2(i.aimY - p.y, i.aimX - p.x))) < 0.25;
+    i.trigger = !p.task && Math.abs(turn(p.face, Math.atan2(i.aimY - p.y, i.aimX - p.x))) < 0.25;
     if (i.trigger && !o.set) shout(world, p, 'breach', null, true);
     o.set ||= i.trigger;
   } else if (!live && !p.task && !takeGrenade(world, p, (g) => g.blast)) o.do = 'assault';

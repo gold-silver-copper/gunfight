@@ -123,13 +123,12 @@ function tell(world, q, up) {
 /** Half keep them down from where they are, half go round to the sides. */
 function attack(world, q, up) {
   const reach = (p) => (p.hands && spec(p.hands).kind === 'gun' ? CLASSES[spec(p.hands).cls].engage : 0);
-  const sorted = [...up].sort((a, b) => reach(b) - reach(a) || apart(a, q.news) - apart(b, q.news));
-  const pin = sorted.slice(0, Math.ceil(up.length / 2)), flank = sorted.slice(pin.length);
+  const sapper = sap(world, q, up), sorted = up.filter((p) => p !== sapper).sort((a, b) => reach(b) - reach(a) || apart(a, q.news) - apart(b, q.news));
+  const pin = sorted.slice(0, Math.ceil(sorted.length / 2)), flank = sorted.slice(pin.length);
   const mid = { x: pin.reduce((s, p) => s + p.x, 0) / pin.length, y: pin.reduce((s, p) => s + p.y, 0) / pin.length };
-  const from = Math.atan2(mid.y - q.news.y, mid.x - q.news.x);
-  Object.assign(q, { plan: flank.length > 0 ? 'flank' : 'assault', since: world.time, at: { x: q.news.x, y: q.news.y } });
-  sap(world, q, flank);
-  for (const p of pin) order(p, flank.length > 0 ? 'pin' : 'assault', q.news);
+  const round = flank.length > 0 || sapper, from = Math.atan2(mid.y - q.news.y, mid.x - q.news.x);
+  Object.assign(q, { plan: round ? 'flank' : 'assault', since: world.time, at: { x: q.news.x, y: q.news.y } });
+  for (const p of pin) order(p, round ? 'pin' : 'assault', q.news);
   flank.forEach((p, k) => {
     // The side each is already on, the second of two the other.
     const own = (p.x - q.news.x) * -Math.sin(from) + (p.y - q.news.y) * Math.cos(from) >= 0 ? 1 : -1, side = k % 2 ? -own : own;
@@ -139,14 +138,15 @@ function attack(world, q, up) {
   });
 }
 
-/** One of those going round opens a thin wall instead, if there is one by whoever is indoors. */
-function sap(world, q, flank) {
-  if (!world.roofed(q.news.x, q.news.y) || world.time - (q.sappedAt ?? -SAPPING) < SAPPING) return;
-  const n = flank.findIndex((p) => world.items.ownedBy(p).some((i) => spec(i).blast && i.place.at === 'grid'));
-  const wall = n >= 0 && weakWall(world, q.news, flank[n]);
-  if (!wall) return;
+/** Sends one who can to open a thin wall, if there is one by whoever is indoors. Returns who. */
+function sap(world, q, up) {
+  if (!world.roofed(q.news.x, q.news.y) || world.time - (q.sappedAt ?? -SAPPING) < SAPPING || up.length < 2) return null;
+  const p = up.find((o) => world.items.ownedBy(o).some((i) => spec(i).blast && i.place.at === 'grid'));
+  const wall = p && weakWall(world, q.news, p);
+  if (!wall) return null;
   q.sappedAt = world.time;
-  flank.splice(n, 1)[0].mind.order = { do: 'breach', ...wall, done: false };
+  p.mind.order = { do: 'breach', ...wall, done: false };
+  return p;
 }
 
 /** The nearest to `by` of the thin walls round a place: its foot, and where to stand behind it. */
