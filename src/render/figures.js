@@ -98,6 +98,23 @@ export function person(p, { q, face }, put, more) {
 
 const STEEL = [0.17, 0.18, 0.19], DARK = [0.1, 0.105, 0.11], WOOD = [0.42, 0.28, 0.17], TAN = [0.45, 0.4, 0.3];
 
+/** A magazine as it sits under a gun, `x` along it. */
+function feed(box, d, x, colour) {
+  if (d.cells[0] > 1) box(x, 0, -0.06, 0.055, 0.05, 0.055, colour);
+  else box(x + 0.008, 0, -0.05 - d.rounds * 0.0006, 0.022, 0.012, 0.045 + d.rounds * 0.0008, colour);
+}
+
+/** What the free hand brings to a gun: a magazine, or a round. */
+export function fresh(what, at, f, put, more) {
+  // A little light on it, or it is lost against the clothes.
+  const box = (x, y, z, hx, hy, hz, colour) => put(from(at, f, x, y, z), [hx, hy, hz], f, colour, { ...more, glow: 0.25 });
+  if (what === 'round') box(0.03, 0, 0.03, 0.035, 0.013, 0.013, [0.93, 0.74, 0.32]);
+  else {
+    const d = spec({ def: what });
+    feed((x, y, z, ...rest) => box(x, y, z + 0.08, ...rest), d, 0, shade(tint(d.colour ?? KIND_COLOURS.magazine), 2));
+  }
+}
+
 /**
  * Draws a gun with its grip at `at`, bore along `f.x`. Lengths come from the
  * gun's own figures, so a carbine is drawn shorter than a rifle.
@@ -130,9 +147,7 @@ export function gun(item, at, f, put, more) {
     if (d.cls === 'shotgun') box(body + (tip - body) * 0.5, 0, 0.008, (tip - body) * 0.48, 0.011, 0.011, STEEL);
     const { mag } = item;
     if (mag) {
-      const md = spec(mag), wide = md.cells[0] > 1, x = bull ? -0.13 : 0.085;
-      if (wide) box(x, 0, -0.06, 0.055, 0.05, 0.055, DARK);
-      else box(x + 0.008, 0, -0.05 - md.rounds * 0.0006, 0.022, 0.012, 0.045 + md.rounds * 0.0008, old ? shade(WOOD, 0.7) : DARK);
+      feed(box, spec(mag), bull ? -0.13 : 0.085, old ? shade(WOOD, 0.7) : DARK);
     }
     if (d.shape === 'scoped' && !top) scope(box, 0.15);
     if (d.shape === 'belt') box(tip * 0.8, 0, -0.02, 0.09, 0.05, 0.008, STEEL);

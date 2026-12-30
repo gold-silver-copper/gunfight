@@ -73,6 +73,7 @@ jobs:
           node tools/compare.mjs artifacts/district.jsonl
           node tools/squads.mjs artifacts/district.jsonl artifacts/alone.jsonl
           node tools/crowd.mjs | tee artifacts/crowd.txt
+          node tools/film.mjs artifacts/film
           [ ! -f artifacts/soundsbase.txt ] || diff -q artifacts/sounds.txt artifacts/soundsbase.txt || echo "sounds differ"
       - uses: actions/upload-artifact@v5
         if: always()

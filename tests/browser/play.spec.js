@@ -233,6 +233,32 @@ for (const theme of ['open', 'cqb', 'office', 'home', 'warehouse', 'compound', '
   });
 }
 
+test('people, close to: standing, on one knee, reloading, running and down', async ({ page }) => {
+  test.setTimeout(200_000);
+  const errors = watch(page);
+  await light(page);
+  await page.goto('./?here&theme=open&seed=2&weather=sun');
+  await steps(page, 5);
+  const close = async (name) => {
+    const [x, y] = await page.evaluate(() => { const { app } = globalThis.gunfight, { me } = app.session; return app.camera.toScreen(me.x, me.y, 0.9); });
+    await page.screenshot({ path: `artifacts/close-${name}.png`, clip: { x: Math.max(0, x - 75), y: Math.max(0, y - 75), width: 150, height: 150 } });
+  };
+  await page.evaluate(() => { const { me, world } = globalThis.gunfight.app.far.host.session; me.hp = 1e5; for (const p of world.people) if (p !== me) p.mind = null; me.hands.mag.rounds = []; });
+  await page.mouse.move(900, 420);
+  await steps(page, 30);
+  await close('stand');
+  await page.keyboard.press('KeyR');
+  for (let k = 0; k < 6; k++) { await steps(page, 12); await close(`reload-${k}`); }
+  await page.evaluate(() => { Object.assign(globalThis.gunfight.app.far.host.session.me, { state: 'down', hp: 12 }); });
+  await steps(page, 80);
+  await close('down');
+  await page.evaluate(() => { Object.assign(globalThis.gunfight.app.far.host.session.me, { state: 'up', hp: 1e5 }); });
+  await page.keyboard.press('KeyC');
+  await steps(page, 80);
+  await close('crouch');
+  expect(errors).toEqual([]);
+});
+
 for (const seed of [3, 4, 7]) {
   test(`district ${seed}, as it looks`, async ({ page }) => {
     test.setTimeout(200_000);

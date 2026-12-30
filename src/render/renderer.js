@@ -13,7 +13,7 @@ import { outline, outlook } from '../sim/sight.js';
 import { Target, program, rgb, texture } from './gl.js';
 import { BOX_F, BOX_V, FINAL, FULL, LIGHT_F, LIGHT_V, PUFF_F, PUFF_V, VOXELS } from './shaders.js';
 import { Marks } from './marks.js';
-import { frame as boneFrame, gun, person, thing, tint } from './figures.js';
+import { fresh, frame as boneFrame, gun, person, thing, tint } from './figures.js';
 
 const VIEWS = 1024, RAYS = 256, ROWS = 40, BOXES = 9000, PUFFS = 1200;
 /** The texture unit each sampler reads. */
@@ -213,7 +213,7 @@ export class Renderer {
         for (let n = 0; n < 3; n++) { k.q[i].a[n] = c.a[n]; k.q[i].b[n] = c.b[n]; }
       });
       k.x = p.x; k.y = p.y; k.face = p.face;
-      k.hold = p.hold ? { at: [...p.hold.at], dir: [...p.hold.dir], yaw: p.hold.yaw } : null;
+      k.hold = p.hold ? { at: [...p.hold.at], dir: [...p.hold.dir], turn: p.hold.turn, roll: p.hold.roll } : null;
     }
     for (const list of [world.pieces, world.thrown]) for (const p of list) this.was.set(p, { x: p.x, y: p.y, z: p.z, q: p.q });
   }
@@ -225,7 +225,7 @@ export class Renderer {
     if (!k || k.x === undefined || apart(k, p) > 1) return { x: p.x, y: p.y, q: p.parts, face: p.face, hold: p.hold };
     const out = { x: lerp(k.x, p.x, t), y: lerp(k.y, p.y, t), face: k.face + turn(k.face, p.face) * t, hold: p.hold };
     out.q = p.parts.map((c, i) => ({ a: mix3(k.q[i].a, c.a, t), b: mix3(k.q[i].b, c.b, t) }));
-    if (p.hold && k.hold) out.hold = { at: mix3(k.hold.at, p.hold.at, t), dir: mix3(k.hold.dir, p.hold.dir, t), yaw: k.hold.yaw + turn(k.hold.yaw, p.hold.yaw) * t, muzzle: p.hold.muzzle };
+    if (p.hold && k.hold) out.hold = { at: mix3(k.hold.at, p.hold.at, t), dir: mix3(k.hold.dir, p.hold.dir, t), turn: k.hold.turn + turn(k.hold.turn, p.hold.turn) * t, roll: lerp(k.hold.roll, p.hold.roll, t), muzzle: p.hold.muzzle };
     return out;
   }
 
@@ -259,9 +259,11 @@ export class Renderer {
       const now = this.between(p, t);
       person(p, now, this.put, more);
       if (p.held && now.hold && !dead) {
-        const h = now.hold, l = Math.hypot(...h.dir) || 1, x = [h.dir[0] / l, h.dir[1] / l, h.dir[2] / l], y = [-Math.sin(h.yaw), Math.cos(h.yaw), 0];
-        const f = { x, y, z: [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]] };
+        const h = now.hold, l = Math.hypot(...h.dir) || 1, x = [h.dir[0] / l, h.dir[1] / l, h.dir[2] / l], y = [-Math.sin(h.turn), Math.cos(h.turn), 0];
+        const z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], c = Math.cos(h.roll), s = Math.sin(h.roll);
+        const f = { x, y: y.map((v, i) => v * c + z[i] * s), z: z.map((v, i) => v * c - y[i] * s) };
         this.item(p.hands, h.at, f, more);
+        if (p.carry) fresh(p.carry, now.q[5].a, f, this.put, more);
       }
     }
     for (const i of world.items.list.values()) {

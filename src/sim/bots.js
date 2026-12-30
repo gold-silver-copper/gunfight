@@ -845,6 +845,14 @@ function face(p, x, y) {
   p.intent.aimX = x; p.intent.aimY = y; p.intent.aimZ = null;
 }
 
+/** With no way to be found, tries that way and round about, and over what is low: hemmed in by rubble, a step or two may free them. */
+function grope(world, p, x, y) {
+  const a = Math.atan2(y - p.y, x - p.x) + 2.2 * Math.sin(world.time * 0.9 + p.id), i = p.intent;
+  i.walkX = Math.cos(a);
+  i.walkY = Math.sin(a);
+  i.vault = true;
+}
+
 /** Walks a route to a place, looking where it goes if nothing else holds the eye. */
 function go(world, p, m, x, y, pace, shun = null) {
   const i = p.intent;
@@ -855,7 +863,7 @@ function go(world, p, m, x, y, pace, shun = null) {
   const wants = !m.path || moved || (world.time - m.pathAt > 0.75 && (m.leg >= m.path.length || m.navVersion !== world.nav.version));
   const may = world.searches > 0 && (moved || world.time - m.pathAt >= 0.3);
   // Without its turn at a search it goes on by the way it has.
-  if (wants && !may && !m.path) return;
+  if (wants && !may && !m.path) return m.pathAt > world.time ? grope(world, p, x, y) : undefined;
   if (wants && may) {
     world.searches -= shun ? 2 : 1;
     m.pathAt = world.time;
@@ -884,12 +892,22 @@ function go(world, p, m, x, y, pace, shun = null) {
     m.leg = 0;
     if (!m.path) {
       m.pathAt = world.time + 1;
-      return;
+      return grope(world, p, x, y);
     }
   }
   while (m.leg < m.path.length && Math.hypot(m.path[m.leg][0] - p.x, m.path[m.leg][1] - p.y) < 0.35) m.leg++;
   const w = m.path[m.leg];
   if (!w) return;
+  // Walking and getting nowhere, whatever the legs do: another way out of the spot is felt for.
+  const now = world.time;
+  if (!m.went || now - m.went.last > 0.5 || apart(p, m.went) > 0.6) m.went = { x: p.x, y: p.y, at: now };
+  m.went.last = now;
+  if (now - m.went.at > 3) {
+    if (now - m.went.at > 4.5) m.went = null;
+    m.path = null;
+    m.pathAt = now;
+    return grope(world, p, x, y);
+  }
   let dx = w[0] - p.x, dy = w[1] - p.y;
   const l = Math.hypot(dx, dy) || 1;
   dx /= l; dy /= l;

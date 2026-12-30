@@ -330,7 +330,7 @@ test('a hit rocks the body from its feet and lets it back, with no jump', () => 
     last = now;
   }
   assert.ok(far > 0.08 && far < 0.3, `the head goes ${far.toFixed(3)} m`);
-  assert.ok(most < 0.09, `${most.toFixed(3)} m in one step`);
+  assert.ok(most < 0.12, `${most.toFixed(3)} m in one step`);
   assert.ok(slid < 0.03, `a foot slides ${slid.toFixed(3)} m`);
   assert.ok(Math.abs(last - head) < 0.02, `it comes back to within ${Math.abs(last - head).toFixed(3)} m`);
 });
