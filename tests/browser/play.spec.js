@@ -249,10 +249,10 @@ test('people, close to: standing, on one knee, reloading, running and down', asy
   await close('stand');
   await page.keyboard.press('KeyR');
   for (let k = 0; k < 6; k++) { await steps(page, 12); await close(`reload-${k}`); }
-  await page.evaluate(() => { globalThis.gunfight.app.far.host.session.me.state = 'down'; });
+  await page.evaluate(() => { Object.assign(globalThis.gunfight.app.far.host.session.me, { state: 'down', hp: 12 }); });
   await steps(page, 80);
   await close('down');
-  await page.evaluate(() => { const { me } = globalThis.gunfight.app.far.host.session; me.state = 'up'; });
+  await page.evaluate(() => { Object.assign(globalThis.gunfight.app.far.host.session.me, { state: 'up', hp: 1e5 }); });
   await page.keyboard.press('KeyC');
   await steps(page, 80);
   await close('crouch');

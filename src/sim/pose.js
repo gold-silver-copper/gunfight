@@ -129,7 +129,7 @@ export function jolt(p, dx, dy, v) {
   b.hip.v[2] -= v * 0.6;
   b.neck.v[0] += dx * v * 0.9;
   b.neck.v[1] += dy * v * 0.9;
-  b.wrench.v[0] += (side > 0 ? 1 : -1) * v * 2.2;
+  b.wrench.v[0] += (side > 0 ? 1 : -1) * v * 4;
   b.neck.v[2] -= v * 0.75;
   b.head.v[2] -= v * 0.8;
   b.gun.v[2] -= v * 0.7;
@@ -201,23 +201,25 @@ export function pose(world, p, dt = 0) {
   set(parts[2], pelvis, [pelvis[0], pelvis[1], pelvis[2] + 0.02], RADII[2]);
 
   step(world, p, b, low, dt);
+  // The legs go by where the hips have got to, which is later than where they are bound.
+  const under = up * smooth(clamp((hipO[2] - 0.3) / 0.17, 0, 1)), flat = 1 - smooth(clamp((hipO[2] - 0.17) / 0.28, 0, 1));
   for (let k = 0; k < 2; k++) {
     const side = k === 0 ? 1 : -1, f = b.feet[k], draws = Math.max(0, swing * side) * Math.min(1, p.speed * 3);
     const hip = real([hipO[0] - s * side * 0.1, hipO[1] + c * side * 0.1, hipO[2]]);
     let foot = [f.x, f.y, world.nav.levelAt(f.x, f.y) + 0.07 + f.z];
     if (p.vault) foot = at(-0.12, side * 0.13, 0.34);
-    if (up < 1) {
+    if (under < 1) {
       // Behind the knees, then stretched out; a crawl draws one leg up at a time.
-      const flat = smooth(clamp((p.crouch - 1.3) / 0.3, 0, 1));
-      foot = mix(at(hipF - lerp(0.42, 0.84, flat) + draws * 0.3, side * (0.13 + draws * 0.12), 0.07), foot, up);
+      foot = mix(at(hipF - lerp(0.42, 0.84, flat) + draws * 0.3, side * (0.13 + draws * 0.12), 0.07), foot, under);
     }
     if (p.kick > 0 && k === 1) {
       const q = 1 - p.kick / 0.8, out = q < 0.45 ? smooth(q / 0.45) : smooth((1 - q) / 0.55);
       foot = at(lerp(0.1, 0.9, out), -0.06, lerp(0.35, 0.6, out));
     }
-    // Knees go ahead; the back one down to the ground on one knee, both on all fours, out to the side in a crawl.
-    const dip = up * (k === 1 ? -low * 0.9 : 0.2) - (1 - up);
-    const leg = bend(hip, foot, 0.44, 0.45, [c - s * side * draws, s + c * side * draws, dip]);
+    // Knees go ahead; the back one down to the ground on one knee, both on all fours, out to the side in a crawl
+    // and wherever the hips are too low for a knee to go under them.
+    const room = smooth(clamp((hipO[2] - 0.25) / 0.2, 0, 1)), out = draws + (1 - room) * 1.5, dip = room * (under * (k === 1 ? -low * 0.9 : 0.2) - (1 - under));
+    const leg = bend(hip, foot, 0.44, 0.45, [c * room - s * side * out, s * room + c * side * out, dip]);
     const o = 9 + k * 3;
     set(parts[o], hip, leg.joint, RADII[o]);
     set(parts[o + 1], leg.joint, leg.end, RADII[o + 1]);
