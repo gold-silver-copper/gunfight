@@ -106,7 +106,8 @@ function feed(box, d, x, colour) {
 
 /** What the free hand brings to a gun: a magazine, or a round. */
 export function fresh(what, at, f, put, more) {
-  const box = (x, y, z, hx, hy, hz, colour) => put(from(at, f, x, y, z), [hx, hy, hz], f, colour, more);
+  // A little light on it, or it is lost against the clothes.
+  const box = (x, y, z, hx, hy, hz, colour) => put(from(at, f, x, y, z), [hx, hy, hz], f, colour, { ...more, glow: 0.25 });
   if (what === 'round') box(0.03, 0, 0.03, 0.035, 0.013, 0.013, [0.93, 0.74, 0.32]);
   else feed((x, y, z, ...rest) => box(x, y, z + 0.08, ...rest), spec(what), 0, tint(spec(what).colour ?? KIND_COLOURS.magazine));
 }

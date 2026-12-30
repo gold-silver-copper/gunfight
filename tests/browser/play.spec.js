@@ -241,9 +241,9 @@ test('people, close to: standing, on one knee, reloading, running and down', asy
   await steps(page, 5);
   const close = async (name) => {
     const [x, y] = await page.evaluate(() => { const { app } = globalThis.gunfight, { me } = app.session; return app.camera.toScreen(me.x, me.y, 0.9); });
-    await page.screenshot({ path: `artifacts/close-${name}.png`, clip: { x: Math.max(0, x - 110), y: Math.max(0, y - 110), width: 220, height: 220 } });
+    await page.screenshot({ path: `artifacts/close-${name}.png`, clip: { x: Math.max(0, x - 75), y: Math.max(0, y - 75), width: 150, height: 150 } });
   };
-  await page.evaluate(() => { const { me, world } = globalThis.gunfight.app.far.host.session; me.hp = 1e5; for (const p of world.people) if (p !== me) p.surrendered = true; });
+  await page.evaluate(() => { const { me, world } = globalThis.gunfight.app.far.host.session; me.hp = 1e5; for (const p of world.people) if (p !== me) p.mind = null; me.hands.mag.rounds = []; });
   await page.mouse.move(900, 420);
   await steps(page, 30);
   await close('stand');
@@ -252,6 +252,10 @@ test('people, close to: standing, on one knee, reloading, running and down', asy
   await page.evaluate(() => { globalThis.gunfight.app.far.host.session.me.state = 'down'; });
   await steps(page, 80);
   await close('down');
+  await page.evaluate(() => { const { me } = globalThis.gunfight.app.far.host.session; me.state = 'up'; });
+  await page.keyboard.press('KeyC');
+  await steps(page, 80);
+  await close('crouch');
   expect(errors).toEqual([]);
 });
 

@@ -12,16 +12,16 @@ const CARRIAGE = [
   [1.3, [-0.4, 0.47, 0.1, 0.62, 0.3, 0.74]], [1.6, [-0.42, 0.17, 0.1, 0.26, 0.3, 0.34]],
 ];
 /** Where the feet rest upright and on one knee: ahead, to the side; left, right. */
-const STANCE = [[[0.05, 0.12], [-0.05, -0.12]], [[0.2, 0.12], [-0.3, -0.14]]];
-/** How a gun is held while it is worked on, against how it is aimed: ahead, left, up (m), pitch, yaw, roll. */
-const AIMED = [0, 0, 0, 0, 0, 0], OPENED = [-0.03, 0.02, 0, 0.35, 0.25, 0.5], RAISED = [-0.12, 0.03, 0.04, 0.5, 0.15, 0.35];
-const CYCLED = [-0.03, 0, -0.02, 0.14, 0.05, 0.22], BROKEN = [-0.02, 0.02, -0.06, -0.55, 0.2, 0.2], LOWERED = [-0.1, 0, -0.2, -0.7, 0.1, 0], SLUNG = [-0.2, -0.05, -0.32, -0.9, -0.2, 0];
+const STANCE = [[[0.05, 0.12], [-0.05, -0.12]], [[0.26, 0.17], [-0.34, -0.19]]];
+/** How a gun is held while it is worked on, against how it is aimed. It is watched from above, so most is to the side: ahead, left, up (m), pitch, yaw, roll. */
+const AIMED = [0, 0, 0, 0, 0, 0], OPENED = [-0.05, 0.05, 0, 0.35, 0.55, 0.6], RAISED = [-0.14, 0.05, 0.04, 0.5, 0.45, 0.45];
+const CYCLED = [-0.05, -0.02, -0.02, 0.14, 0.14, 0.3], BROKEN = [-0.02, 0.05, -0.06, -0.55, 0.5, 0.2], LOWERED = [-0.1, 0, -0.2, -0.7, 0.1, 0], SLUNG = [-0.2, -0.05, -0.32, -0.9, -0.2, 0];
 /** How long what follows a thing lasts: the action worked after a fresh feed, a throw followed through, a pump or a bolt after a shot (s). */
 const AFTER = { bolt: 0.32, throw: 0.3, cycle: 0.42 };
 
 const spring = (n = 3) => ({ x: new Array(n).fill(0), v: new Array(n).fill(0) });
 const fresh = () => ({
-  vx: 0, vy: 0, set: false, hip: spring(), neck: spring(), head: spring(), gun: spring(6), handL: spring(), handR: spring(),
+  vx: 0, vy: 0, set: false, hip: spring(), neck: spring(), head: spring(), gun: spring(6), handL: spring(), handR: spring(), wrench: spring(1),
   feet: [0, 1].map(() => ({ x: 0, y: 0, z: 0, fx: 0, fy: 0, s: -1 })), after: null, last: null, t: 0, held: null, next: 0, bows: 0, pulls: 0,
 });
 
@@ -127,8 +127,9 @@ export function jolt(p, dx, dy, v) {
   if (!b) return;
   const side = dy * Math.cos(p.face) - dx * Math.sin(p.face);
   b.hip.v[2] -= v * 0.6;
-  b.neck.v[0] += dx * v * 0.3;
-  b.neck.v[1] += dy * v * 0.3;
+  b.neck.v[0] += dx * v * 0.45;
+  b.neck.v[1] += dy * v * 0.45;
+  b.wrench.v[0] += (side > 0 ? 1 : -1) * v * 2.2;
   b.neck.v[2] -= v * 0.75;
   b.head.v[2] -= v * 0.8;
   b.gun.v[2] -= v * 0.7;
@@ -224,7 +225,7 @@ export function pose(world, p, dt = 0) {
   }
 
   // The hands: to what is held and what is done with it, or free.
-  const h = p.held, belt = at(0.1, 0.2 - lean, Math.max(0.1, shZ - 0.42)), busy = smooth(clamp(p.reachIn, 0, 1)), floor = Math.min(1, 1.7 * Math.sin(Math.PI * down));
+  const h = p.held, belt = at(0.04, 0.33 - lean, Math.max(0.1, shZ - 0.42)), busy = smooth(clamp(p.reachIn, 0, 1)), floor = Math.min(1, 1.7 * Math.sin(Math.PI * down));
   let right, left;
   p.carry = null;
   if (h) {
@@ -275,6 +276,8 @@ export function pose(world, p, dt = 0) {
     if (b.pulls > 0) left = mix(left, at(0.4 + swing * 0.2, 0.22, 0.07 + Math.max(0, Math.cos(p.phase)) * 0.05), smooth(b.pulls));
     if (floor > 0 && !does) left = mix(left, at(0.32, 0.24, 0.07), floor);
     if (use(p, 'armL') < 0.2) left = at(0.02, 0.24, Math.max(0.08, shZ - 0.5));
+    // Where the hands are, should they be empty next.
+    for (const [o, v] of [[b.handL, left], [b.handR, right]]) { o.x = [v[0] - p.x, v[1] - p.y, v[2] - p.z]; o.v = [0, 0, 0]; }
     p.hold = { at: grip, dir: X, turn: face, roll: g[5], muzzle, yaw, pitch: aim };
   } else {
     p.hold = null;
@@ -294,7 +297,7 @@ export function pose(world, p, dt = 0) {
     if (b.after?.kind === 'throw') right = mix(at(0.5, 0, shZ + 0.05), right, smooth(b.after.t / AFTER.throw));
   }
   // The shoulders turn against the hips.
-  const twist = 0.05 * Math.cos(p.phase) * Math.min(1, p.speed / 2) * (h ? 0.5 : 1);
+  const twist = 0.05 * Math.cos(p.phase) * Math.min(1, p.speed / 2) * (h ? 0.5 : 1) + 0.19 * Math.sin(clamp(follow(b.wrench, [0], 170, 0.5, dt)[0], -0.9, 0.9)) + 0.06 * bows;
   for (let k = 0; k < 2; k++) {
     const side = k === 0 ? 1 : -1, from = [neck[0] - s * side * 0.19 + c * side * twist, neck[1] + c * side * 0.19 + s * side * twist, neck[2]];
     const arm = bend(from, k === 0 ? left : right, 0.3, 0.28, [-s * side * 0.6, c * side * 0.6, -1]);

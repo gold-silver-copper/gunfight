@@ -1,4 +1,4 @@
-// Films how people move, from the side and a little above, as strips of
+// Films how people move, from the side and from right above, as strips of
 // pictures to be looked at: node tools/film.mjs [folder]
 
 import { deflateSync } from 'node:zlib';
@@ -46,15 +46,16 @@ const SKIN = [214, 170, 128], NEAR = [92, 122, 148], FAR = [58, 78, 98], TRUNK =
 const COLOURS = [SKIN, TRUNK, [98, 104, 86], FAR, FAR, SKIN, NEAR, NEAR, SKIN, FAR, FAR, BOOT, NEAR, NEAR, BOOT];
 
 function film(name, gun, seconds, act) {
-  const W = CELL * SHOTS, H = CELL, img = Buffer.alloc(W * H * 3, 226), depth = new Float32Array(W * H).fill(-1e9);
+  const W = CELL * SHOTS, H = CELL * 2, img = Buffer.alloc(W * H * 3, 226), depth = new Float32Array(W * H).fill(-1e9);
   const { w, me } = someone(gun), steps = Math.round(seconds * 60), marks = Array.from({ length: SHOTS }, (_, n) => Math.round((n * (steps - 1)) / (SHOTS - 1)));
-  const draw = (n, a, b, r, colour) => {
+  const draw = (...what) => { for (const above of [false, true]) paint(above, ...what); };
+  const paint = (above, n, a, b, r, colour) => {
     // Along x, up, and a look down of some twenty degrees.
-    const at = ([x, y, z]) => [(n + 0.5) * CELL + (x - me.x) * SCALE, H - 22 - (z * 0.94 + (y - me.y) * 0.34) * SCALE, -(y - me.y) + z * 0.36];
+    const at = above ? ([x, y, z]) => [(n + 0.5) * CELL + (x - me.x) * SCALE, CELL * 1.5 - (y - me.y) * SCALE, z] : ([x, y, z]) => [(n + 0.5) * CELL + (x - me.x) * SCALE, CELL - 22 - (z * 0.94 + (y - me.y) * 0.34) * SCALE, -(y - me.y) + z * 0.36];
     const p = at(a), q = at(b), many = Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) / 2) + 1, R = r * SCALE;
     for (let k = 0; k <= many; k++) {
       const cx = p[0] + ((q[0] - p[0]) * k) / many, cy = p[1] + ((q[1] - p[1]) * k) / many, cz = p[2] + ((q[2] - p[2]) * k) / many;
-      for (let y = Math.max(0, Math.floor(cy - R)); y <= Math.min(H - 1, cy + R); y++) for (let x = Math.max(n * CELL, Math.floor(cx - R)); x <= Math.min((n + 1) * CELL - 1, cx + R); x++) {
+      for (let y = Math.max(above ? CELL : 0, Math.floor(cy - R)); y <= Math.min((above ? 2 : 1) * CELL - 1, cy + R); y++) for (let x = Math.max(n * CELL, Math.floor(cx - R)); x <= Math.min((n + 1) * CELL - 1, cx + R); x++) {
         const d2 = (x - cx) ** 2 + (y - cy) ** 2, i = x + W * y;
         if (d2 > R * R) continue;
         const up = Math.sqrt(R * R - d2) / SCALE;
@@ -65,7 +66,7 @@ function film(name, gun, seconds, act) {
       }
     }
   };
-  for (let n = 0; n < SHOTS; n++) for (let x = n * CELL; x < (n + 1) * CELL; x++) for (let y = H - 24; y < H; y++) img.fill(x % CELL === 0 ? 150 : 200, (x + W * y) * 3, (x + W * y) * 3 + 3);
+  for (let n = 0; n < SHOTS; n++) for (let x = n * CELL; x < (n + 1) * CELL; x++) for (let y = CELL - 24; y < CELL; y++) img.fill(x % CELL === 0 ? 150 : 200, (x + W * y) * 3, (x + W * y) * 3 + 3);
   for (let k = 0, n = 0; k < steps; k++) {
     act(w, me, k / 60);
     w.step();
