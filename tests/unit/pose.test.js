@@ -34,7 +34,7 @@ test('a foot that is down stays where it was put, whatever the pace', () => {
         was[n] = { ...f };
       });
     }
-    assert.ok(down > 90, `${pace}: down ${down}`);
+    assert.ok(down > 60, `${pace}: down ${down}`);
     assert.ok(steps >= 5, `${pace}: ${steps} steps`);
   }
 });

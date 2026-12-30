@@ -2,7 +2,7 @@
 // head and gun should be; each is a weight on a spring and gets there in its
 // own time. Feet stay where they are put down until they step.
 
-import { clamp, lerp, smooth } from '../core/math.js';
+import { clamp, lerp, smooth, toward } from '../core/math.js';
 import { spec } from '../data/catalogue.js';
 import { PARTS, RADII, gunHeight, use } from './people.js';
 
@@ -15,14 +15,14 @@ const CARRIAGE = [
 const STANCE = [[[0.05, 0.12], [-0.05, -0.12]], [[0.2, 0.12], [-0.3, -0.14]]];
 /** How a gun is held while it is worked on, against how it is aimed: ahead, left, up (m), pitch, yaw, roll. */
 const AIMED = [0, 0, 0, 0, 0, 0], OPENED = [-0.03, 0.02, 0, 0.35, 0.25, 0.5], RAISED = [-0.12, 0.03, 0.04, 0.5, 0.15, 0.35];
-const BROKEN = [-0.02, 0.02, -0.06, -0.55, 0.2, 0.2], LOWERED = [-0.1, 0, -0.2, -0.7, 0.1, 0], SLUNG = [-0.2, -0.05, -0.32, -0.9, -0.2, 0];
+const CYCLED = [-0.03, 0, -0.02, 0.14, 0.05, 0.22], BROKEN = [-0.02, 0.02, -0.06, -0.55, 0.2, 0.2], LOWERED = [-0.1, 0, -0.2, -0.7, 0.1, 0], SLUNG = [-0.2, -0.05, -0.32, -0.9, -0.2, 0];
 /** How long what follows a thing lasts: the action worked after a fresh feed, a throw followed through, a pump or a bolt after a shot (s). */
 const AFTER = { bolt: 0.32, throw: 0.3, cycle: 0.42 };
 
 const spring = (n = 3) => ({ x: new Array(n).fill(0), v: new Array(n).fill(0) });
 const fresh = () => ({
   vx: 0, vy: 0, set: false, hip: spring(), neck: spring(), head: spring(), gun: spring(6), handL: spring(), handR: spring(),
-  feet: [0, 1].map(() => ({ x: 0, y: 0, z: 0, fx: 0, fy: 0, s: -1 })), after: null, last: null, t: 0, held: null, next: 0,
+  feet: [0, 1].map(() => ({ x: 0, y: 0, z: 0, fx: 0, fy: 0, s: -1 })), after: null, last: null, t: 0, held: null, next: 0, bows: 0, pulls: 0,
 });
 
 /** Draws a weight toward a place: `k` how hard, `z` how soon it stops swinging. At once when no time passes. */
@@ -117,7 +117,7 @@ function holding(p, d) {
     case 'shells': return d?.action === 'break' || d?.action === 'revolver' ? BROKEN : OPENED;
     case 'draw': case 'putAway': case 'take': return SLUNG;
     case 'treat': case 'load': case 'carry': return LOWERED;
-    default: return AIMED;
+    default: return p.body.after?.kind === 'cycle' ? CYCLED : AIMED;
   }
 }
 
@@ -126,14 +126,14 @@ export function jolt(p, dx, dy, v) {
   const b = p.body;
   if (!b) return;
   const side = dy * Math.cos(p.face) - dx * Math.sin(p.face);
-  b.hip.v[2] -= v * 0.28;
+  b.hip.v[2] -= v * 0.6;
   b.neck.v[0] += dx * v * 0.3;
   b.neck.v[1] += dy * v * 0.3;
-  b.neck.v[2] -= v * 0.34;
-  b.head.v[2] -= v * 0.3;
-  b.gun.v[2] -= v * 0.3;
-  b.gun.v[3] -= v * 1.3;
-  b.gun.v[4] += side * v * 1.6;
+  b.neck.v[2] -= v * 0.75;
+  b.head.v[2] -= v * 0.8;
+  b.gun.v[2] -= v * 0.7;
+  b.gun.v[3] -= v * 3.2;
+  b.gun.v[4] += side * v * 3;
 }
 
 /**
@@ -179,6 +179,9 @@ export function pose(world, p, dt = 0) {
   const tipX = clamp((p.vx - b.vx) * 0.045, -0.16, 0.16) * up, tipY = clamp((p.vy - b.vy) * 0.045, -0.16, 0.16) * up;
   const sway = (up > 0.5 ? -0.035 * Math.min(1, p.speed / 1.5) : 0.05 * Math.min(1, p.speed * 3)) * swing;
   const bob = up * pace * (-0.025 * Math.cos(2 * p.phase) - 0.045), breath = 0.006 * Math.sin(p.swayT * 1.4);
+  // Eyes and shoulders go down to what the hands are at.
+  b.bows = dt === 0 ? 0 : toward(b.bows, t && t.kind !== 'cook' && t.kind !== 'toss' ? 1 : 0, dt * 5);
+  const bows = smooth(b.bows) * up;
   const off = (f, l, z) => [c * f - s * l + (tipX * z) / 1.4, s * f + c * l + (tipY * z) / 1.4, z];
   /** An offset from the person's place on the ground, a blow's rocking counted: most at the head, not at all at the feet. */
   const real = (o) => {
@@ -188,8 +191,8 @@ export function pose(world, p, dt = 0) {
   const at = (f, l, z) => real([c * f - s * l, s * f + c * l, z]);
   const ahead = neckF + 0.11 * p.stoop * up;
   const hipO = follow(b.hip, off(hipF, sway - lean * 0.2, hipZ + bob), 420, 0.75, dt);
-  const neckO = follow(b.neck, off(ahead, sway * 0.4 - lean, shZ + bob * 0.8 + breath), 260, 0.6, dt);
-  const headO = follow(b.head, off(headF + 0.11 * p.stoop * up, sway * 0.2 - lean * 1.15, headZ + bob * 0.5 + breath), 240, 0.62, dt);
+  const neckO = follow(b.neck, off(ahead + bows * 0.05, sway * 0.4 - lean, shZ + bob * 0.8 + breath - bows * 0.03), 260, 0.6, dt);
+  const headO = follow(b.head, off(headF + 0.11 * p.stoop * up + bows * 0.13, sway * 0.2 - lean * 1.15 + bows * 0.03, headZ + bob * 0.5 + breath - bows * 0.09), 240, 0.62, dt);
   const kicked = ([x, y, z], k) => real([x - c * back * k, y - s * back * k, z]);
   const pelvis = real([hipO[0], hipO[1], hipO[2] + 0.04]), neck = kicked(neckO, 0.4), head = kicked(headO, 0.3), parts = p.parts;
   set(parts[0], [head[0], head[1], head[2] - 0.02], [head[0], head[1], head[2] + 0.03], RADII[0]);
@@ -266,7 +269,10 @@ export function pose(world, p, dt = 0) {
       const q = clamp((b.after.t / AFTER.cycle - 0.2) / 0.8, 0, 1);
       if (d.action === 'pump') left = on(h.support - 0.13 * Math.sin(Math.PI * q), 0, -0.04);
       else right = through(q, [[0, grip], [0.3, on(0.04, -0.03, 0.05)], [0.55, on(-0.07, -0.03, 0.05)], [0.75, on(0.04, -0.03, 0.05)], [1, grip]]);
-    } else if (p.state === 'down' && down > 0.6 && p.speed > 0.05) left = at(0.4 + swing * 0.2, 0.22, 0.07 + Math.max(0, Math.cos(p.phase)) * 0.05);
+    }
+    // The free hand hauls a crawl along; between pulls it stays out.
+    b.pulls = dt === 0 ? 0 : toward(b.pulls, p.state === 'down' && down > 0.6 && p.speed > 0.05 && !does ? 1 : 0, dt * 3);
+    if (b.pulls > 0) left = mix(left, at(0.4 + swing * 0.2, 0.22, 0.07 + Math.max(0, Math.cos(p.phase)) * 0.05), smooth(b.pulls));
     if (floor > 0 && !does) left = mix(left, at(0.32, 0.24, 0.07), floor);
     if (use(p, 'armL') < 0.2) left = at(0.02, 0.24, Math.max(0.08, shZ - 0.5));
     p.hold = { at: grip, dir: X, turn: face, roll: g[5], muzzle, yaw, pitch: aim };
