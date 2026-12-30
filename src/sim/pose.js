@@ -59,8 +59,8 @@ const set = (part, a, b, r) => {
   part.r = r;
 };
 
-/** Two bones from s to e of lengths l1 and l2: where the joint goes. */
-function bend(s, e, l1, l2, hint) {
+/** Two bones from s to e of lengths l1 and l2: where the joint goes. One that would be under `floor` goes round toward `out` until it is not. */
+function bend(s, e, l1, l2, hint, floor = -Infinity, out = null) {
   const dx = e[0] - s[0], dy = e[1] - s[1], dz = e[2] - s[2];
   const d = Math.max(1e-4, Math.hypot(dx, dy, dz));
   const far = l1 + l2 - 1e-3;
@@ -74,6 +74,16 @@ function bend(s, e, l1, l2, hint) {
   let hx = hint[0] - ux * dot, hy = hint[1] - uy * dot, hz = hint[2] - uz * dot;
   const hl = Math.hypot(hx, hy, hz) || 1;
   hx /= hl; hy /= hl; hz /= hl;
+  const mid = s[2] + uz * a, steep = Math.hypot(ux, uy);
+  if (mid + hz * h < floor && h * steep > 1e-4) {
+    // Level and across the limb, and upright and across it.
+    let ax = -uy / steep, ay = ux / steep;
+    if (ax * out[0] + ay * out[1] < 0) { ax = -ax; ay = -ay; }
+    const rise = clamp((floor - mid) / (h * steep), -1, 1), level = Math.sqrt(1 - rise * rise);
+    hx = ax * level - (ux * uz * rise) / steep;
+    hy = ay * level - (uy * uz * rise) / steep;
+    hz = steep * rise;
+  }
   return { joint: [s[0] + ux * a + hx * h, s[1] + uy * a + hy * h, s[2] + uz * a + hz * h], end };
 }
 
@@ -221,7 +231,7 @@ export function pose(world, p, dt = 0) {
     // Knees go ahead; the back one down to the ground on one knee, both on all fours, out to the side in a crawl
     // and wherever the hips are too low for a knee to go under them.
     const room = smooth(clamp((hipO[2] - 0.25) / 0.2, 0, 1)), out = draws + (1 - room) * 1.5, dip = room * (under * (k === 1 ? -low * 0.9 : 0.2) - (1 - under));
-    const leg = bend(hip, foot, 0.44, 0.45, [c * room - s * side * out, s * room + c * side * out, dip]);
+    const leg = bend(hip, foot, 0.44, 0.45, [c * room - s * side * out, s * room + c * side * out, dip], p.z + 0.05, [-s * side, c * side]);
     const o = 9 + k * 3;
     set(parts[o], hip, leg.joint, RADII[o]);
     set(parts[o + 1], leg.joint, leg.end, RADII[o + 1]);
