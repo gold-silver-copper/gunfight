@@ -9,7 +9,7 @@ import { boxes, rotate } from '../sim/bodies.js';
 import { drift, spread, thickness } from '../sim/blasts.js';
 import { along, leafAngle, sideOf } from '../sim/doors.js';
 import { eyeHeight } from '../sim/people.js';
-import { BEAM, HALF_BEAM, outline, outlook } from '../sim/sight.js';
+import { BEAM, HALF_BEAM, outline, outlook, torchAt, torchesFor } from '../sim/sight.js';
 import { Target, program, rgb, texture } from './gl.js';
 import { BOX_F, BOX_V, FINAL, FULL, LIGHT_F, LIGHT_V, PUFF_F, PUFF_V, VOXELS } from './shaders.js';
 import { Marks } from './marks.js';
@@ -351,16 +351,17 @@ export class Renderer {
     };
     const cast = (x, y, z, reach, facing, half) => (row) => outline(world, x, y, z, reach, row, facing, half);
     const beam = (p) => {
-      const c = Math.cos(p.face), s = Math.sin(p.face), x = p.x + c * 0.25, y = p.y + s * 0.25;
+      const { x, y, z } = torchAt(p);
       // A little wider than it is drawn, for its soft edge.
-      add(x, y, BEAM, [1, 0.96, 0.84], 1.5, p.face, HALF_BEAM, cast(x, y, 1.25, BEAM, p.face, HALF_BEAM + 0.1));
+      add(x, y, BEAM, [1, 0.96, 0.84], 1.5, p.face, HALF_BEAM, cast(x, y, z, BEAM, p.face, HALF_BEAM + 0.1));
     };
-    // The nearest only: a night's crowd of torches would leave no room for anything else.
-    const torches = world.people.filter((p) => p.torch && p.state !== 'dead' && (p === world.player || p.vis >= 0.05 || apart(p, cam) <= cam.hw + 12));
-    for (const p of torches.sort((a, b) => apart(a, cam) - apart(b, cam)).slice(0, TORCHES)) beam(p);
+    const { on, others } = torchesFor(world, cam, TORCHES), me = world.player;
+    for (const p of on) beam(p);
     for (const l of fx.lights) add(l.x, l.y, l.reach, l.colour, (fx.calm ? 0.45 : 1.7) * (1 - l.age / l.life), 0, 9, cast(l.x, l.y, l.z, l.reach));
     let budget = 5;
-    const lamps = world.lamps.filter((l) => l.on).sort((a, b) => apart(a, cam) - apart(b, cam));
+    // Those that may light the player before any other.
+    const from = (l) => (me && apart(l, me) < 7 ? -1 : apart(l, cam));
+    const lamps = world.lamps.filter((l) => l.on).sort((a, b) => from(a) - from(b));
     const day = world.sky.daylight;
     for (const l of lamps.slice(0, 30)) {
       const reach = 7.5;
@@ -374,6 +375,8 @@ export class Renderer {
       }
       add(l.x, l.y, reach, LAMPS[l.kind] ?? LAMPS.warm, lerp(0.75, 0.08, day) * l.power, 0, 9, (out) => out.set(row.data));
     }
+    // A crowd's torches come last, and not all of them: they would leave no room for anything else.
+    for (const p of others) beam(p);
     return n;
   }
 

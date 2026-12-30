@@ -7,7 +7,7 @@ import { hang } from '../../src/sim/doors.js';
 import { MAT } from '../../src/sim/materials.js';
 import { hold } from '../../src/sim/items.js';
 import { makeGun } from '../../src/sim/loadout.js';
-import { hidden, shows, sightOf } from '../../src/sim/sight.js';
+import { BEAM, HALF_BEAM, hidden, lights, outline, shows, sightOf, torchAt, torchesFor } from '../../src/sim/sight.js';
 import { def } from '../../src/data/catalogue.js';
 import { Rng } from '../../src/core/rng.js';
 import { SKIES } from '../../src/map/ground.js';
@@ -231,4 +231,31 @@ test('in the deepest dark a shot or a beam gives someone away, and a shut door k
   third.torch = false;
   foe.firedAt = w.time;
   assert.ok(shows(w, me, foe) > 0.5, 'not seen as they fire');
+});
+
+test('every torch on the player is drawn, however many are nearer the camera, and the camera changes nothing but the picture', () => {
+  const w = new World({ w: 60, h: 40, seed: 4 });
+  // A crowd with torches behind a wall by the player; one far off, with a clear line.
+  w.vox.box(20, 0, 0, 20.3, 17, 2.7, MAT.brick);
+  w.ready();
+  w.sky = { ...w.sky, daylight: 0, cloud: 0, fog: 0, rain: 0, snow: 0 };
+  const me = w.add({ team: 'player', x: 18, y: 14, player: true, face: 0 }), crowd = Array.from({ length: 20 }, (_, k) => w.add({ team: 'hostile', x: 21 + (k % 5), y: 8 + Math.floor(k / 5) * 2, face: Math.PI }));
+  const far = w.add({ team: 'hostile', x: 18, y: 31, face: -Math.PI / 2 });
+  for (const p of crowd) p.torch = true;
+  const seen = (cam) => { const { on, others } = torchesFor(w, { hw: 16, hh: 10, ...cam }, 12); return [on, others]; };
+  assert.equal(hidden(w, me), true, 'lit through a wall');
+  assert.deepEqual(seen({ x: 24, y: 10 })[0], []);
+  assert.equal(seen({ x: 24, y: 10 })[1].length, 12);
+  far.torch = true;
+  for (const cam of [{ x: 18, y: 14 }, { x: 28, y: 4 }, { x: 24, y: 10 }]) {
+    w.view = { ...cam, hw: 16, hh: 10 };
+    assert.equal(hidden(w, me), false, 'the camera hid them');
+    assert.deepEqual(seen(cam)[0], [far], `not drawn from ${cam.x}, ${cam.y}`);
+  }
+  // What is drawn of a beam reaches the player just when it is on them.
+  for (const p of [...crowd, far]) {
+    const { x, y, z } = torchAt(p), row = outline(w, x, y, z, BEAM, new Float32Array(256), p.face, HALF_BEAM), a = Math.atan2(me.y - y, me.x - x);
+    const reaches = row[Math.round(((a + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 256) % 256] >= Math.hypot(me.x - x, me.y - y) - 0.1;
+    assert.equal(lights(w, p, me), reaches, `one at ${p.x}, ${p.y}`);
+  }
 });

@@ -33,9 +33,33 @@ export function lightAt(world, x, y) {
   return l;
 }
 
+/** Where a person's torch shines from. It is seen, and lights, along the level from there. */
+export const torchAt = (p) => ({ x: p.x + Math.cos(p.face) * 0.25, y: p.y + Math.sin(p.face) * 0.25, z: 1.25 });
+
+/** Whether one person's torch is on another. */
+export function lights(world, o, p) {
+  if (!o.torch || o === p || o.state === 'dead') return false;
+  const { x, y, z } = torchAt(o);
+  return Math.hypot(p.x - x, p.y - y) < BEAM && Math.abs(turn(o.face, Math.atan2(p.y - y, p.x - x))) < HALF_BEAM && world.clearLine(x, y, z, p.x, p.y, z);
+}
+
 /** Whether someone else's torch is on a person. */
-const inBeam = (world, p) => world.people.some((o) => o.torch && o !== p && apart(o, p) < BEAM
-  && Math.abs(turn(o.face, Math.atan2(p.y - o.y, p.x - o.x))) < HALF_BEAM && world.clearLine(o.x, o.y, o.z + 1.25, p.x, p.y, p.z + eyeHeight(p)));
+const inBeam = (world, p) => world.people.some((o) => lights(world, o, p));
+
+/**
+ * The torches to draw for a picture round `cam`: the player's own and every one
+ * that is on them, wherever it is, then the nearest others up to `most`. So
+ * nothing gives the player away that they are not shown.
+ */
+export function torchesFor(world, cam, most) {
+  const me = world.player, on = [], others = [];
+  for (const p of world.people) {
+    if (!p.torch || p.state === 'dead') continue;
+    if (p === me || (me && lights(world, p, me))) on.push(p);
+    else if (apart(p, cam) <= cam.hw + BEAM) others.push(p);
+  }
+  return { on, others: others.sort((a, b) => apart(a, cam) - apart(b, cam)).slice(0, Math.max(0, most - on.length)) };
+}
 
 /** Whether a person can be made out however dark it is round them: by a torch, their own or another's, or a shot just now. */
 const givenAway = (world, p) => p.torch || world.time - p.firedAt < FLASH || inBeam(world, p);
