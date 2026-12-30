@@ -167,6 +167,20 @@ test('a squad opens a thin wall on someone indoors, and is not caught by its own
   }
 });
 
+test('what is left of a squad takes its orders from the one it joins', () => {
+  const { w, me, squad, run } = field(), rng = new Rng(4);
+  const others = [40, 43, 46].map((y) => addHostile(w, rng, { x: 14, y, kind: 'rifleman', posture: 'free' }));
+  muster(w, others, { reach: 1 });
+  w.sky.fog = 1;
+  for (const p of squad.slice(1)) p.state = 'dead';
+  const [last] = squad, q = w.squads[0];
+  const news = () => { for (const s of w.squads) s.news = { id: me.id, x: me.x, y: me.y, at: w.time }; };
+  let joined = false, after = 0;
+  run(20, () => { news(); joined ||= !q.of.includes(last.id); if (joined && last.mind.order?.do === 'fall') after++; });
+  assert.ok(joined, 'never joined');
+  assert.ok(after < 60, `still falling back ${(after / 60).toFixed(0)} s after joining`);
+});
+
 test('squads that cannot press give up their turn to those who can', () => {
   const { w, me, squad, run } = field(), rng = new Rng(4);
   // Two more squads close by, attacking when all of them go down for good.

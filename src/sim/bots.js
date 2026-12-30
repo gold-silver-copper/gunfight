@@ -121,7 +121,7 @@ function restless(world, p, m) {
     }
     return true;
   }
-  if (m.shift || !m.rest || apart(p, m.rest) > 0.5 || now - m.nextShot < 1) {
+  if (m.shift || !m.rest || apart(p, m.rest) > 0.5 || now - (heldGun(p)?.next ?? -9) < 1) {
     m.shift = null;
     m.rest = { x: p.x, y: p.y, at: now };
     return false;
@@ -950,7 +950,11 @@ export function heeds(world, p, e, db) {
   if (e.kind === 'shout') return e.team === p.team;
   const by = e.by !== undefined && e.by !== null ? world.person(e.by) : null;
   if (by ? by.team === p.team : e.kind !== 'blast' && e.kind !== 'broke') return false;
-  return db >= 80 || e.kind === 'struck' || !p.mind.foe?.seen;
+  // Nor what would tell them no more than they know: it is dear to follow a sound through walls.
+  const { foe, alertUntil } = p.mind, left = alertUntil - world.time, loud = db >= 80;
+  if (e.kind === 'struck') return left < 9;
+  if (foe?.seen) return loud && left < ALERT_FOR - 1;
+  return !foe || world.time - foe.at >= (loud ? 0.2 : 1.5);
 }
 
 /** A bot hears something it heeds: it may learn roughly where a foe is. */
@@ -975,7 +979,5 @@ export function heard(world, p, e, db) {
   const behind = Math.abs(turn(p.face, a)) / Math.PI;
   const err = 0.035 + (0.35 - 0.035) * behind;
   const at = a + world.rng.normal() * err, r = d * (1 + world.rng.normal() * 0.08);
-  // Quiet news does not replace something fresher and surer.
-  if (m.foe && world.time - m.foe.at < 1.5 && db < 80) return;
   m.foe = suspect(world, by?.id ?? world.player?.id ?? -1, p.x + Math.cos(at) * r, p.y + Math.sin(at) * r, { edge: 0.6, far: d > 25 });
 }

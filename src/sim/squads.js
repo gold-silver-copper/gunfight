@@ -195,6 +195,8 @@ function fallBack(world, q, up) {
   for (const p of up) order(p, 'fall', goal);
   // There, or as near as they will get.
   if (apart(up[0], goal) > 9 && world.time - q.since < 12) return true;
+  // Their orders are now the other squad's to give.
+  for (const p of up) p.mind.order = null;
   to.of.push(...q.of);
   to.began += q.of.length;
   to.reach = Math.max(to.reach, HELP_FROM);
