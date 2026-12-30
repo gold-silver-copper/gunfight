@@ -83,7 +83,7 @@ function stand(world, p, dt) {
   p.ready = toward(p.ready, ready, dt * 5 * (h?.f?.ready ?? 1));
   const flat = Math.max(0.6, Math.hypot(p.aimX - p.x, p.aimY - p.y));
   const want = p.aimZ === null ? 0 : Math.atan2(p.aimZ - (p.z + gunHeight(p)), flat);
-  p.aimP = toward(p.aimP, clamp(want, -0.9, 0.5), dt * 6);
+  p.aimP = toward(p.aimP, clamp(want, -0.9, 1.2), dt * 6);
 }
 
 /** Where a shot's line starts: the body's own middle, a lean counted. */

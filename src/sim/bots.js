@@ -80,9 +80,9 @@ function mind(world, p, m) {
   const pinned = p.suppressed > 0.1;
   if (p.state === 'down') return crawl(world, p, m);
   if (m.foe && restless(world, p, m)) return;
+  if (p.task?.kind === 'radio' && m.foe) return callIn(world, p, m);
   if (m.order?.do === 'fall' && m.foe) return withdraw(world, p, m, m.order);
   if (m.foe && (!armed || shaken || (pinned && m.plan !== 'peek') || p.task?.kind === 'treat')) return fallBack(world, p, m, pinned);
-  if (p.task?.kind === 'radio' && m.foe) return callIn(world, p, m);
   if (m.foe?.seen) return fight(world, p, m);
   if (m.order?.do === 'hold' && m.foe && apart(m.foe, p) > 25) return keepWatch(world, p, m);
   if (m.order?.do === 'search' && !m.order.done) return seek(world, p, m, m.order);
@@ -940,7 +940,7 @@ function go(world, p, m, x, y, pace, shun = null) {
   if (!m.foe) face(p, p.x + dx * 6, p.y + dy * 6);
   for (let d = 0.2; d < 0.65; d += 0.15) if (world.nav.fineAt(p.x + dx * d, p.y + dy * d) === LOW) i.vault = true;
   // A shut leaf in the way is pushed, or kicked in a fight.
-  if (m.foe && pace === 'run') {
+  if (m.foe && pace === 'run' && p.task?.kind !== 'radio') {
     for (const d of world.doors) {
       if (d.gone || Math.abs(d.swing) > 0.5) continue;
       const { x: mx, y: my } = along(d, 0.5), far = Math.hypot(mx - p.x, my - p.y);

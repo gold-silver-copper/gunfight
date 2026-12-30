@@ -13,7 +13,7 @@ import { collapse } from './matter.js';
 import { letGo, pieces } from './bodies.js';
 import { along, doors, doorTask, handle, nearestDoor } from './doors.js';
 import { rounds } from './rounds.js';
-import { explode, thrown, waves } from './blasts.js';
+import { drift, explode, thrown, waves } from './blasts.js';
 import { vitals } from './health.js';
 import { ragdoll } from './ragdoll.js';
 import { hands } from './weapon.js';
@@ -107,7 +107,7 @@ export class World {
     if (near) {
       this.smokes.splice(this.smokes.indexOf(near), 1);
       const left = near.count * (1 - (this.time - near.born) / near.life);
-      x = (x * count + near.x * left) / (count + left);
+      x = (x * count + (near.x + drift(near, this.time - near.born)) * left) / (count + left);
       y = (y * count + near.y * left) / (count + left);
       if (left > count) m = near.dust;
       count += left;
@@ -271,16 +271,16 @@ export class World {
 
   /** F: what lies under the hand, a door, or whatever the mode answers. */
   interact(p) {
+    const it = this.underHand(p);
+    if (it) {
+      p.task = { kind: 'carry', item: it, to: { at: 'any' }, t: 0, time: 0.45, slow: 0.7 };
+      return;
+    }
     const d = this.doorNear(p), kind = doorTask(p, d);
     if (kind) {
       const item = d.grenade ?? p.hands;
       p.task = { kind, item, door: d.id, target: along(d, 0.5), t: 0, time: kind === 'rig' ? 1.2 : 1, slow: 0.4 };
       if (kind === 'rig') this.sound(p, 'handled', 1.15, { what: 'selector', db: 52 });
-      return;
-    }
-    const it = this.underHand(p);
-    if (it) {
-      p.task = { kind: 'carry', item: it, to: { at: 'any' }, t: 0, time: 0.45, slow: 0.7 };
       return;
     }
     if (d) return handle(this, p, d);

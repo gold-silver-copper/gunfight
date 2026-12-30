@@ -28,7 +28,7 @@ export function lightAt(world, x, y) {
   for (const p of world.lamps) {
     if (!p.on) continue;
     const d = Math.hypot(p.x - x, p.y - y);
-    if (d < 6.5 && 0.26 * p.power * (1 - d / 8) > l && world.vox.clear(x, y, 1.6, p.x, p.y, p.z - 0.12)) l = Math.max(l, 0.26 * p.power * (1 - d / 8));
+    if (d < 6.5 && 0.26 * p.power * (1 - d / 8) > l && world.clearLine(x, y, 1.6, p.x, p.y, p.z - 0.12)) l = Math.max(l, 0.26 * p.power * (1 - d / 8));
   }
   return l;
 }
@@ -37,12 +37,15 @@ export function lightAt(world, x, y) {
 const inBeam = (world, p) => world.people.some((o) => o.torch && o !== p && apart(o, p) < BEAM
   && Math.abs(turn(o.face, Math.atan2(p.y - o.y, p.x - o.x))) < HALF_BEAM && world.clearLine(o.x, o.y, o.z + 1.25, p.x, p.y, p.z + eyeHeight(p)));
 
+/** Whether a person can be made out however dark it is round them: by a torch, their own or another's, or a shot just now. */
+const givenAway = (world, p) => p.torch || world.time - p.firedAt < FLASH || inBeam(world, p);
+
 /** How far off a person shows (m), by the light where they stand and what gives them away. */
 export function showsFrom(world, p) {
   // By day this is all that is asked.
-  if (dayAt(world, p.x, p.y) >= LIT || p.torch || world.time - p.firedAt < FLASH) return Infinity;
+  if (dayAt(world, p.x, p.y) >= LIT) return Infinity;
   const l = lightAt(world, p.x, p.y);
-  if (l >= LIT || inBeam(world, p)) return Infinity;
+  if (l >= LIT || givenAway(world, p)) return Infinity;
   return Math.max(UNLIT + STIRS * p.speed, FAR * (l / LIT) ** 4);
 }
 
@@ -64,8 +67,8 @@ export function sightOf(world, p) {
 /** The share of a body another's eyes can see, 0 to 1. */
 export function shows(world, viewer, target, sight = sightOf(world, viewer)) {
   const dx = target.x - viewer.x, dy = target.y - viewer.y, d = Math.hypot(dx, dy);
-  // From the dark one sees into the light: a lit room, a torch.
-  if (d > sight.range && (d > sight.horizon || d > (target.torch ? BEAM : byLight(lightAt(world, target.x, target.y))))) return 0;
+  // From the dark one sees into the light: a lit room, a torch, a shot.
+  if (d > sight.range && (d > sight.horizon || (d > byLight(lightAt(world, target.x, target.y)) && !givenAway(world, target)))) return 0;
   if (d > sight.near) {
     const look = Math.atan2(viewer.aimY - viewer.y, viewer.aimX - viewer.x);
     const head = viewer.face + clamp(turn(viewer.face, look), -1.2, 1.2);
@@ -108,13 +111,15 @@ export function sense(world, dt) {
 
 /**
  * The outline of what an eye sees: `n` distances round the compass, into
- * `out`, each to the first opaque matter or leaf.
+ * `out`, each to the first opaque matter or leaf. Of a beam only what lies in
+ * it is looked at: `half` to either side of `facing`.
  */
-export function outline(world, x, y, z, reach, out) {
+export function outline(world, x, y, z, reach, out, facing = 0, half = Math.PI) {
   const n = out.length;
   const leaves = world.doors.filter((d) => !d.gone && OPAQUE[d.m] && Math.hypot(d.x - x, d.y - y) < reach + d.length);
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
+    if (half < Math.PI && Math.abs(turn(facing, a)) > half) { out[i] = 0; continue; }
     let t = world.vox.see(x, y, z, dx, dy, 0, reach);
     for (const d of leaves) {
       const h = rayDoor(d, x, y, z, dx, dy, 0, t);

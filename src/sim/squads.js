@@ -136,6 +136,7 @@ function plan(q, what, people, now) {
 
 /** Nothing known: orders are over, and those who walk keep together. */
 function calm(world, q, up) {
+  hangUp(world, q);
   if (q.plan !== 'calm') {
     q.plan = 'calm';
     q.called = false;
@@ -234,6 +235,7 @@ function fallBack(world, q, up) {
   const to = world.squads.filter((o) => o !== q && o.of.length > 0 && !attacking(o) && apart(at(o), up[0]) < 70 && apart(at(o), q.news) > 12)
     .sort((a, b) => apart(at(a), up[0]) - apart(at(b), up[0]))[0];
   if (!to) return false;
+  hangUp(world, q);
   const goal = at(to);
   if (q.plan !== 'fall') q.since = world.time;
   q.plan = 'fall';
@@ -252,7 +254,7 @@ function fallBack(world, q, up) {
 
 /** Whoever is furthest from the trouble gets behind something and calls. It can be heard, seen, and stopped. */
 function startCall(world, q, up) {
-  const free = up.filter((p) => !p.task && p.mind.order?.do !== 'breach');
+  const free = up.filter((p) => !p.task && !p.mind.fleeing && p.suppressed < 0.1 && world.time > p.mind.shakenUntil && p.mind.order?.do !== 'breach');
   if (free.length === 0 || helpers(world, q).length === 0) return;
   const p = free.reduce((a, b) => (apart(b, q.news) > apart(a, q.news) ? b : a));
   // Ended here, and not by its own time.
@@ -265,7 +267,7 @@ function startCall(world, q, up) {
 /** A call goes through, or is broken off with whoever makes it: a near miss is not enough. */
 function call(world, q, up) {
   const { by, struck, until } = q.calling, p = up.find((o) => o.id === by), now = world.time;
-  const broken = !p || p.struckAt !== struck || p.stagger > 0 || p.toppled > 0 || p.task?.kind !== 'radio';
+  const broken = !p || p.mind.fleeing || p.struckAt !== struck || p.stagger > 0 || p.toppled > 0 || p.task?.kind !== 'radio';
   if (!broken && now < until) return;
   q.calling = null;
   if (p?.task?.kind === 'radio') p.task = null;
@@ -273,6 +275,13 @@ function call(world, q, up) {
   if (!broken) return callHelp(world, q, p);
   q.quiet = now + AGAIN;
   for (const { mind: m } of up) m.nerve = Math.max(0, m.nerve - SHAKEN);
+}
+
+/** Puts the set down with nothing said: there is nothing to call about any more, or nobody of this squad left to do it. */
+function hangUp(world, q) {
+  const p = q.calling && world.person(q.calling.by);
+  if (p?.task?.kind === 'radio') p.task = null;
+  q.calling = null;
 }
 
 /** Who would come if they were told: the nearest squad with nothing to do, or through a radio post more and from further. */
@@ -286,8 +295,8 @@ function helpers(world, q) {
 /** Those who would come are told, over a set that can be heard. */
 function callHelp(world, q, by) {
   const near = helpers(world, q);
-  q.called = true;
   if (near.length === 0) return;
+  q.called = true;
   for (const o of near) {
     o.news = { ...q.news };
     o.reach = Math.max(o.reach, world.radio ? Infinity : HELP_FROM + 10);

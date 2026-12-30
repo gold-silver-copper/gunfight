@@ -148,6 +148,9 @@ export function swing(world, d, speed, by = null) {
   world.emit({ kind: 'door', x: d.x, y: d.y, z: 1, by, slam, db: slam ? 84 : hard > 1.6 ? 64 : 42 });
 }
 
+/** One who creeps eases a leaf open no faster than this, wherever on it they push (rad/s). */
+const QUIET = 1.5;
+
 /** Keeps a body off the leaves, pushing them open as it goes. */
 export function slideDoors(world, x, y, r, p) {
   for (const d of world.doors) {
@@ -162,7 +165,7 @@ export function slideDoors(world, x, y, r, p) {
     if (away >= r + d.thick / 2) continue;
     const side = n >= 0 ? -1 : 1;
     const into = Math.max(0.4, Math.hypot(p.vx, p.vy));
-    if (d.kind !== 'heavy' || into > 0.3) swing(world, d, side * Math.min(5, (into * 1.3) / Math.max(0.3, u)) * (d.kind === 'heavy' ? 0.6 : 1), p.id);
+    if (d.kind !== 'heavy' || into > 0.3) swing(world, d, side * Math.min(p.intent?.pace === 'creep' ? QUIET : 5, (into * 1.3) / Math.max(0.3, u)) * (d.kind === 'heavy' ? 0.6 : 1), p.id);
     // The leaf gives way ahead of the body; only its share is held back.
     const stuck = Math.abs(d.swing) >= OPENS - 0.02 && Math.sign(d.swing) === side;
     const deep = r + d.thick / 2 - away;
@@ -194,7 +197,7 @@ function trip(world, d, side = d.grenade.place.side) {
 export function doorTask(p, d) {
   if (!d || d.gone || Math.abs(d.speed) >= 0.01) return null;
   const kind = p.hands && spec(p.hands).kind;
-  if (d.grenade) return !kind || kind === 'gun' ? 'unrig' : null;
+  if (d.grenade) return (!kind || kind === 'gun') && sideOf(d, p) === d.grenade.place.side ? 'unrig' : null;
   return kind === 'grenade' && Math.abs(d.swing) < 0.1 ? 'rig' : null;
 }
 

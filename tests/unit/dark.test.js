@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { World } from '../../src/sim/world.js';
+import { hang } from '../../src/sim/doors.js';
 import { MAT } from '../../src/sim/materials.js';
 import { hold } from '../../src/sim/items.js';
 import { makeGun } from '../../src/sim/loadout.js';
@@ -209,4 +210,25 @@ test('eyes in the dark see into a lit room, and not the other way about', () => 
   for (const [p, x] of [[dark, 30], [lit, 12]]) { p.aimX = x; p.aimY = 10; }
   assert.ok(shows(w, dark, lit) > 0.5, 'the lit one is not seen');
   assert.equal(shows(w, lit, dark), 0, 'the one in the dark is');
+});
+
+test('in the deepest dark a shot or a beam gives someone away, and a shut door keeps a lamp in', () => {
+  const w = new World({ w: 40, h: 20, seed: 4 });
+  // Two rooms under a roof with a door between them, a lamp in the far one.
+  w.vox.box(20, 0, 0, 20.2, 20, 2.7, MAT.brick);
+  w.vox.box(20, 9.5, 0, 20.2, 10.5, 2.1, 0);
+  hang(w, { x: 20.1, y: 9.5, a: Math.PI / 2, length: 1 });
+  w.surface(0, 0, 40, 20, null, 1);
+  w.ready();
+  w.sky = { ...w.sky, daylight: 0, cloud: 0, fog: 0, rain: 0, snow: 0 };
+  w.addLamp(22, 10, { kind: 'warm', on: true });
+  const me = w.add({ team: 'player', x: 4, y: 10, player: true, face: 0 }), foe = w.add({ team: 'hostile', x: 14, y: 10, face: Math.PI }), third = w.add({ team: 'hostile', x: 14, y: 16, face: -Math.PI / 2 });
+  Object.assign(me, { aimX: 14, aimY: 10 });
+  assert.equal(shows(w, me, foe), 0, 'seen in the dark');
+  assert.ok(hidden(w, { ...foe, x: 18.5 }), 'lit through a shut door');
+  third.torch = true;
+  assert.ok(shows(w, me, foe) > 0.5, 'not seen in a beam');
+  third.torch = false;
+  foe.firedAt = w.time;
+  assert.ok(shows(w, me, foe) > 0.5, 'not seen as they fire');
 });

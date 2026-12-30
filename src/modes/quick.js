@@ -97,7 +97,7 @@ export class QuickFight extends Fight {
       if (r.hold.role === 'radio') silence(w);
       if (!holds.every((q) => q.hold.taken)) continue;
       const last = LAST[r.hold.role === 'radio' && !called ? 'runners' : r.hold.role];
-      this.stand = { ...COMING, ...last, r, left: STAND, clock: 0, sent: 0, roused: CALM, from: [] };
+      this.stand = { ...COMING, ...last, r, left: STAND, clock: 0, sent: 0, due: CALM, roused: CALM, from: [] };
       w.say(me, last.told);
     }
   }
@@ -107,9 +107,11 @@ export class QuickFight extends Fight {
     const s = this.stand, w = this.world, me = this.me;
     s.clock += DT;
     if (s.clock > CALM && me.state === 'up' && inside(s.r, me, NEAR)) s.left -= DT;
-    if (s.sent < s.waves && s.clock > CALM + s.sent * s.often) {
-      s.sent++;
-      this.reinforce();
+    if (s.sent < s.waves && s.clock > s.due) {
+      const came = this.reinforce();
+      if (came) s.sent++;
+      // With no room for them, or no way in unseen, they wait outside.
+      s.due = s.clock + (came ? s.often : 2);
     }
     if (s.clock >= s.roused) {
       s.roused += QUIET;
@@ -118,18 +120,18 @@ export class QuickFight extends Fight {
     if (s.left <= 0 || (s.sent >= s.waves && !w.people.some(fighting))) this.over = 'cleared';
   }
 
-  /** Squads come in at the edge of the ground, a good way off and out of sight, each from another side than those before. */
+  /** Squads come in at the edge of the ground, a good way off and out of sight, each from another side than those before. Returns whether they could. */
   reinforce() {
     const w = this.world, me = this.me, { comes, boost, from } = this.stand, spots = [];
     const hidden = (q) => w.nav.reached(this.g.reach, q.x, q.y) && apart(q, me) > 30 && !w.clearLine(me.x, me.y, 1.6, q.x, q.y, 1.6);
-    if (w.people.filter(fighting).length + comes > CROWD) return;
+    if (w.people.filter(fighting).length + comes > CROWD) return false;
     for (let d = 4; d < w.w + w.h; d += 4) {
       for (const [x, y] of d < w.w ? [[d, 2], [d, w.h - 2]] : [[2, d - w.w], [w.w - 2, d - w.w]]) {
         const near = w.nav.near(x, y, 3), at = near && { x: near[0], y: near[1] };
         if (at && hidden(at)) spots.push(at);
       }
     }
-    if (spots.length === 0) return;
+    if (spots.length === 0) return false;
     const far = (q) => Math.min(...from.map((o) => apart(o, q)));
     const at = from.length === 0 ? w.rng.pick(spots) : spots.reduce((a, b) => (far(b) > far(a) ? b : a));
     from.push(at);
@@ -138,6 +140,7 @@ export class QuickFight extends Fight {
       return addHostile(w, w.rng, { x, y, kind: w.rng.weighted([['rifleman', 3], ['smg_rusher', 2], ['breacher', 1]]), boost, band: this.g.band, room: -1 });
     }), { reach: Infinity });
     rouse(w, this.stand.r.hold);
+    return true;
   }
 
   /** Keeps a fight from going cold: a patrol comes the player's way, but is told of nobody. */

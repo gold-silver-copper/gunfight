@@ -16,6 +16,8 @@ import { Marks } from './marks.js';
 import { fresh, frame as boneFrame, gun, person, thing, tint } from './figures.js';
 
 const VIEWS = 1024, RAYS = 256, ROWS = 40, BOXES = 9000, PUFFS = 1200;
+/** Torches drawn at once. */
+const TORCHES = 12;
 /** The texture unit each sampler reads. */
 const UNITS = { uPicture: 0, uRoof: 1, uMarks: 2, uLight: 3, uView: 4, uRows: 5, uIndex: 6, uBricks: 7, uPalette: 8, uFloor: 9 };
 /** How high the eye hangs over the ground (m): the lower, the more things lean. */
@@ -347,12 +349,15 @@ export class Renderer {
       d[i + 8] = angle; d[i + 9] = half; d[i + 10] = 0; d[i + 11] = 0;
       n++;
     };
-    const cast = (x, y, z, reach) => (row) => outline(world, x, y, z, reach, row);
-    for (const p of world.people) {
-      if (!p.torch || p.state === 'dead' || (p !== world.player && p.vis < 0.05 && apart(p, cam) > cam.hw + 12)) continue;
-      const c = Math.cos(p.face), s = Math.sin(p.face);
-      add(p.x + c * 0.25, p.y + s * 0.25, BEAM, [1, 0.96, 0.84], 1.5, p.face, HALF_BEAM, cast(p.x + c * 0.25, p.y + s * 0.25, 1.25, BEAM));
-    }
+    const cast = (x, y, z, reach, facing, half) => (row) => outline(world, x, y, z, reach, row, facing, half);
+    const beam = (p) => {
+      const c = Math.cos(p.face), s = Math.sin(p.face), x = p.x + c * 0.25, y = p.y + s * 0.25;
+      // A little wider than it is drawn, for its soft edge.
+      add(x, y, BEAM, [1, 0.96, 0.84], 1.5, p.face, HALF_BEAM, cast(x, y, 1.25, BEAM, p.face, HALF_BEAM + 0.1));
+    };
+    // The nearest only: a night's crowd of torches would leave no room for anything else.
+    const torches = world.people.filter((p) => p.torch && p.state !== 'dead' && (p === world.player || p.vis >= 0.05 || apart(p, cam) <= cam.hw + 12));
+    for (const p of torches.sort((a, b) => apart(a, cam) - apart(b, cam)).slice(0, TORCHES)) beam(p);
     for (const l of fx.lights) add(l.x, l.y, l.reach, l.colour, (fx.calm ? 0.45 : 1.7) * (1 - l.age / l.life), 0, 9, cast(l.x, l.y, l.z, l.reach));
     let budget = 5;
     const lamps = world.lamps.filter((l) => l.on).sort((a, b) => apart(a, cam) - apart(b, cam));

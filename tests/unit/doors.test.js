@@ -151,3 +151,29 @@ test('a journey keeps the hands at the door, then the grenade on it', () => {
   assert.equal(world.thrown[0].item, item);
   one({ world, item });
 });
+
+test('a rigged door is taken off only from the side it hangs on', () => {
+  const { world, me, door, item } = rig();
+  run(world, 95);
+  me.x = 8;
+  me.intent.act = { do: 'interact' };
+  world.step();
+  assert.notEqual(me.task?.kind, 'unrig');
+  assert.ok(door.grenade === item || world.thrown.some((t) => t.item === item));
+});
+
+test('creeping through a door is quiet wherever it is pushed, and running is not', () => {
+  const loudest = (pace, y) => {
+    const world = new World({ w: 20, h: 20, seed: 4 });
+    world.vox.box(7, 0, 0, 7.2, y - 0.6, 2.7, 1);
+    hang(world, { x: 7, y: 9.5, a: Math.PI / 2, length: 1 });
+    world.ready();
+    const me = world.add({ team: 'player', x: 6, y, player: true });
+    Object.assign(me.intent, { aimX: 16, aimY: y, walkX: 1, pace });
+    let db = 0;
+    for (let k = 0; k < 150; k++) { world.step(); for (const e of world.events) if (e.kind === 'door') db = Math.max(db, e.db); }
+    return db;
+  };
+  for (const y of [9.8, 10, 10.3]) assert.equal(loudest('creep', y), 42, `pushed at ${(y - 9.5).toFixed(1)} m`);
+  assert.ok(loudest('run', 10) > 60);
+});
