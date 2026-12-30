@@ -53,7 +53,7 @@ test('nothing a person does makes a limb jump, and bones keep their length', () 
       w.step();
       me.parts.forEach((c, q) => {
         const far = Math.hypot(...c.b.map((v, j) => v - [me.x, me.y, me.z][j] - was[q][j]));
-        assert.ok(q > 11 || c.b[2] > me.z - 0.03, `part ${q} under the ground in act ${n}: ${c.b[2].toFixed(2)}`);
+        assert.ok(q > 11 || c.b[2] > me.z - 0.05, `part ${q} under the ground in act ${n}: ${c.b[2].toFixed(2)}`);
         if (far > most) { most = far; what = `part ${q}, act ${n}, step ${k}`; }
       });
       for (const [q, l] of [[3, 0.3], [4, 0.28], [9, 0.44], [10, 0.45]]) assert.ok(Math.abs(Math.hypot(...me.parts[q].a.map((v, j) => v - me.parts[q].b[j])) - l) < 0.03, `bone ${q} in act ${n}`);

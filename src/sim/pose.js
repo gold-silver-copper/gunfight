@@ -22,7 +22,7 @@ const AFTER = { bolt: 0.32, throw: 0.3, cycle: 0.42 };
 const spring = (n = 3) => ({ x: new Array(n).fill(0), v: new Array(n).fill(0) });
 const fresh = () => ({
   vx: 0, vy: 0, set: false, hip: spring(), neck: spring(), head: spring(), gun: spring(6), handL: spring(), handR: spring(), wrench: spring(1),
-  feet: [0, 1].map(() => ({ x: 0, y: 0, z: 0, fx: 0, fy: 0, s: -1 })), after: null, last: null, t: 0, held: null, next: 0, bows: 0, pulls: 0, props: 0, under: 1,
+  feet: [0, 1].map(() => ({ x: 0, y: 0, z: 0, fx: 0, fy: 0, s: -1 })), after: null, last: null, t: 0, held: null, next: 0, bows: 0, pulls: 0, props: 0, under: 1, knees: [[1, 0, 0], [1, 0, 0]],
 });
 
 /** Draws a weight toward a place: `k` how hard, `z` how soon it stops swinging. At once when no time passes. */
@@ -84,7 +84,7 @@ function bend(s, e, l1, l2, hint, floor = -Infinity, out = null) {
     hy = ay * level - (uy * uz * rise) / steep;
     hz = steep * rise;
   }
-  return { joint: [s[0] + ux * a + hx * h, s[1] + uy * a + hy * h, s[2] + uz * a + hz * h], end };
+  return { joint: [s[0] + ux * a + hx * h, s[1] + uy * a + hy * h, s[2] + uz * a + hz * h], end, way: [hx, hy, hz] };
 }
 
 /**
@@ -231,7 +231,11 @@ export function pose(world, p, dt = 0) {
     // Knees go ahead; the back one down to the ground on one knee, both on all fours, out to the side in a crawl
     // and wherever the hips are too low for a knee to go under them.
     const room = smooth(clamp((hipO[2] - 0.25) / 0.2, 0, 1)), out = draws + (1 - room) * 1.5, dip = room * (under * (k === 1 ? -low * 0.9 : 0.2) - (1 - under));
-    const leg = bend(hip, foot, 0.44, 0.45, [c * room - s * side * out, s * room + c * side * out, dip], p.z + 0.05, [-s * side, c * side]);
+    const { way } = bend(hip, foot, 0.44, 0.45, [c * room - s * side * out, s * room + c * side * out, dip], p.z + 0.08, [-s * side, c * side]);
+    // A knee has weight as well: it comes round to where it should point, as the body sees it.
+    const knee = b.knees[k], points = [way[0] * c + way[1] * s, way[1] * c - way[0] * s, way[2]], soon = dt === 0 ? 1 : 1 - Math.exp(-10 * dt);
+    for (let i = 0; i < 3; i++) knee[i] += (points[i] - knee[i]) * soon;
+    const leg = bend(hip, foot, 0.44, 0.45, [c * knee[0] - s * knee[1], s * knee[0] + c * knee[1], knee[2]]);
     const o = 9 + k * 3;
     set(parts[o], hip, leg.joint, RADII[o]);
     set(parts[o + 1], leg.joint, leg.end, RADII[o + 1]);
