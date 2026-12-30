@@ -12,6 +12,7 @@ const TIPS = [
   () => 'When one of them shouts that he is calling it in, he needs two and a half seconds. Hit him and that call is over.',
   () => 'Shoot their radio to pieces and no squad can call for another.',
   () => 'Drywall, board and timber stop eyes and not bullets. That goes for both sides.',
+  () => 'A gun racked close by is a shotgun, and whoever holds it has seen you. Get out of his sight: from near by one blast kills.',
   () => 'If you hear "Breaching!", get away from the thin walls.',
   () => 'Put the pointer on a lamp to shoot it out. Whoever stands in the dark shows only from close by, until they fire.',
   () => 'From the dark you see into the light, and so do they.',

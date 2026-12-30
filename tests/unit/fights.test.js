@@ -8,6 +8,7 @@ import { fair } from '../../src/sim/bots.js';
 import { strike } from '../../src/sim/matter.js';
 import { hold, put, stow } from '../../src/sim/items.js';
 import { hurt } from '../../src/sim/health.js';
+import { makeGun } from '../../src/sim/loadout.js';
 import { muster, patrolTo } from '../../src/sim/squads.js';
 import { explode } from '../../src/sim/blasts.js';
 import { def } from '../../src/data/catalogue.js';
@@ -285,6 +286,31 @@ test('something tossed draws a squad to where it lands, and not to whoever tosse
   assert.ok(landed, 'it made no sound');
   assert.ok(told, 'nobody heard it');
   assert.ok(apart(told, landed) < 6 && apart(told, landed) < apart(told, me), `they think it was at ${told.x.toFixed(0)}, ${told.y.toFixed(0)}; it was at ${landed.x.toFixed(0)}, ${landed.y.toFixed(0)}`);
+});
+
+test('a shotgun is racked before it is fired at someone just seen, and there is time to hear it', () => {
+  for (const [id, racks] of [['gun.grouse_pump', true], ['gun.maple_m4', false]]) {
+    const w = new World({ w: 40, h: 40, seed: 5 }), rng = new Rng(3);
+    w.ready();
+    const me = w.add({ team: 'player', x: 16, y: 20, player: true }), p = addHostile(w, rng, { x: 23, y: 20, kind: 'rifleman', posture: 'free' });
+    me.hp = 1e6;
+    w.items.drop(p.hands);
+    hold(w, p, makeGun(w, rng, def(id), 1).gun);
+    Object.assign(p, { face: Math.PI });
+    p.mind.alertUntil = 99;
+    let racked = null, fired = null;
+    for (let k = 0; k < 8 * 60 && fired === null; k++) {
+      w.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
+      w.step();
+      for (const e of w.events) if (e.by === p.id) {
+        if (e.kind === 'handled' && e.db === 74) racked ??= w.time;
+        if (e.kind === 'shot') fired = w.time;
+      }
+    }
+    assert.ok(fired !== null, `${id}: never fired`);
+    assert.equal(racked !== null, racks, id);
+    if (racks) assert.ok(fired - racked > 0.75, `${(fired - racked).toFixed(2)} s from the one to the other`);
+  }
 });
 
 test('squads that cannot press give up their turn to those who can', () => {

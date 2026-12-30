@@ -19,6 +19,8 @@ const EVERY = 4, STEP = EVERY / 60;
 /** Cells looked at for a way out of sight, and for any way across the ground. */
 const SLY = 9000, FAR = 60000;
 const NOTICE = 0.75, ALERT_NOTICE = 0.35, ACQUIRE = 0.5, SURPRISED = 1.5, FORGET = 25, LOOK_ROUND = 5, ALERT_FOR = 35;
+/** One with a shotgun who sees someone within so far (m) racks it first, which takes so long (s). */
+const RACKED = 14, RACKING = 0.35;
 
 export function giveMind(world, p, kind, { posture = 'free', post = null, beat = null, home = null } = {}) {
   p.mind = {
@@ -167,6 +169,11 @@ function look(world, p, m) {
         if (world.time - m.lastSaw > 2) {
           m.aimedAt = world.time + (idle ? SURPRISED : ACQUIRE);
           m.poor = 1;
+          // One blast of theirs from near by kills, so it is heard coming.
+          if (p.team === 'hostile' && gunClass(p) === CLASSES.shotgun && d < RACKED) {
+            m.aimedAt += RACKING;
+            world.sound(p, 'handled', 1.3, { what: 'bolt', db: 74 });
+          }
         }
         m.alertUntil = world.time + ALERT_FOR;
         if (!m.spotted) shout(world, p, 'spotted', best);
