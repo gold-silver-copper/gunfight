@@ -3,7 +3,9 @@
 // dry, and is moved by the mind that plays in the tests.
 //   node tools/stakes.mjs radio [seeds]   the radio alive against dead, the first two minutes of a fight in the streets
 //   node tools/stakes.mjs stand [seeds]   the last stand, for each building it may be in
-// `lives` is how long someone who can die would have lasted.
+// `hurt` is an estimate: when 100 points of damage would have been taken by
+// someone never treated. Runs that never came to it are counted, not averaged.
+// It says how one place compares with another, and nothing of how people fare.
 
 import { QuickFight } from '../src/modes/quick.js';
 import { adopt, lead } from '../src/modes/auto.js';
@@ -19,7 +21,7 @@ const mean = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length
 /** Plays on until `over` says so. What it cost, how many were upon the player, and for how long nobody was. */
 function play(s, seconds, over = () => false, each = () => {}) {
   const { world: w, me } = s, load = feedOf(heldGun(me)).rounds.at(-1)[0], began = w.time;
-  const row = { blood: 0, lives: seconds, shots: 0, calls: 0, near: 0, first: seconds, quiet: 0, worst: 0 }, shooters = new Set();
+  const row = { blood: 0, hurt: null, shots: 0, calls: 0, near: 0, first: seconds, quiet: 0, worst: 0 }, shooters = new Set();
   let k = 0;
   for (; k < seconds * 60 && !over(); k++) {
     Object.assign(me, { hp: 100, wounds: [], shock: 0, stamina: 1, state: 'up' });
@@ -32,7 +34,7 @@ function play(s, seconds, over = () => false, each = () => {}) {
     s.step();
     row.worst = Math.max(row.worst, performance.now() - t);
     row.blood += 100 - me.hp;
-    if (row.blood >= 100) row.lives = Math.min(row.lives, k / 60);
+    if (row.blood >= 100) row.hurt ??= k / 60;
     for (const e of w.events) {
       if (e.done) row.calls++;
       if (e.kind !== 'shot' || e.by === me.id) continue;
@@ -48,7 +50,12 @@ function play(s, seconds, over = () => false, each = () => {}) {
   return { ...row, shooters: shooters.size, took: k / 60 };
 }
 
-const tell = (name, rows) => console.log(`${name.padEnd(16)} ${['blood', 'lives', 'shots', 'shooters', 'near', 'first', 'quiet', 'calls', 'took', 'worst'].map((k) => `${k} ${mean(rows.map((r) => r[k])).toFixed(1).padStart(6)}`).join('  ')}`);
+const tell = (name, rows) => console.log(`${name.padEnd(16)} ${['blood', 'shots', 'shooters', 'near', 'first', 'quiet', 'calls', 'took', 'worst'].map((k) => `${k} ${mean(rows.map((r) => r[k])).toFixed(1).padStart(6)}`).join('  ')}  ${hurts(rows)}`);
+/** The middle and the ends of when 100 points were reached, and how many never came to it. */
+function hurts(rows) {
+  const at = rows.map((r) => r.hurt).filter((v) => v !== null).sort((a, b) => a - b), f = (v) => v?.toFixed(0) ?? 'none';
+  return `hurt least ${f(at[0])} middle ${f(at[at.length >> 1])} most ${f(at.at(-1))} never ${rows.length - at.length}`;
+}
 
 if (what === 'radio') {
   // `stopped` hits whoever calls, a second into it, if they are in the picture.
@@ -80,7 +87,7 @@ if (what === 'radio') {
       Object.assign(me, { x: at.x, y: at.y });
       while (!s.stand && w.time < 10) { me.hp = 100; s.step(); }
       rows.push(play(s, 180, () => s.over === 'cleared'));
-      const how = s.over === 'cleared' ? 'kept' : 'not yet';
+      const row = rows.at(-1), done = s.over === 'cleared', how = !done ? 'not done at 180 s' : row.hurt === null ? 'done unhurt or nearly' : 'done, 100 points taken on the way';
       over[how] = (over[how] ?? 0) + 1;
     }
     tell(`STAKES ${role} last`, rows);
