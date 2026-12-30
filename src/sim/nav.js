@@ -197,7 +197,7 @@ export class Nav {
       if (done[i] === turn) continue;
       done[i] = turn;
       if (i === g) return this.trace(g, bx, by);
-      if (++looked > most || (looked === LONG && this.shutIn(g))) return null;
+      if (++looked > most || (looked === LONG && this.shutIn(g, s))) return null;
       const x = i % w, y = (i / w) | 0;
       for (let k = 0; k < 8; k++) {
         const a = x + DX[k], b = y + DY[k];
@@ -221,8 +221,8 @@ export class Nav {
     return null;
   }
 
-  /** Whether a cell is in a small part of the ground with no way out. */
-  shutIn(cell) {
+  /** Whether a cell is in a small part of the ground with no way out, and `from` is not in it as well. */
+  shutIn(cell, from) {
     const seen = new Set([cell]);
     for (const i of seen) {
       if (seen.size > POCKET) return false;
@@ -232,7 +232,7 @@ export class Nav {
         if (a >= 0 && b >= 0 && a < this.w && b < this.h && this.way[j] !== SHUT) seen.add(j);
       }
     }
-    return true;
+    return !seen.has(from);
   }
 
   trace(end, bx, by) {

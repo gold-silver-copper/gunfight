@@ -198,6 +198,40 @@ test('a patrol sent someone\'s way goes there and has to find them', () => {
   assert.ok(nearest < 24, `came no nearer than ${nearest.toFixed(0)} m`);
 });
 
+test('all of a patrol sent off get going, whatever rounds they had', () => {
+  const w = new World({ w: 110, h: 60, seed: 5 }), rng = new Rng(3);
+  w.ready();
+  w.sky.fog = 1;
+  const me = w.add({ team: 'player', x: 15, y: 30, player: true });
+  const beats = [[80, 5], [105, 55], [60, 55]], squad = [26, 30, 34].map((y) => addHostile(w, rng, { x: 85, y, kind: 'rifleman', beat: beats }));
+  muster(w, squad);
+  for (let k = 0; k < 30; k++) w.step();
+  patrolTo(w, me);
+  for (let k = 0; k < 35 * 60; k++) w.step();
+  for (const p of squad) assert.ok(p.x < 60, `one is still at ${p.x.toFixed(0)}`);
+});
+
+test('squads that only hold their ground take nobody\'s turn to press', () => {
+  const { w, me, squad, run } = field(), rng = new Rng(4);
+  for (const x of [38, 42]) {
+    const two = [0, 1].map((k) => addHostile(w, rng, { x, y: 40 + k * 2, kind: 'rifleman', posture: 'guard' }));
+    muster(w, two, { reach: 3, stays: true });
+  }
+  w.sky.fog = 1;
+  const orders = new Set();
+  run(4, () => { for (const q of w.squads) q.news = { id: me.id, x: me.x, y: me.y, at: w.time }; for (const p of squad) if (p.mind.order) orders.add(p.mind.order.do); });
+  assert.ok(orders.has('flank') || orders.has('assault'), `only ${[...orders]}`);
+});
+
+test('one sent to open a wall sees it through when the rest lose sight of whoever it is', () => {
+  const { w, squad: [p], run } = field((q) => q.vox.box(20, 20, 0, 20.1, 40, 2.7, MAT.drywall));
+  p.mind.order = { do: 'breach', x: 19.2, y: 30, wall: [20, 30], done: false };
+  w.sky.fog = 1;
+  w.squads[0].news = { id: 1, x: 24, y: 30, at: w.time };
+  run(6);
+  assert.equal(p.mind.order?.do, 'breach', `now to ${p.mind.order?.do}`);
+});
+
 test('squads that cannot press give up their turn to those who can', () => {
   const { w, me, squad, run } = field(), rng = new Rng(4);
   // Two more squads close by, attacking when all of them go down for good.

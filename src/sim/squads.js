@@ -68,8 +68,8 @@ export function patrolTo(world, at) {
   if (!spot) return;
   const up = q.of.map((id) => world.person(id)).filter((p) => p?.mind && p.state === 'up' && !p.surrendered);
   q.walks = true;
-  for (const { mind: m } of up) Object.assign(m, { posture: 'free', hurry: true });
-  if (up.length > 0) Object.assign(up[0].mind, { goal: spot, home: spot, beat: null, waitAt: 0, path: null });
+  for (const { mind: m } of up) Object.assign(m, { posture: 'free', hurry: true, beat: null });
+  if (up.length > 0) Object.assign(up[0].mind, { goal: spot, home: spot, waitAt: 0, path: null });
 }
 
 /** Sends the nearest squad that knows where to go, when too few are on their way. */
@@ -84,7 +84,10 @@ function send(world) {
   world.sentAt = now;
 }
 
-const order = (p, what, at = p) => { p.mind.order = { do: what, x: at.x, y: at.y, done: false }; };
+/** Bids someone do a thing. One who is opening a wall is left to it, which is over by itself soon enough. */
+const order = (p, what, at = p) => { if (p.mind.order?.do !== 'breach') p.mind.order = { do: what, x: at.x, y: at.y, done: false }; };
+/** Whether a squad is one that may go for whoever it knows of. */
+const presses = (q) => q.plan !== 'fall' && apart(q.news, q.home) <= q.reach;
 const attacking = (q) => q.plan === 'flank' || q.plan === 'assault';
 
 function decide(world, q) {
@@ -103,7 +106,7 @@ function decide(world, q) {
   if (q.began > 2 && up.length * 2 <= q.began && fallBack(world, q, up)) return;
   if (age > FRESH) return search(world, q, up);
   // Asked afresh each time of who is nearer, so no squad can keep a turn it does not use.
-  const nearer = world.squads.filter((o) => o !== q && o.up > 0 && o.news && now - o.news.at < FRESH && apart(o.where, q.news) < apart(q.where, q.news));
+  const nearer = world.squads.filter((o) => o !== q && o.up > 0 && o.news && now - o.news.at < FRESH && presses(o) && apart(o.where, q.news) < apart(q.where, q.news));
   if (nearer.length >= PRESSING) return plan(q, 'wait', up, now);
   if (!attacking(q) || apart(q.news, q.at) > 9) return attack(world, q, up);
   if (!q.called && now - q.since > ALONE) callHelp(world, q, up[0]);
@@ -155,7 +158,8 @@ function tell(world, q, up) {
 /** Half keep them down from where they are, half go round to the sides. */
 function attack(world, q, up) {
   const reach = (p) => (p.hands && spec(p.hands).kind === 'gun' ? CLASSES[spec(p.hands).cls].engage : 0);
-  const sapper = sap(world, q, up), sorted = up.filter((p) => p !== sapper).sort((a, b) => reach(b) - reach(a) || apart(a, q.news) - apart(b, q.news));
+  const sapper = up.find((p) => p.mind.order?.do === 'breach') ?? sap(world, q, up), sorted = up.filter((p) => p !== sapper).sort((a, b) => reach(b) - reach(a) || apart(a, q.news) - apart(b, q.news));
+  if (sorted.length === 0) return;
   const pin = sorted.slice(0, Math.ceil(sorted.length / 2)), flank = sorted.slice(pin.length);
   const mid = { x: pin.reduce((s, p) => s + p.x, 0) / pin.length, y: pin.reduce((s, p) => s + p.y, 0) / pin.length };
   const round = flank.length > 0 || sapper, from = Math.atan2(mid.y - q.news.y, mid.x - q.news.x);

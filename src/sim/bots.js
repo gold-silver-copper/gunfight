@@ -554,8 +554,9 @@ function breach(world, p, m, o) {
     const i = p.intent;
     [i.aimX, i.aimY] = o.wall;
     face(p, i.aimX, i.aimY);
-    i.trigger = !p.task && Math.abs(turn(p.face, Math.atan2(i.aimY - p.y, i.aimX - p.x))) < 0.25;
-    if (i.trigger && !o.set) shout(world, p, 'breach', null, true);
+    const ready = !p.task && Math.abs(turn(p.face, Math.atan2(i.aimY - p.y, i.aimX - p.x))) < 0.25;
+    // Never without a word first: it may come from outside the player's picture.
+    i.trigger = ready && (o.set || shout(world, p, 'breach', null, true));
     o.set ||= i.trigger;
   } else if (!live && !p.task && !takeGrenade(world, p, (g) => g.blast)) o.do = 'assault';
   return o.do === 'breach';
@@ -620,8 +621,8 @@ function seek(world, p, m, o) {
     return lookRound(world, p, m);
   }
   go(world, p, m, o.x, o.y, apart(p, o) > 9 ? 'run' : 'walk');
-  // Not found on the way: it is done with a place it cannot get to.
-  if (!m.path && world.time > m.pathAt) o.done = true;
+  // It is done with a place there is no way to; having to wait for a search is not that.
+  if (!m.path && m.pathAt > world.time) o.done = true;
   const w = m.path?.[m.leg];
   if (w) face(p, p.x + (w[0] - p.x) * 6, p.y + (w[1] - p.y) * 6);
 }
@@ -945,13 +946,14 @@ const WORDS = {
   manDown: ['Man down!'], fragOut: ['Frag out!'], breach: ['Breaching!', 'Through the wall!'], grenade: ['Grenade!'],
 };
 
-/** A shout: a real sound that friends and the player hear by the same rule. */
+/** A shout: a real sound that friends and the player hear by the same rule. Returns whether there was breath for it. */
 function shout(world, p, what, about, urgent = false) {
   const m = p.mind;
-  if (p.team !== 'hostile' || p.state !== 'up' || world.time - m.shoutAt < (urgent ? 2.5 : 4.5)) return;
+  if (p.team !== 'hostile' || p.state !== 'up' || world.time - m.shoutAt < (urgent ? 2.5 : 4.5)) return false;
   m.shoutAt = world.time;
   const a = about ? Math.atan2(about.y - p.y, about.x - p.x) : m.foe ? Math.atan2(m.foe.y - p.y, m.foe.x - p.x) : p.face;
   world.emit({ kind: 'shout', what, words: world.rng.pick(WORDS[what]), x: p.x, y: p.y, z: 1.6, by: p.id, db: 88, toward: a, team: p.team, voice: p.id % 5 });
+  return true;
 }
 
 /** Tells a bot to go and look for someone within `off` metres of a place. */
