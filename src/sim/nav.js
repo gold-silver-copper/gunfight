@@ -10,6 +10,8 @@ export const CELL = 4;
 export const RADIUS = 0.25;
 
 export const OPEN = 0, LOW = 1, SHUT = 2;
+/** A search this long asks whether its goal is shut in, by up to so many cells round it. */
+const LONG = 3000, POCKET = 6000;
 const STEP_TOP = Math.round(0.3 * RES), VAULT_TOP = Math.round(1.05 * RES), HEAD = Math.round(1.8 * RES);
 
 export class Nav {
@@ -195,7 +197,7 @@ export class Nav {
       if (done[i] === turn) continue;
       done[i] = turn;
       if (i === g) return this.trace(g, bx, by);
-      if (++looked > most) return null;
+      if (++looked > most || (looked === LONG && this.shutIn(g))) return null;
       const x = i % w, y = (i / w) | 0;
       for (let k = 0; k < 8; k++) {
         const a = x + DX[k], b = y + DY[k];
@@ -217,6 +219,20 @@ export class Nav {
       }
     }
     return null;
+  }
+
+  /** Whether a cell is in a small part of the ground with no way out. */
+  shutIn(cell) {
+    const seen = new Set([cell]);
+    for (const i of seen) {
+      if (seen.size > POCKET) return false;
+      const x = i % this.w, y = (i / this.w) | 0;
+      for (let k = 0; k < 4; k++) {
+        const a = x + DX[k], b = y + DY[k], j = a + this.w * b;
+        if (a >= 0 && b >= 0 && a < this.w && b < this.h && this.way[j] !== SHUT) seen.add(j);
+      }
+    }
+    return true;
   }
 
   trace(end, bx, by) {

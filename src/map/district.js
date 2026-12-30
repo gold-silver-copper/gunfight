@@ -19,7 +19,7 @@ const WIDE = [118, 130], HIGH = [90, 100], ROUND = 6;
 const LEAST = [26, 20], MOST = [42, 31];
 const PAVEMENT = 1, HOLDS = 3;
 /** At most this many people: so many in each hold, so many squads of so many in the streets, the rest about the other blocks. */
-const MOST_PEOPLE = 88, IN_HOLD = 12, PATROLS = 5, PATROL = 4;
+const MOST_PEOPLE = 90, IN_HOLD = 12, PATROLS = 5, PATROL = 4;
 /** What a kind of site is called by those who fight over it, where its name will not do. */
 const TITLES = { home: 'houses', office: 'offices', ward: 'clinic', cqb: 'training house', cells: 'police cells', ruin: 'ruins', base: 'barracks' };
 /** What a block may hold, and how likely where it fits. */
