@@ -98,11 +98,11 @@ function lay(rng, { seed, quarter, mirrored }) {
   const ends = (x) => streets.filter((s) => Math.abs(s[x] - inner[x]) < 0.01 && s[2] - s[0] > s[3] - s[1]).map((s) => (s[1] + s[3]) / 2);
   const start = { x: 2.6, y: rng.pick(ends(0)) }, exit = { x: L.w - 2.6, y: rng.pick(ends(2)) };
   L.box(start.x + 1.5, start.y - 2, 0, start.x + 1.8, start.y + 2, 2.7, 'concrete');
-  hold(L, new Rng(hash(seed, 'holds')), sites, start);
-  return { world, L, start, exit, sites, streets };
+  const lacks = hold(L, new Rng(hash(seed, 'holds')), sites, start);
+  return { world, L, start, exit, sites, streets, lacks };
 }
 
-/** Gives the sites that hold the district their parts: those far from the start and from each other. */
+/** Gives the sites that hold the district their parts: those far from the start and from each other. Says what had no room, if anything. */
 function hold(L, rng, sites, start) {
   const at = (s) => ({ x: s.x + s.w / 2, y: s.y + s.h / 2 }), chosen = [];
   for (const role of rng.shuffle(Object.keys(ROLES))) {
@@ -114,8 +114,10 @@ function hold(L, rng, sites, start) {
     for (const [name, n] of props) {
       let left = n;
       for (const r of [...rooms, [s.x, s.y, s.x + s.w, s.y + s.h]]) if (left > 0) left -= scatter(L, rng, r, name, 1, 0.45);
+      if (left > 0) return `no room for ${name} in the ${title}`;
     }
   }
+  return '';
 }
 
 /** The key buildings as places in the world. */

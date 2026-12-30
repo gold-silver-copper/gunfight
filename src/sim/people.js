@@ -51,8 +51,8 @@ export const idle = () => ({
 export function topple(p, seconds, low) {
   if (p.state !== 'up') return;
   p.sinks = Math.max(p.toppled > 0 ? p.sinks : 0, low);
+  // Halfway over something they land first.
   p.toppled = Math.max(p.toppled ?? 0, seconds);
-  p.vault = null;
 }
 
 /** How much of a leg's, an arm's or the lungs' use is left, 0 to 1. */

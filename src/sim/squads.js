@@ -19,10 +19,11 @@ const HELP_FROM = 60;
  * How a force fights: so many squads press at once, those nearest, while the
  * rest keep their distance; so many are on their way to whoever is known of,
  * with so long between sending two (s). Through a radio post it does all of it
- * faster than by itself, and once that is dead, slower.
+ * faster than by itself, and once that is dead, slower. For its last place it
+ * throws in all it has.
  */
-const TEMPO = { alone: { pressing: 2, coming: 2, sending: 7 }, radio: { pressing: 3, coming: 3, sending: 5 }, silent: { pressing: 2, coming: 1, sending: 16 } };
-const tempo = ({ radio }) => (!radio ? TEMPO.alone : radio.on ? TEMPO.radio : TEMPO.silent);
+const TEMPO = { alone: { pressing: 2, coming: 2, sending: 7 }, radio: { pressing: 3, coming: 3, sending: 5 }, silent: { pressing: 2, coming: 1, sending: 16 }, last: { pressing: 5, coming: 99, sending: 1 } };
+const tempo = ({ radio, lastStand }) => (lastStand ? TEMPO.last : !radio ? TEMPO.alone : radio.on ? TEMPO.radio : TEMPO.silent);
 /** A grenade opens a wall whose voxels hold no more than this (J), and a squad tries one this often (s). */
 const THIN = 20, SAPPING = 30;
 /** A radio with less than this share of its set left is dead. While it lives, a call brings so many squads from anywhere. */
@@ -57,8 +58,9 @@ export function silence(world) {
   world.say(world.player, 'THEIR RADIO IS DEAD   EACH SQUAD IS ON ITS OWN');
 }
 
-/** Everyone still able is told to go for a place that was theirs. */
+/** Everyone still able is told to go for a place that was theirs, all at once. */
 export function rouse(world, at) {
+  world.lastStand = true;
   for (const q of world.squads) {
     q.reach = Infinity;
     if (!q.news || world.time - q.news.at > FRESH) q.news = { id: world.player.id, x: at.x, y: at.y, at: world.time };

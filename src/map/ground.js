@@ -104,6 +104,7 @@ export function edge(L, rng, { w, h }) {
 /** Reads the grid, checks the ground can be crossed, turns places to world. */
 function finish(g) {
   const { world, L } = g;
+  if (g.lacks) return g.lacks;
   world.ready();
   const at = (p) => {
     const [x, y] = L.at(p.x, p.y);

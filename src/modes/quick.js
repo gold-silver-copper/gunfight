@@ -24,6 +24,8 @@ const COMING = { waves: 2, comes: 3, boost: 0.4 }, OFTEN = 14;
 /** What is left standing to the last has served them until then, and each in its own way. */
 const LAST = {
   radio: { waves: 4, told: 'THEY GOT A CALL OUT   TWICE AS MANY ARE COMING' },
+  // The set was broken before, but not the people round it.
+  runners: { waves: 3, told: 'THEIR RADIO WAS DEAD, SO THEY SENT RUNNERS   MORE ARE COMING' },
   arms: { boost: 1.5, told: 'THEY ARMED HERE FIRST   THOSE COMING HAVE THE BEST THERE IS' },
   aid: { comes: 5, told: 'THEIR WOUNDED ARE ON THEIR FEET AGAIN   THE SQUADS COMING ARE FULL' },
 };
@@ -69,7 +71,7 @@ export class QuickFight extends Fight {
     this.stirAt = QUIET + 6;
     /** The last stand, once there is one: where, how long is left, and what is coming. */
     this.stand = null;
-    if (this.g.holds) this.world.say(this.me, 'TAKE THEIR RADIO POST, ARMOURY AND AID POST, IN ANY ORDER   M SHOWS THE MAP');
+    if (this.g.holds) this.world.say(this.me, 'TAKE THEIR RADIO POST, ARMOURY AND AID POST, IN ANY ORDER');
   }
 
   goOn() {
@@ -92,9 +94,8 @@ export class QuickFight extends Fight {
       w.say(me, `${r.title.toUpperCase()} TAKEN   ${TOLD[r.hold.role]}`.trim());
       if (r.hold.role === 'radio') silence(w);
       if (!holds.every((q) => q.hold.taken)) continue;
-      // A set broken before calls nobody.
-      const last = r.hold.role === 'radio' && !called ? { told: 'WHAT IS LEFT OF THEM IS COMING' } : LAST[r.hold.role];
-      this.stand = { ...COMING, ...last, r, left: STAND, clock: 0, sent: 0, roused: 0 };
+      const last = LAST[r.hold.role === 'radio' && !called ? 'runners' : r.hold.role];
+      this.stand = { ...COMING, ...last, r, left: STAND, clock: 0, sent: 0, roused: 0, from: [] };
       w.say(me, last.told);
     }
   }
@@ -115,20 +116,23 @@ export class QuickFight extends Fight {
     if (s.left <= 0 || (s.sent >= s.waves && !w.people.some(fighting))) this.over = 'cleared';
   }
 
-  /** A squad comes in at the edge of the ground, a good way off and out of sight. */
+  /** Squads come in at the edge of the ground, a good way off and out of sight, each from another side than those before. */
   reinforce() {
-    const w = this.world, me = this.me, { comes, boost } = this.stand, spots = [];
+    const w = this.world, me = this.me, { comes, boost, from } = this.stand, spots = [];
+    const hidden = (q) => w.nav.reached(this.g.reach, q.x, q.y) && apart(q, me) > 30 && !w.clearLine(me.x, me.y, 1.6, q.x, q.y, 1.6);
     if (w.people.filter(fighting).length + comes > CROWD) return;
     for (let d = 4; d < w.w + w.h; d += 4) {
       for (const [x, y] of d < w.w ? [[d, 2], [d, w.h - 2]] : [[2, d - w.w], [w.w - 2, d - w.w]]) {
         const near = w.nav.near(x, y, 3), at = near && { x: near[0], y: near[1] };
-        if (at && w.nav.reached(this.g.reach, at.x, at.y) && apart(at, me) > 30 && !w.clearLine(me.x, me.y, 1.6, at.x, at.y, 1.6)) spots.push(at);
+        if (at && hidden(at)) spots.push(at);
       }
     }
     if (spots.length === 0) return;
-    const at = w.rng.pick(spots);
+    const far = (q) => Math.min(...from.map((o) => apart(o, q)));
+    const at = from.length === 0 ? w.rng.pick(spots) : spots.reduce((a, b) => (far(b) > far(a) ? b : a));
+    from.push(at);
     muster(w, Array.from({ length: comes }, () => {
-      const [x, y] = w.nav.near(at.x + w.rng.range(-1.5, 1.5), at.y + w.rng.range(-1.5, 1.5), 3) ?? [at.x, at.y];
+      const near = w.nav.near(at.x + w.rng.range(-1.5, 1.5), at.y + w.rng.range(-1.5, 1.5), 3), { x, y } = near && hidden({ x: near[0], y: near[1] }) ? { x: near[0], y: near[1] } : at;
       return addHostile(w, w.rng, { x, y, kind: w.rng.weighted([['rifleman', 3], ['smg_rusher', 2], ['breacher', 1]]), boost, band: this.g.band, room: -1 });
     }), { reach: Infinity });
     rouse(w, this.stand.r.hold);

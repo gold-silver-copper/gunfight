@@ -12,7 +12,7 @@ import { Renderer } from './render/renderer.js';
 import { Effects } from './render/effects.js';
 import { Audio } from './audio/audio.js';
 import { Camera } from './ui/camera.js';
-import { Input } from './ui/input.js';
+import { Input, keyName } from './ui/input.js';
 import { Hud } from './ui/hud.js';
 import { Inventory } from './ui/inventory.js';
 import { Pace } from './ui/pace.js';
@@ -145,6 +145,7 @@ class App {
     this.take(s);
     if (s.begun) this.play();
     else this.pages.show('day', s.card());
+    if (s.holds) this.hud.note(`${keyName(this.input.keys.map)} SHOWS THE MAP`, 6);
   }
 
   play() {
@@ -353,7 +354,7 @@ class App {
     this.endedOf = s;
     this.kit.hide();
     if (s.over === 'cleared') {
-      const key = s.options.theme ?? 'drawn', best = this.settings.best;
+      const key = s.options.theme ?? 'district', best = this.settings.best;
       if (!best[key] || s.clock < best[key]) best[key] = Math.round(s.clock * 10) / 10;
       saveSettings(this.settings);
     }

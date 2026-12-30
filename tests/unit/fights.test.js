@@ -305,16 +305,24 @@ test('a hold is taken by standing in it with nobody left there, in any order', (
   for (let k = 0; k < 70 * 60 && !s.over; k++) { Object.assign(s.me, { x, y, hp: 1e6, wounds: [], state: 'up' }); s.step(); }
   assert.equal(s.over, 'cleared');
   assert.ok(s.stand.sent >= 2, 'nobody came for it');
+  assert.ok(s.stand.from.length < 2 || apart(s.stand.from[0], s.stand.from[1]) > 25, 'they came the same way twice');
 });
 
 test('the three key buildings are what they are called, and hold what they should', () => {
-  for (let seed = 1; seed <= 10; seed++) {
+  for (let seed = 1; seed <= 24; seed++) {
     const g = district({ seed }), w = g.world, role = (name) => g.holds.find((r) => r.hold.role === name);
     assert.deepEqual(g.holds.map((r) => r.hold.role).sort(), ['aid', 'arms', 'radio']);
     const has = (r) => w.stores.filter((s) => s.place.x > r.x0 && s.place.x < r.x1 && s.place.y > r.y0 && s.place.y < r.y1).flatMap((s) => w.items.ownedBy(s)).map((i) => def(i.def));
     assert.ok(has(role('arms')).filter((d) => d.kind === 'gun' && d.tier > 2).length >= 1, `${seed}: no good gun in the armoury`);
     assert.ok(has(role('aid')).some((d) => d.treats === 'kit'), `${seed}: no kit in the aid post`);
     assert.ok(w.radio.on, `${seed}: no radio`);
+    for (const s of w.stores.filter((q) => q.def === 'container.weapons_crate' || q.def === 'container.cabinet')) {
+      const r = g.holds.find((q) => s.place.x > q.x0 && s.place.x < q.x1 && s.place.y > q.y0 && s.place.y < q.y1);
+      if (!r) continue;
+      let near = false;
+      for (let a = 0; a < 6.28; a += 0.3) for (const d of [0.5, 0.8, 1.1, 1.4]) near ||= w.nav.reached(g.reach, s.place.x + Math.cos(a) * d, s.place.y + Math.sin(a) * d);
+      assert.ok(near, `${seed}: a store in the ${r.title} cannot be got at`);
+    }
     const [x, y] = w.radio.points[0], r = role('radio');
     assert.ok(x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1, `${seed}: the radio is somewhere else`);
     assert.ok(w.radio.points.every((p) => w.vox.at(...p) !== 0), `${seed}: the set is not where it is thought to be`);
