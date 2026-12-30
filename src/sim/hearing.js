@@ -45,7 +45,9 @@ export function hear(world) {
     if (db < 30 || e.x === undefined) continue;
     (e.kind === 'broke' || e.kind === 'struck' || e.kind === 'thud' || e.kind === 'ricochet' ? chips : list).push([e, db]);
   }
-  if (chips.length > 5) chips.sort((a, b) => b[1] - a[1]).length = 5;
+  chips.sort((a, b) => b[1] - a[1]).splice(5);
+  // Of those the bots need only the two loudest.
+  const small = new Set(chips.slice(2).map(([e]) => e));
   for (const [e, db] of list.concat(chips)) {
     if (me) {
       const d = Math.max(1, apart(e, me));
@@ -57,7 +59,7 @@ export function hear(world) {
         if (own || level > noise(world, me)) world.sounds.push({ e, level: own ? Math.min(db, 118) : level, loss, d, own });
       }
     }
-    if (e.kind === 'case' || e.kind === 'cloth' || e.kind === 'plate') continue;
+    if (small.has(e) || e.kind === 'case' || e.kind === 'cloth' || e.kind === 'plate') continue;
     for (const p of world.people) {
       if (!p.mind || p.state === 'dead' || p.id === e.by) continue;
       const d = Math.max(1, apart(e, p));
