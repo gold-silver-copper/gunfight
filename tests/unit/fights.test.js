@@ -141,6 +141,8 @@ test('a squad opens a thin wall on someone indoors, and is not caught by its own
     for (const p of squad) stow(w, p, w.items.make('grenade.frag'));
     const said = new Set();
     run(16, () => {
+      // Kept from firing: rounds would open it too, and they would see in by the holes.
+      for (const p of squad) p.mind.aimedAt = 99;
       for (const p of squad) if (!p.mind.foe?.seen) p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: false };
       for (const e of w.events) if (e.kind === 'shout') said.add(e.what);
     });

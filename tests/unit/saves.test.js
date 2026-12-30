@@ -94,6 +94,8 @@ test('a journey begun here opens in the played build and goes on', { skip }, asy
     const old = keep.openJourney(structuredClone(keepJourney(now)));
     assert.equal(old.isMet(), now.met);
     assert.equal(old.world.digest(), now.world.digest(), `day ${practice}`);
+    // That build's page says what its screen shows before every step; here nobody asks.
+    Object.assign(old.world, { view: { x: old.me.x, y: old.me.y, hw: 16, hh: 10 }, fallback: { hw: 16, hh: 10 } });
     for (let k = 0; k < 600; k++) old.step();
     assert.ok(old.world.finite());
   }

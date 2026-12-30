@@ -18,7 +18,7 @@ export function launch(world, by, gun, ammoId, at, d, mps) {
   const a = ITEMS.get(ammoId), c = CARTRIDGES[a.cartridge], l = LOADS[a.load];
   const mm = a.load === 'slug' ? 18 : c.mm;
   world.rounds.push({
-    x: at[0], y: at[1], z: at[2], vx: d[0] * mps, vy: d[1] * mps, vz: d[2] * mps, by: by.id, gun, ammo: ammoId,
+    x: at[0], y: at[1], z: at[2], vx: d[0] * mps, vy: d[1] * mps, vz: d[2] * mps, by: by.id, team: by.team, gun, ammo: ammoId,
     mass: a.bullet, area: Math.PI * (mm / 2000) ** 2, spread: l.spread * (c.threat >= 2 ? 1.6 : 1.25),
     drag: a.load === 'buck' ? 0.47 : a.load === 'slug' ? 0.55 : c.threat >= 2 ? 0.25 : 0.4,
     turns: a.load === 'buck' ? 0.5 : c.threat >= 2 ? 1.3 : 0.75,
@@ -193,7 +193,7 @@ function intoMatter(world, r, h, dx, dy, dz) {
 function passes(world, r, dx, dy, dz, most) {
   if (r.crossed + most < 2) return;
   for (const p of world.people) {
-    if (p.state === 'dead' || p.id === r.by || r.passed.has(p.id)) continue;
+    if (p.state === 'dead' || p.id === r.by || p.team === r.team || r.passed.has(p.id)) continue;
     const h = p.parts[0].b;
     const t = Math.max(0, Math.min(most, (h[0] - r.x) * dx + (h[1] - r.y) * dy + (h[2] - r.z) * dz));
     const d = Math.hypot(r.x + dx * t - h[0], r.y + dy * t - h[1], r.z + dz * t - h[2]);

@@ -41,7 +41,7 @@ if (process.argv[3] === 'cold') {
   for (const pass of ['first time', 'again', 'and again']) {
     const s = new QuickFight({ seed: 2, theme: 'office' });
     adopt(s);
-    const { times, stages } = timed({ step() { lead(s); s.step(); }, set probe(f) { s.world.probe = f; } }, 2000);
+    const { times, stages } = timed({ step() { lead(s); s.world.view = { x: s.me.x, y: s.me.y, hw: 16, hh: 10 }; s.step(); }, set probe(f) { s.world.probe = f; } }, 2000);
     row(`office 2, ${pass}`, times, `  minds ${at(stages.minds, 1).toFixed(2)}  hearing ${at(stages.hearing, 1).toFixed(2)}`);
   }
   process.exit(0);
@@ -60,7 +60,7 @@ if (process.argv[3] === 'rehearsed') {
   const waited = performance.now() - began, times = [];
   for (let k = 0; k < 2000 && !heard.error && !host.session.over; k++) {
     const { me } = host.session;
-    host.hear({ id: 1, ask: 'go', intents: [null], watched: true });
+    host.hear({ id: 1, ask: 'go', intents: [null], view: { x: me.x, y: me.y, hw: 16, hh: 10 }, fallback: { hw: 16, hh: 10 }, watched: true });
     times.push(heard.out.news[0].cost);
   }
   row(`${process.argv[6]} ${process.argv[5]}, ${ms === 0 ? 'unrehearsed' : 'rehearsed'}`, times, `  ready in ${waited.toFixed(0)} ms`);
@@ -103,6 +103,7 @@ for (const theme of ['open', 'cqb', 'office', 'home', 'warehouse', 'compound', '
   };
   for (let k = 0; k < 90 * 60 && !s.over; k++) {
     lead(s);
+    s.world.view = { x: s.me.x, y: s.me.y, hw: 16, hh: 10 };
     spent = asked = 0;
     const t = performance.now();
     let mind = 0;
@@ -134,7 +135,7 @@ if (link) {
     let told = 0;
     teller.tell = () => { const t = performance.now(), out = tell(); told = performance.now() - t; return out; };
     for (let k = 0; k < 3000 && !m.over; k++) {
-      const { news } = ask('go', { intents: [null], watched: true });
+      const { news } = ask('go', { intents: [null], view: { x: m.me.x, y: m.me.y, hw: 16, hh: 10 }, fallback: { hw: 16, hh: 10 }, watched: true });
       let t = performance.now();
       const copy = structuredClone(news);
       copying.push(performance.now() - t);

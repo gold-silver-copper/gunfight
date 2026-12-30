@@ -542,7 +542,7 @@ function breach(world, p, m, o) {
     [i.aimX, i.aimY] = o.wall;
     face(p, i.aimX, i.aimY);
     const ready = !p.task && Math.abs(turn(p.face, Math.atan2(i.aimY - p.y, i.aimX - p.x))) < 0.25;
-    // Never without a word first: it may come from outside the player's picture.
+    // Never without a word first: whoever is behind the wall cannot see it coming.
     i.trigger = ready && (o.set || shout(world, p, 'breach', null, true));
     o.set ||= i.trigger;
   } else if (!live && !p.task && !takeGrenade(world, p, (g) => g.blast)) o.do = 'assault';
@@ -636,7 +636,7 @@ function withdraw(world, p, m, o) {
 /** Fires at a place without seeing who is there; `often` for those told to. */
 function suppress(world, p, m, d, often = 1) {
   const g = heldGun(p);
-  if (!g || p.task || loaded(g) < 3) return false;
+  if (!g || p.task || loaded(g) < 3 || d > gunClass(p).engage * 1.35) return false;
   if (m.suppressing < world.time && !world.rng.chance(Math.max(m.a.suppress, often > 1 ? 0.15 : 0) * 2.5 * often * STEP)) return false;
   const f = m.foe, ux = (f.x - p.x) / d, uy = (f.y - p.y) / d;
   // Two thin layers at most, never masonry.
