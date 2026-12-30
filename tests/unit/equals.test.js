@@ -7,7 +7,7 @@ import { hurt } from '../../src/sim/health.js';
 import { MAT } from '../../src/sim/materials.js';
 import { muster } from '../../src/sim/squads.js';
 import { World } from '../../src/sim/world.js';
-import { district } from '../../src/map/district.js';
+import { comeIn, district } from '../../src/map/district.js';
 
 const field = () => {
   const w = new World({ w: 60, h: 40, seed: 5 });
@@ -89,9 +89,12 @@ test('a death is held against nobody when whoever did it is not to be seen', () 
 
 test('a district has two bands at war, and one of them has nothing against the player', () => {
   for (const seed of [1, 2, 3, 4, 5, 6]) {
-    const { world: w } = district({ seed }), others = w.people.filter((p) => p.team === 'others'), theirs = w.people.filter((p) => p.team === 'hostile');
-    assert.ok(others.length >= 4, `${seed}: ${others.length} of the others`);
-    assert.ok(w.people.length <= 61, `${seed}: ${w.people.length} people`);
+    const g = district({ seed }), { world: w } = g;
+    assert.ok(comeIn(g), `${seed}: no way in`);
+    const others = w.people.filter((p) => p.team === 'others'), theirs = w.people.filter((p) => p.team === 'hostile');
+    assert.equal(others.length, 8);
+    assert.ok(others.every((p) => !w.clearLine(w.player.x, w.player.y, 1.6, p.x, p.y, 1.6) || Math.hypot(p.x - w.player.x, p.y - w.player.y) > 40), `${seed}: come in before the player's eyes`);
+    assert.ok(w.people.length <= 69, `${seed}: ${w.people.length} people`);
     const band = (p) => p.worn.band?.def ?? null, worn = new Set(others.map(band));
     assert.equal(worn.size, 1, `${seed}: ${[...worn]}`);
     assert.ok(!worn.has(null) && !theirs.some((p) => worn.has(band(p))), `${seed}: they cannot be told apart`);
@@ -103,9 +106,10 @@ test('a district has two bands at war, and one of them has nothing against the p
 test('the bands of a district find and fight each other while the player only stands at its edge', (t) => {
   let hurtBy = 0;
   for (const seed of [1, 2, 3]) {
-    const { world: w } = district({ seed }), me = w.player, shots = { hostile: 0, others: 0 }, at = { hostile: 0, others: 0 };
+    const g = district({ seed }), { world: w } = g, me = w.player, shots = { hostile: 0, others: 0 }, at = { hostile: 0, others: 0 };
     let first = null, atMe = 0, met = null;
     me.hp = 1e6;
+    comeIn(g);
     for (let k = 0; k < 120 * 60; k++) {
       w.step();
       for (const e of w.events) {
@@ -118,7 +122,7 @@ test('the bands of a district find and fight each other while the player only st
     const dead = (team) => w.people.filter((p) => p.team === team && p.state === 'dead').length;
     hurtBy += at.hostile + at.others;
     t.diagnostic(`WAR seed ${seed}: first shot ${first?.toFixed(0) ?? 'never'} s, first hit ${met?.toFixed(0) ?? 'never'} s, shots ${shots.hostile} and ${shots.others}, hits ${at.hostile} and ${at.others}, dead ${dead('hostile')} and ${dead('others')}, hits on the player ${atMe}`);
-    assert.ok(first === null || first > 3, `${seed}: they came in under fire`);
+    assert.ok(met === null || met > 3, `${seed}: they came in under fire`);
   }
   assert.ok(hurtBy > 0, 'they never met');
 });

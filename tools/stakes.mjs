@@ -64,6 +64,20 @@ function hurts(rows) {
   return `hurt least ${f(at[0])} middle ${f(at[at.length >> 1])} most ${f(at.at(-1))} never ${rows.length - at.length}`;
 }
 
+if (what === 'war') {
+  // What the player pays once the other band is there, and in the same fights without it.
+  for (const others of [true, false]) {
+    const rows = numbers.map((seed) => {
+      const s = new QuickFight({ seed, weather: 'sun', others });
+      adopt(s);
+      play(s, 90);
+      return play(s, 120);
+    });
+    tell(others ? 'war' : 'no war', rows);
+  }
+  process.exit(0);
+}
+
 if (what === 'radio') {
   // `stopped` hits whoever calls, a second into it, if they are in the picture.
   const rows = { alive: [], stopped: [], dead: [] };

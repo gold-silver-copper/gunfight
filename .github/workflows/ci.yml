@@ -111,7 +111,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { what: [radio, stand] }
+      matrix: { what: [radio, stand, war] }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

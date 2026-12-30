@@ -4,7 +4,7 @@ import { apart } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
 import { THEMES } from '../data/themes.js';
 import { spec } from '../data/catalogue.js';
-import { district } from '../map/district.js';
+import { comeIn, district } from '../map/district.js';
 import { addHostile, makeGround, quickFight } from '../map/ground.js';
 import { DT, fighting } from '../sim/world.js';
 import { suspect } from '../sim/bots.js';
@@ -75,10 +75,13 @@ export class QuickFight extends Fight {
     this.stand = null;
     if (!this.g.holds) return;
     this.world.say(this.me, 'TAKE THEIR RADIO POST, ARMOURY AND AID POST, IN ANY ORDER');
-    this.world.say(this.me, `${this.g.others.split('.')[1].toUpperCase()} ARMBANDS ARE AT WAR WITH THEM   NOT WITH YOU, UNLESS THEY SEE CAUSE`);
+    if (this.g.others) this.world.say(this.me, `OTHERS ARE ON THEIR WAY, IN ${this.g.others.band.split('.')[1].toUpperCase()} ARMBANDS   THEIR WAR IS NOT WITH YOU`);
   }
 
   goOn() {
+    const { others } = this.g;
+    // Asked again each second while there is no way in unseen.
+    if (others && !others.came && this.clock > others.at && !comeIn(this.g)) others.at = this.clock + 1;
     if (this.stand) return this.defend();
     if (this.g.holds) this.take();
     else if (this.g.rooms.every((r) => r.clear)) this.over = 'cleared';
