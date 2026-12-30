@@ -490,17 +490,44 @@ function hunt(world, p, m) {
   go(world, p, m, gx, gy, m.a.pace === 'run' && d > 5 ? 'run' : d < 5 ? 'creep' : m.a.pace, m.flank ? f : null);
 }
 
+/** Nobody sits for long where they can do nothing: on a little, and round. Returns whether they are moving. */
+function shift(world, p, m, o, d) {
+  const f = m.foe, now = world.time;
+  if (m.shift) {
+    if (apart(p, m.shift) > 0.6 && now < m.shift.until) {
+      go(world, p, m, m.shift.x, m.shift.y, 'walk');
+      return true;
+    }
+    Object.assign(m, { shift: null, satAt: now, coverAt: -9, cover: null });
+  }
+  m.satAt ??= now;
+  if (now - m.satAt < 4 + (p.id % 4)) return false;
+  m.satAt = now;
+  if (d < 9) {
+    o.do = 'assault';
+    return false;
+  }
+  m.side = -m.side;
+  const a = Math.atan2(f.y - p.y, f.x - p.x) + m.side * world.rng.range(0.4, 1.3), r = world.rng.range(3, 6);
+  const to = world.nav.near(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 2);
+  if (to) m.shift = { x: to[0], y: to[1], until: now + 6 };
+  return false;
+}
+
 /** Does a squad's bidding toward a foe out of sight. Returns whether there was any. */
 function obey(world, p, m, o, d) {
   const f = m.foe, i = p.intent;
   switch (o.do) {
     case 'pin':
     case 'wait': {
+      if (shift(world, p, m, o, d)) return true;
       // From behind something, rounds at where they were last seen.
       const spot = coverSpot(world, p, m, false), away = spot ? apart(spot, p) : 0;
-      if (away > 0.4) go(world, p, m, spot.x, spot.y, away > 5 ? 'run' : 'walk');
-      else i.stance = spot?.kind === 'low' || !spot ? 'crouch' : 'stand';
-      if (o.do === 'pin' && away < 3) suppress(world, p, m, d, 3);
+      if (away > 0.4) {
+        m.satAt = world.time;
+        go(world, p, m, spot.x, spot.y, away > 5 ? 'run' : 'walk');
+      } else i.stance = spot?.kind === 'low' || !spot ? 'crouch' : 'stand';
+      if (o.do === 'pin' && away < 3 && suppress(world, p, m, d, 3)) m.satAt = world.time;
       return true;
     }
     case 'flank':

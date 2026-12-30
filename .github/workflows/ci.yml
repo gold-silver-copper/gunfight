@@ -91,6 +91,19 @@ jobs:
         with: { node-version: 22 }
       - run: node tools/soak.mjs . 420 ${{ matrix.seeds }}
 
+  still:
+    name: Nobody stands
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { way: [moves, holds, quiet] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: node tools/still.mjs 1,2,3,4,5,6,7,8 ${{ matrix.way }}
+
   browser:
     name: Browser
     runs-on: ubuntu-24.04

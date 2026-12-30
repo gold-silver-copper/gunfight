@@ -52,7 +52,7 @@ const order = (p, what, at = p) => { p.mind.order = { do: what, x: at.x, y: at.y
 const attacking = (q) => q.plan === 'flank' || q.plan === 'assault';
 
 function decide(world, q) {
-  const of = q.of.map((id) => world.person(id)).filter((p) => p?.mind && p.state !== 'dead' && !p.surrendered && !p.escaped);
+  const of = q.of.map((id) => world.person(id)).filter((p) => p?.mind && p.state !== 'dead' && !p.surrendered);
   q.of = of.map((p) => p.id);
   const up = of.filter((p) => p.state === 'up'), now = world.time;
   q.up = up.length;
