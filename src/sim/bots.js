@@ -871,13 +871,20 @@ export function sendAfter(world, p, { id, x, y }, off = 0) {
   m.foe = suspect(world, id, x + by(), y + by(), off > 0 ? { edge: 1 } : {});
 }
 
-/** A bot hears something: it may learn roughly where a foe is. */
+/** Whether a sound would mean anything to someone, were it to reach them. */
+export function heeds(world, p, e, db) {
+  if (p.surrendered || p.escaped) return false;
+  if (e.kind === 'shout') return e.team === p.team;
+  const by = e.by !== undefined && e.by !== null ? world.person(e.by) : null;
+  if (by ? by.team === p.team : e.kind !== 'blast' && e.kind !== 'broke') return false;
+  return db >= 80 || e.kind === 'struck' || !p.mind.foe?.seen;
+}
+
+/** A bot hears something it heeds: it may learn roughly where a foe is. */
 export function heard(world, p, e, db) {
   const m = p.mind;
-  if (p.surrendered || p.escaped) return;
   const by = e.by !== undefined && e.by !== null ? world.person(e.by) : null;
   if (e.kind === 'shout') {
-    if (e.team !== p.team) return;
     m.alertUntil = world.time + ALERT_FOR;
     const d = apart(e, p);
     if ((e.what === 'manDown' || e.what === 'underFire') && d < 18 && !m.a.holds) m.posture = 'free';
@@ -887,9 +894,7 @@ export function heard(world, p, e, db) {
     }
     return;
   }
-  if (by && by.team === p.team) return;
-  if (!by && e.kind !== 'blast' && e.kind !== 'broke') return;
-  if (e.kind === 'struck' && by) return void (m.alertUntil = Math.max(m.alertUntil, world.time + 10));
+  if (e.kind === 'struck') return void (m.alertUntil = Math.max(m.alertUntil, world.time + 10));
   if (db >= 80) m.alertUntil = world.time + ALERT_FOR;
   if (m.foe?.seen) return;
   const d = apart(e, p);
