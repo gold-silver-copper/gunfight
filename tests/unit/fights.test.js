@@ -35,7 +35,7 @@ test('a district is one place: every block is reached, by streets, and its holds
     const g = district({ seed }), w = g.world, me = w.player, foes = w.people.filter(fighting);
     assert.ok(g.rooms.length >= 6, `${seed}: ${g.rooms.length} blocks`);
     assert.ok(new Set(g.rooms.map((r) => r.name)).size >= 4, `${seed}: ${g.rooms.map((r) => r.name)}`);
-    assert.ok(foes.length >= 30 && foes.length <= 46, `${seed}: ${foes.length} hostiles`);
+    assert.ok(foes.length >= 60 && foes.length <= 88, `${seed}: ${foes.length} hostiles`);
     for (const p of foes) {
       assert.ok(w.nav.reached(g.reach, p.x, p.y), `${seed}: someone cannot be reached`);
       assert.ok(!(w.clearLine(me.x, me.y, 1.6, p.x, p.y, 1.6) && w.clearLine(me.x, me.y, 1.6, p.x, p.y, 1)), `${seed}: someone is in sight`);
@@ -165,6 +165,20 @@ test('a squad opens a thin wall on someone indoors, and is not caught by its own
     assert.equal(hole, opens, `${m}: ${hole ? 'opened' : 'still whole'}`);
     assert.ok(squad.every((p) => p.state === 'up'), `${m}: ${squad.map((p) => p.state)}`);
   }
+});
+
+test('what is left of a squad takes its orders from the one it joins', () => {
+  const { w, me, squad, run } = field(), rng = new Rng(4);
+  const others = [40, 43, 46].map((y) => addHostile(w, rng, { x: 14, y, kind: 'rifleman', posture: 'free' }));
+  muster(w, others, { reach: 1 });
+  w.sky.fog = 1;
+  for (const p of squad.slice(1)) p.state = 'dead';
+  const [last] = squad, q = w.squads[0];
+  const news = () => { for (const s of w.squads) s.news = { id: me.id, x: me.x, y: me.y, at: w.time }; };
+  let joined = false, after = 0;
+  run(20, () => { news(); joined ||= !q.of.includes(last.id); if (joined && last.mind.order?.do === 'fall') after++; });
+  assert.ok(joined, 'never joined');
+  assert.ok(after < 60, `still falling back ${(after / 60).toFixed(0)} s after joining`);
 });
 
 test('squads that cannot press give up their turn to those who can', () => {

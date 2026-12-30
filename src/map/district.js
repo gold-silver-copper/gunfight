@@ -17,7 +17,9 @@ import { stock } from './stock.js';
 const WIDE = [118, 130], HIGH = [90, 100], ROUND = 6;
 /** The least and most a block may be. */
 const LEAST = [26, 20], MOST = [42, 31];
-const PAVEMENT = 1, HOLDS = 3, MOST_PEOPLE = 46, PATROLS = 3, PATROL = 3;
+const PAVEMENT = 1, HOLDS = 3;
+/** At most this many people: so many in each hold, so many squads of so many in the streets, the rest about the other blocks. */
+const MOST_PEOPLE = 88, IN_HOLD = 12, PATROLS = 5, PATROL = 4;
 /** What a kind of site is called by those who fight over it, where its name will not do. */
 const TITLES = { home: 'houses', office: 'offices', ward: 'clinic', cqb: 'training house', cells: 'police cells', ruin: 'ruins', base: 'barracks' };
 /** What a block may hold, and how likely where it fits. */
@@ -112,9 +114,10 @@ export function district({ seed, kit = 'operator', weather = null }) {
   g.holds = holds(g);
   const me = world.add({ team: 'player', x: g.start.x, y: g.start.y, player: true, face: Math.atan2(g.exit.y - g.start.y, g.exit.x - g.start.x) });
   issue(world, me, kit, { rng, band: 'armband.blue' });
-  let left = MOST_PEOPLE - PATROLS * PATROL;
+  let left = MOST_PEOPLE - PATROLS * PATROL - HOLDS * IN_HOLD;
   const counts = g.rooms.map((r) => {
-    const n = Math.min(left, r.hold ? 6 : rng.int(1, 4));
+    if (r.hold) return IN_HOLD;
+    const n = Math.min(left, rng.int(4, 8));
     left -= n;
     return n;
   });
