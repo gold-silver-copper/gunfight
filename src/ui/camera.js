@@ -103,7 +103,7 @@ export class Camera {
 
   /**
    * Follows someone standing at `at`, leading toward the pointer, further with
-   * a longer look, unless it is `still`; and tells the world what is in view.
+   * a longer look, unless it is `still`.
    */
   follow(world, at, dt, { still, zooms }) {
     const { input, ppc } = this, me = world.player, { x, y } = this.point;
@@ -113,8 +113,5 @@ export class Camera {
     const lead = still ? 0 : input.down('look') ? 0.62 * (me.held?.f?.zoom ?? 1) : 0.3, k = 1 - Math.exp(-10 * dt);
     this.x += (at.x + ((x - innerWidth / 2) / ppc) * lead - this.x) * k;
     this.y += (at.y - ((y - innerHeight / 2) / ppc) * lead - this.y) * k;
-    const seen = (1 - 1.4 / HIGH) / (2 * ppc);
-    world.view = { x: this.x, y: this.y, hw: innerWidth * seen, hh: innerHeight * seen };
-    world.fallback = { hw: Math.max(10, innerWidth / 80), hh: Math.max(8, innerHeight / 80) };
   }
 }

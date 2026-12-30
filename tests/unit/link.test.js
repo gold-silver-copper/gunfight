@@ -21,7 +21,7 @@ function link() {
   return { host, ask };
 }
 const go = (ask, m, more = {}) => {
-  const { news } = ask('go', { intents: [{ ...idle(), aimX: m.me.x + 5, aimY: m.me.y, ...more.intent }], view: { x: m.me.x, y: m.me.y, hw: 16, hh: 10 }, fallback: { hw: 16, hh: 10 }, watched: !!more.watched });
+  const { news } = ask('go', { intents: [{ ...idle(), aimX: m.me.x + 5, aimY: m.me.y, ...more.intent }], watched: !!more.watched });
   for (const n of news) if (n.ground) m.open(n); else m.take(n);
 };
 
@@ -74,8 +74,6 @@ test('what the keys say is done step for step as it would be without the link', 
   for (let k = 0; k < 240; k++) {
     const intent = { walkX: k < 90 ? 0 : 1, walkY: k < 90 ? 1 : 0, pace: k % 60 < 30 ? 'walk' : 'run', trigger: k % 40 === 20, act: k === 150 ? { do: 'reload' } : null };
     plain.me.intent = { ...idle(), aimX: m.me.x + 5, aimY: m.me.y, ...intent };
-    plain.world.view = { x: m.me.x, y: m.me.y, hw: 16, hh: 10 };
-    plain.world.fallback = { hw: 16, hh: 10 };
     go(ask, m, { intent });
     plain.step();
     assert.equal(m.me.x, plain.me.x, `step ${k}`);

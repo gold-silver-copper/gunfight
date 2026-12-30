@@ -11,8 +11,6 @@ import { BEAM, HALF_BEAM, LAMPLIGHT, hidden, lights, outline, shows, sightOf, to
 import { def } from '../../src/data/catalogue.js';
 import { Rng } from '../../src/core/rng.js';
 import { SKIES } from '../../src/map/ground.js';
-import { QuickFight } from '../../src/modes/quick.js';
-import { adopt, lead } from '../../src/modes/auto.js';
 import { Host } from '../../src/link/host.js';
 import { Camera } from '../../src/ui/camera.js';
 
@@ -166,27 +164,6 @@ test('a torch, a beam on them and a shot give someone away in the dark', () => {
   }
 });
 
-test('at night too nobody fires from where the player could not have seen them', () => {
-  let theirs = 0;
-  for (const [seed, theme] of [[1, 'office'], [2, 'cqb'], [3, 'market'], [4, 'open']]) {
-    const s = new QuickFight({ seed, theme, weather: 'night' }), { world: w, me } = s, unfair = [];
-    adopt(s);
-    for (let k = 0; k < 60 * 60 && !s.over; k++) {
-      lead(s);
-      w.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
-      s.step();
-      for (const e of w.events) {
-        if (e.kind !== 'shot' || e.by === me.id) continue;
-        theirs++;
-        // Sight may be lost in the very step a shot leaves, by night as by day.
-        if (w.time - w.person(e.by).seenAt > 0.1) unfair.push(e.step);
-      }
-    }
-    assert.deepEqual(unfair, [], theme);
-  }
-  assert.ok(theirs > 5, `they fired ${theirs}`);
-});
-
 test('the page is told when the player is in the dark', () => {
   let heard;
   const host = new Host((answer) => { heard = answer; });
@@ -248,7 +225,6 @@ test('every torch on the player is drawn, however many are nearer the camera, an
   assert.equal(seen({ x: 24, y: 10 })[1].length, 12);
   far.torch = true;
   for (const cam of [{ x: 18, y: 14 }, { x: 28, y: 4 }, { x: 24, y: 10 }]) {
-    w.view = { ...cam, hw: 16, hh: 10 };
     assert.equal(hidden(w, me), false, 'the camera hid them');
     assert.deepEqual(seen(cam)[0], [far], `not drawn from ${cam.x}, ${cam.y}`);
   }

@@ -29,7 +29,6 @@ function play(s, seconds, over = () => false, each = () => {}) {
     if (feed && count(feed) < 5) addRound(feed, load, 20);
     lead(s);
     each(w, me);
-    w.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
     const t = performance.now();
     s.step();
     row.worst = Math.max(row.worst, performance.now() - t);

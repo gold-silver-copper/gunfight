@@ -121,7 +121,7 @@ export function shows(world, viewer, target, sight = sightOf(world, viewer)) {
   return seen;
 }
 
-/** Keeps how much of each person the player sees, for the picture and fairness. */
+/** Keeps how much of each person the player sees, for the picture. */
 export function sense(world, dt) {
   const me = world.player;
   if (!me) return;
@@ -133,7 +133,6 @@ export function sense(world, dt) {
     if (p === me) continue;
     const to = (p.shown ?? 0) > 0.05 ? 1 : 0;
     p.vis += clamp(to - p.vis, -dt * 4, dt * 9);
-    if (p.shown > 0.05) p.seenAt = world.time;
   }
 }
 

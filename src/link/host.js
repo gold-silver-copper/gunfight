@@ -71,11 +71,10 @@ export class Host {
   }
 
   /** Plays a step for each intent, and tells of each. */
-  go({ intents, view, fallback, watched }) {
+  go({ intents, watched }) {
     const s = this.session, news = [];
     for (const intent of intents) {
       const w = s.world, me = s.me, began = performance.now();
-      Object.assign(w, { view, fallback });
       if (watched) lead(s);
       else if (intent && me.state !== 'dead') me.intent = { ...intent, act: this.resolved(intent.act) };
       s.step();
@@ -148,7 +147,6 @@ export class Host {
     for (let k = 0; k < REHEARSAL && !s.over; k++) {
       lead(s);
       s.me.hp = 100;
-      s.world.view = { x: s.me.x, y: s.me.y, hw: 16, hh: 10 };
       if (k % 150 === 100) explode(s.world, { x: s.me.x + 5, y: s.me.y, z: 0.3, charge: 0.25, fragments: 800 });
       s.step();
       clone(teller.tell());

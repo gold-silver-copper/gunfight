@@ -15,7 +15,7 @@ test('one who ran and got away is in the fight again when they next hear of some
   const p = addHostile(w, new Rng(3), { x: 50, y: 20, kind: 'rifleman' });
   sendAfter(w, p, me);
   p.mind.fleeing = { x: 60, y: 20, until: 14 };
-  const run = (s, each = () => {}) => { for (let k = 0; k < s * 60; k++) { each(); w.view = { x: me.x, y: me.y, hw: 16, hh: 10 }; w.step(); } };
+  const run = (s, each = () => {}) => { for (let k = 0; k < s * 60; k++) { each(); w.step(); } };
   run(8);
   assert.equal(p.mind.fleeing, null, 'still running');
   assert.ok(p.x > 55, `ran only to ${p.x.toFixed(1)}`);

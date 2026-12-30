@@ -73,9 +73,6 @@ export class World {
     this.shots = 0;
     this.sightVersion = 0;
     this.sky = { name: 'noon', daylight: 0.9, cloud: 0.3, warmth: 0, green: 0, fog: 0, rain: 0, snow: 0, indoors: false };
-    /** What the player's picture shows, for the fairness rule (half extents). */
-    this.view = { x: 0, y: 0, hw: 16, hh: 10 };
-    this.fallback = { hw: 16, hh: 10 };
     /** Set by a mode to answer F where there is no item or door. */
     this.onInteract = null;
     /** Called with each stage's name as it ends, when something measures. */

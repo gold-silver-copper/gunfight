@@ -317,10 +317,10 @@ class App {
     const s = this.session, n = Math.floor(this.owed / DT);
     if (n === 0 || this.asked) return;
     this.owed -= n * DT;
-    const { view, fallback } = s.world, watched = !!this.watch;
+    const watched = !!this.watch;
     this.asked = true;
     try {
-      const { news } = await this.far.ask('go', { intents: Array.from({ length: n }, () => this.intent()), view, fallback, watched });
+      const { news } = await this.far.ask('go', { intents: Array.from({ length: n }, () => this.intent()), watched });
       if (this.session === s) this.told.push(...news);
     } catch (e) {
       console.error(e);

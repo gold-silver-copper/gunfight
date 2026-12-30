@@ -22,7 +22,6 @@ for (const seed of seeds.split(',').map(Number)) {
     Object.assign(me, { hp: 100, wounds: [], shock: 0, stamina: 1, state: 'up' });
     s.over = null;
     lead(s);
-    w.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
     s.step();
     for (const e of w.events) {
       if (e.kind === 'shot' && e.by !== me.id) theirs++;

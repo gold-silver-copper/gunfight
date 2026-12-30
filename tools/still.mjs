@@ -20,7 +20,6 @@ for (const seed of seeds.split(',').map(Number)) {
     if (!stays) { me.mind = mind; lead(s); }
     else if (way === 'quiet') { me.mind = null; Object.assign(me.intent, { walkX: 0, walkY: 0, trigger: false }); }
     const from = [me.x, me.y];
-    w.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
     s.step();
     if (stays && way === 'holds') [me.x, me.y] = from;
     for (const e of w.events) if (e.kind === 'shot') fired.set(e.by, k);

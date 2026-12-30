@@ -4,7 +4,6 @@ import { THEMES } from '../../src/data/themes.js';
 import { district } from '../../src/map/district.js';
 import { addHostile, quickFight } from '../../src/map/ground.js';
 import { QuickFight, PRESETS, Sandbox } from '../../src/modes/quick.js';
-import { fair } from '../../src/sim/bots.js';
 import { strike } from '../../src/sim/matter.js';
 import { hold, put, stow } from '../../src/sim/items.js';
 import { hurt } from '../../src/sim/health.js';
@@ -60,7 +59,7 @@ function field(more = () => {}) {
   const squad = [[12, 28], [12, 30], [12, 32], [10, 30]].map(([x, y]) => addHostile(w, rng, { x, y, kind: 'rifleman', posture: 'free' }));
   for (const p of squad) p.face = 0;
   muster(w, squad, { reach: 99 });
-  return { w, me, squad, run: (s, each = () => {}) => { for (let k = 0; k < s * 60; k++) { w.view = { x: me.x, y: me.y, hw: 30, hh: 30 }; w.fallback = { hw: 30, hh: 30 }; w.step(); each(); } } };
+  return { w, me, squad, run: (s, each = () => {}) => { for (let k = 0; k < s * 60; k++) { w.step(); each(); } } };
 }
 
 test('one who sees tells the squad, half pin and half come round the side', () => {
@@ -130,25 +129,6 @@ test('a crowd keeps walking while walls break and few may ask the way', () => {
     }
   }
   assert.ok(worst <= 4, `someone stood for ${worst} s with somewhere to go: ${who}`);
-});
-
-test('nobody out of the picture stands with a grenade they may not throw', () => {
-  for (const kind of ['frag', 'smoke']) {
-    const { w, me, squad: [p] } = field(), g = w.items.make(`grenade.${kind}`), gun = p.hands;
-    w.squads = [];
-    w.sky.fog = 1;
-    put(gun, { at: 'sling', in: p, n: 0 });
-    hold(w, p, g);
-    const from = [p.x, p.y];
-    for (let k = 0; k < 8 * 60; k++) {
-      p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: false };
-      w.view = { x: me.x, y: me.y, hw: 6, hh: 4 };
-      w.fallback = { hw: 6, hh: 4 };
-      w.step();
-    }
-    assert.notEqual(p.hands, g, `still holds the ${kind}`);
-    assert.ok(Math.hypot(p.x - from[0], p.y - from[1]) > 1, `stood with the ${kind}`);
-  }
 });
 
 test('a squad opens a thin wall on someone indoors, and is not caught by its own blast; masonry it leaves', () => {
@@ -300,7 +280,6 @@ test('a shotgun is racked before it is fired at someone just seen, and there is 
     p.mind.alertUntil = 99;
     let racked = null, fired = null;
     for (let k = 0; k < 8 * 60 && fired === null; k++) {
-      w.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
       w.step();
       for (const e of w.events) if (e.by === p.id) {
         if (e.kind === 'handled' && e.db === 74) racked ??= w.time;
@@ -433,18 +412,18 @@ test('the same seed is the same fight, step for step', () => {
   assert.notEqual(autoplay({ mode: 'quick', seed: 7, theme: 'home', seconds: 12 }).digest, a.digest);
 });
 
-test('fights happen, stay finite, and no shot is ever unfair', () => {
+test('fights happen, stay finite, and nobody fires who knows of nobody', () => {
   let shots = 0, theirs = 0, dead = 0;
   for (const [seed, theme] of [[1, 'office'], [2, 'cqb'], [3, 'market']]) {
-    const unfair = [];
+    const blind = [];
     const r = autoplay({ mode: 'quick', seed, theme, seconds: 60, watch: (s) => {
       for (const e of s.world.events) if (e.kind === 'shot') {
         const p = s.world.person(e.by);
-        if (p.team === 'hostile' && !fair(s.world, p)) unfair.push(e.step);
+        if (p.mind && !p.mind.foe) blind.push(e.step);
       }
     } });
     assert.ok(r.finite, `${theme}: a place that is no number`);
-    assert.deepEqual(unfair, [], `${theme}: fired from outside the picture`);
+    assert.deepEqual(blind, [], `${theme}: fired at nobody they knew of`);
     shots += r.shots;
     theirs += r.theirs;
     dead += r.dead + (r.over === 'dead' ? 1 : 0);

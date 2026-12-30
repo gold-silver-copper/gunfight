@@ -25,7 +25,6 @@ export function autoplay({ mode, seed, theme = null, day = 1, seconds = 60, colu
   };
   for (let k = 0; k < seconds * 60 && !s.over; k++) {
     lead(s);
-    s.world.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
     stage = {};
     s.world.probe = k > 60 ? probe : null;
     const t = (last = performance.now());

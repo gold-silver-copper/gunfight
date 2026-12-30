@@ -41,27 +41,11 @@ export function think(world) {
     const m = p.mind;
     if (!m || p.state === 'dead') continue;
     if ((world.steps + k) % EVERY === 0) mind(world, p, m);
-    if (p.intent.trigger && !fair(world, p) && !harmless(p)) p.intent.trigger = false;
   }
-}
-
-/** Whether someone is in the player's picture, or round them, give or take `by` metres. */
-const pictured = (world, p, by) => [[world.view, world.view], [world.player, world.fallback]].some(([at, { hw, hh }]) => Math.abs(p.x - at.x) < hw + by && Math.abs(p.y - at.y) < hh + by);
-
-/**
- * Nobody is shot by someone they could not have seen: a hostile fires only
- * from inside the player's picture and while the player's eyes can find it.
- */
-export function fair(world, p) {
-  if (!world.player || p.team === 'player') return true;
-  return pictured(world, p, -1.5) && (p.shown ?? 0) > 0.08;
 }
 
 const grenadeOf = (p) => (p.hands && spec(p.hands).kind === 'grenade' ? spec(p.hands) : null);
 const smoking = (p) => !!grenadeOf(p)?.smoke;
-/** What may be thrown from anywhere: smoke, and what is set against the far side of a wall. */
-const harmless = (p) => smoking(p) || (!!grenadeOf(p) && p.mind.order?.do === 'breach');
-
 const enemies = (world, p) => world.people.filter((o) => o.team !== p.team && o.state !== 'dead' && !o.surrendered);
 const friends = (world, p) => world.people.filter((o) => o !== p && o.team === p.team && o.mind);
 
@@ -141,7 +125,7 @@ function restless(world, p, m) {
   return false;
 }
 
-/** A foe as heard or felt but not seen: who, and roughly where, `edge` metres in from the ground's. */
+/** A foe as heard or felt but not seen: who, or null when nothing tells, and roughly where, `edge` metres in from the ground's. */
 export const suspect = (world, id, x, y, { edge = -Infinity, far = false } = {}) => ({ id, x: clamp(x, edge, world.w - edge), y: clamp(y, edge, world.h - edge), vx: 0, vy: 0, at: world.time, seen: false, far });
 
 /** What the eyes make of every foe, and what is remembered. */
@@ -152,10 +136,6 @@ function look(world, p, m) {
   for (const o of enemies(world, p)) {
     const s = shows(world, p, o, sight);
     if (s > share) { share = s; best = o; }
-  }
-  if (best && p.team === 'hostile') {
-    // It notices only from inside what the player's picture could show.
-    if (world.player && !pictured(world, p, 1)) best = null;
   }
   if (best) {
     const d = Math.max(0.5, apart(best, p));
@@ -170,7 +150,7 @@ function look(world, p, m) {
           m.aimedAt = world.time + (idle ? SURPRISED : ACQUIRE);
           m.poor = 1;
           // One blast of theirs from near by kills, so it is heard coming.
-          if (p.team === 'hostile' && gunClass(p) === CLASSES.shotgun && d < RACKED) {
+          if (gunClass(p) === CLASSES.shotgun && d < RACKED) {
             m.aimedAt += RACKING;
             world.sound(p, 'handled', 1.3, { what: 'bolt', db: 74 });
           }
@@ -224,7 +204,7 @@ function look(world, p, m) {
 }
 
 function nerves(world, p, m) {
-  if (p.team !== 'hostile') return;
+  if (m.a.shaken === 0) return;
   const pinned = p.suppressed > 0.1 || world.time < m.shakenUntil;
   const alone = world.time - m.sawFriend > 3;
   const bereaved = world.time < m.bereavedUntil;
@@ -266,7 +246,7 @@ function flee(world, p, m) {
   face(p, f.x, f.y);
   const there = apart(p, f) < 1.2;
   if (!there && world.time < f.until) return;
-  if ((p.shown ?? 0) < 0.05 && world.time - p.seenAt > 2) {
+  if (!enemies(world, p).some((o) => shows(world, o, p) > 0.05)) {
     // Away: they collect themselves, and are in it again when they next hear of anyone.
     m.fleeing = null;
     m.foe = null;
@@ -345,12 +325,6 @@ function fight(world, p, m) {
   torch(world, p, m, true);
   const i = p.intent;
   i.pace = m.a.pace === 'run' && d > c.ideal ? 'run' : m.a.pace === 'creep' ? 'creep' : 'walk';
-  const allowed = fair(world, p);
-  // Close in when it may not fire: from the fog it walks into view first.
-  if (!allowed) {
-    go(world, p, m, f.x, f.y, 'walk');
-    return;
-  }
   const spot = coverSpot(world, p, m, false);
   const usesCover = spot && d > c.ideal * 0.45 && !(m.a.holds && d < c.ideal * 0.55);
   if (usesCover) {
@@ -674,7 +648,7 @@ function suppress(world, p, m, d, often = 1) {
     solid += (b - a) * row.fill * (row.density / 600) * (row.brittle && row.density > 1500 ? 6 : 1);
     return solid > 0.35 || layers > 2;
   });
-  if (solid > 0.35 || layers > 2 || !fair(world, p)) return false;
+  if (solid > 0.35 || layers > 2) return false;
   if (friends(world, p).some((o) => o.state !== 'dead' && pointSegment(o.x, o.y, p.x, p.y, f.x, f.y) < 0.6)) return false;
   if (m.suppressing < world.time) m.suppressing = world.time + 0.4;
   m.poor = 0.85;
@@ -690,8 +664,8 @@ function throwAt(world, p, m, d, age) {
   if (live) {
     if (p.task) return true;
     const smoke = smoking(p);
-    // Too near, or not to be thrown from here: away with it, not stood with.
-    if (smoke ? d < 2 : d < 9.5 || !fair(world, p)) {
+    // Too near: away with it, not stood with.
+    if (d < (smoke ? 2 : 9.5)) {
       p.intent.act = { do: 'putAway' };
       return true;
     }
@@ -704,7 +678,7 @@ function throwAt(world, p, m, d, age) {
     }
     return true;
   }
-  if (p.task || age > 6 || d < 10 || d > 25 || world.time - m.threwAt < 15 || !fair(world, p) || !world.rng.chance(0.33 * STEP)) return false;
+  if (p.task || age > 6 || d < 10 || d > 25 || world.time - m.threwAt < 15 || !world.rng.chance(0.33 * STEP)) return false;
   if (friends(world, p).some((o) => o.state === 'up' && apart(o, f) < 13)) return false;
   if (!lobClears(world, p, f, d)) return false;
   return takeGrenade(world, p, (g) => g.blast);
@@ -971,7 +945,7 @@ const WORDS = {
 /** A shout: a real sound that friends and the player hear by the same rule. Returns whether there was breath for it. */
 function shout(world, p, what, about, urgent = false) {
   const m = p.mind;
-  if (p.team !== 'hostile' || p.state !== 'up' || world.time - m.shoutAt < (urgent ? 2.5 : 4.5)) return false;
+  if (p.state !== 'up' || world.time - m.shoutAt < (urgent ? 2.5 : 4.5)) return false;
   m.shoutAt = world.time;
   const a = about ? Math.atan2(about.y - p.y, about.x - p.x) : m.foe ? Math.atan2(m.foe.y - p.y, m.foe.x - p.x) : p.face;
   world.emit({ kind: 'shout', what, words: world.rng.pick(WORDS[what]), x: p.x, y: p.y, z: 1.6, by: p.id, db: 88, toward: a, team: p.team, voice: p.id % 5 });
@@ -1002,14 +976,13 @@ export function heeds(world, p, e, db) {
 /** A bot hears something it heeds: it may learn roughly where a foe is. */
 export function heard(world, p, e, db) {
   const m = p.mind;
-  const by = e.by !== undefined && e.by !== null ? world.person(e.by) : null;
   if (e.kind === 'shout') {
     m.alertUntil = world.time + ALERT_FOR;
     const d = apart(e, p);
     if ((e.what === 'manDown' || e.what === 'underFire') && d < 18 && !m.a.holds) m.posture = 'free';
     if (!m.foe && e.what !== 'reloading' && e.what !== 'grenade') {
       const a = e.toward + world.rng.normal() * 0.2;
-      m.foe = suspect(world, world.player?.id ?? -1, e.x + Math.cos(a) * 7, e.y + Math.sin(a) * 7, { edge: 1, far: d > 25 });
+      m.foe = suspect(world, null, e.x + Math.cos(a) * 7, e.y + Math.sin(a) * 7, { edge: 1, far: d > 25 });
     }
     return;
   }
@@ -1021,5 +994,5 @@ export function heard(world, p, e, db) {
   const behind = Math.abs(turn(p.face, a)) / Math.PI;
   const err = 0.035 + (0.35 - 0.035) * behind;
   const at = a + world.rng.normal() * err, r = d * (1 + world.rng.normal() * 0.08);
-  m.foe = suspect(world, by?.id ?? world.player?.id ?? -1, p.x + Math.cos(at) * r, p.y + Math.sin(at) * r, { edge: 0.6, far: d > 25 });
+  m.foe = suspect(world, null, p.x + Math.cos(at) * r, p.y + Math.sin(at) * r, { edge: 0.6, far: d > 25 });
 }

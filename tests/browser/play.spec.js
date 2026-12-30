@@ -467,8 +467,8 @@ test('brick dust spreads and thins after a blast', async ({ page }) => {
   });
   for (const [i, count] of [8, 76, 122].entries()) {
     const target = await page.evaluate(async (count) => {
-      const { app } = globalThis.gunfight, { view, fallback } = app.session.world;
-      const { news } = await app.far.ask('go', { intents: Array(count).fill(null), view, fallback });
+      const { app } = globalThis.gunfight;
+      const { news } = await app.far.ask('go', { intents: Array(count).fill(null) });
       app.told.push(...news);
       return app.far.host.session.world.steps;
     }, count);

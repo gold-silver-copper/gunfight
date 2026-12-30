@@ -40,7 +40,7 @@ test('the host tells nothing of the replay until death, then tells it just once'
   const host = new Host();
   host.begin({ kind: 'quick', options: { seed: 2, theme: 'home' } });
   const { world, me } = host.session;
-  const step = () => host.go({ intents: [null], view: { x: me.x, y: me.y, hw: 16, hh: 10 } }).news[0];
+  const step = () => host.go({ intents: [null] }).news[0];
   assert.doesNotMatch(JSON.stringify(step()), /"(replay|order|squads|tracks)":/);
   hurt(world, me, { damage: 1000, by: me.id, cause: 'Fragmentation grenade' });
   const { replay } = step().said.facts;

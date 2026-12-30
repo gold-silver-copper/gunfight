@@ -7,7 +7,7 @@ import { DOWN_HP, ZONES, ZONE_OF, PARTS, rock, topple } from './people.js';
 import { dropAt } from './items.js';
 import { fallen } from './ragdoll.js';
 
-const WOUND_MOST = 2.5, DOWN_BLEED = 0.6, PLAYER_TAKES = 0.7;
+const WOUND_MOST = 2.5, DOWN_BLEED = 0.6;
 const LIMB = { upperArmL: 'armL', forearmL: 'armL', handL: 'armL', upperArmR: 'armR', forearmR: 'armR', handR: 'armR', thighL: 'legL', shinL: 'legL', footL: 'legL', thighR: 'legR', shinR: 'legR', footR: 'legR' };
 
 /** What a person wears over a part, outermost first, facing the way hit. */
@@ -57,7 +57,6 @@ export function hurt(world, p, hit) {
   const part = hit.part ?? 'torso';
   const zone = ZONES[ZONE_OF[PARTS.indexOf(part)]] ?? ZONES.torso;
   let damage = hit.damage * (hit.flat ? 1 : zone.damage);
-  if (p === world.player) damage *= PLAYER_TAKES;
   if (!(damage > 0.05)) return;
   p.hp -= damage;
   const rate = hit.stopped ? 0 : Math.min(WOUND_MOST, damage * zone.bleed * (hit.bleed ?? 1));
@@ -79,8 +78,7 @@ export function hurt(world, p, hit) {
   world.emit({ kind: 'wounded', x: hit.x ?? p.x, y: hit.y ?? p.y, z: hit.z ?? p.z + 1, person: p.id, by: hit.by ?? null, damage, dx: hit.dx ?? 0, dy: hit.dy ?? 0, stopped: !!hit.stopped });
   // A hit breaks off what the hands were doing to a wound.
   if (p.task?.kind === 'treat') p.task = null;
-  // The player hangs on to the last point; others are done for just over it.
-  if (p.hp <= (p === world.player ? 0 : 2)) return die(world, p, hit);
+  if (p.hp <= 0) return die(world, p, hit);
   if (p.hp <= DOWN_HP && p.state === 'up') goDown(world, p);
 }
 
@@ -112,7 +110,7 @@ export function vitals(world, p, dt) {
   if (p.state === 'dead') return;
   const rate = bleeding(p);
   let loss = rate;
-  if (p.state === 'down' && p.team !== 'player') {
+  if (p.state === 'down') {
     // Someone down who is bleeding goes on bleeding hard until dressed.
     if (rate > 0) loss = Math.max(DOWN_BLEED, rate);
   }

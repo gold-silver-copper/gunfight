@@ -67,7 +67,7 @@ export function rouse(world, at) {
   world.lastStand = true;
   for (const q of world.squads) {
     q.reach = Infinity;
-    if (!q.news || world.time - q.news.at > FRESH) q.news = { id: world.player.id, x: at.x, y: at.y, at: world.time };
+    if (!q.news || world.time - q.news.at > FRESH) q.news = { id: null, x: at.x, y: at.y, at: world.time };
   }
 }
 
