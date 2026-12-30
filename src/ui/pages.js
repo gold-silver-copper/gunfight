@@ -11,6 +11,7 @@ import { PRESETS, SANDBOX, clock } from '../modes/quick.js';
 import { h, fill } from './dom.js';
 import { plan } from './plan.js';
 import { portrait } from './portrait.js';
+import { replay } from './replay.js';
 import { ACTIONS, keyName } from './input.js';
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -39,6 +40,7 @@ export class Pages {
   }
 
   show(name, ...rest) {
+    this.playReplay = null;
     this.name = name;
     this.args = rest;
     this.root.hidden = false;
@@ -53,6 +55,7 @@ export class Pages {
   }
 
   hide() {
+    this.playReplay = null;
     this.name = null;
     this.root.hidden = true;
     delete this.root.dataset.page;
@@ -182,7 +185,9 @@ export class Pages {
     const how = by && by !== me ? `${by.name ? cap(by.name) : `A ${by.kind.replace('_', ' ')}`} with ${gun ? `a ${gun}` : k.cause}${k.far > 1 ? `, from ${Math.round(k.far)} metres` : ''}` : cap(k.cause ?? 'blood loss');
     const places = [...new Set(me.wounds.filter((q) => q.damage > 2).map((q) => q.part.replace(/[LR]$/, '').replace(/([A-Z])/g, ' $1').toLowerCase()))];
     const days = session.kind === 'days';
-    return h('main.sheet.end', h('h1', days ? `Dead on day ${session.day}` : 'Dead'), h('p.order', how), places.length > 0 ? h('p', `Hit in the ${places.join(', ')}.`) : null,
+    const { figure, play } = replay(session, a.settings.steady);
+    this.playReplay = play;
+    return h('main.sheet.end', h('h1', days ? `Dead on day ${session.day}` : 'Dead'), h('p.order', how), figure, places.length > 0 ? h('p', `Hit in the ${places.join(', ')}.`) : null,
       days ? h('p', `${say(session.day - 1)[0].toUpperCase()}${say(session.day - 1).slice(1)} ${session.day === 2 ? 'day' : 'days'} behind you, ${clock(session.clock)} on your feet.`) : h('p', `Alive for ${clock(session.clock)}.`),
       h('div.row', this.item(days ? 'Again, from day one' : 'Again', () => a.replay(), { first: true, id: 'again', letter: 'R' }), this.item(days ? 'New journey' : 'New seed', () => a.reroll(), { letter: 'N' }), a.hasSave && days && !session.practice ? this.item('Load the journey', () => a.loadJourney(), { key: keyName(a.input.keys.load) }) : null, this.item('Title', () => a.toTitle(), { letter: 'M' })));
   }

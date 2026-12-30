@@ -364,6 +364,7 @@ class App {
     this.last = now;
     this.input.pollPad();
     this.keys();
+    this.pages.playReplay?.(now);
     const s = this.session;
     if (!s) return;
     const began = performance.now();
