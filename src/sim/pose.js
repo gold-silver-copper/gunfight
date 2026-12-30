@@ -22,7 +22,7 @@ const AFTER = { bolt: 0.32, throw: 0.3, cycle: 0.42 };
 const spring = (n = 3) => ({ x: new Array(n).fill(0), v: new Array(n).fill(0) });
 const fresh = () => ({
   vx: 0, vy: 0, set: false, hip: spring(), neck: spring(), head: spring(), gun: spring(6), handL: spring(), handR: spring(), wrench: spring(1),
-  feet: [0, 1].map(() => ({ x: 0, y: 0, z: 0, fx: 0, fy: 0, s: -1 })), after: null, last: null, t: 0, held: null, next: 0, bows: 0, pulls: 0,
+  feet: [0, 1].map(() => ({ x: 0, y: 0, z: 0, fx: 0, fy: 0, s: -1 })), after: null, last: null, t: 0, held: null, next: 0, bows: 0, pulls: 0, props: 0,
 });
 
 /** Draws a weight toward a place: `k` how hard, `z` how soon it stops swinging. At once when no time passes. */
@@ -127,8 +127,8 @@ export function jolt(p, dx, dy, v) {
   if (!b) return;
   const side = dy * Math.cos(p.face) - dx * Math.sin(p.face);
   b.hip.v[2] -= v * 0.6;
-  b.neck.v[0] += dx * v * 0.45;
-  b.neck.v[1] += dy * v * 0.45;
+  b.neck.v[0] += dx * v * 0.9;
+  b.neck.v[1] += dy * v * 0.9;
   b.wrench.v[0] += (side > 0 ? 1 : -1) * v * 2.2;
   b.neck.v[2] -= v * 0.75;
   b.head.v[2] -= v * 0.8;
@@ -225,7 +225,10 @@ export function pose(world, p, dt = 0) {
   }
 
   // The hands: to what is held and what is done with it, or free.
-  const h = p.held, belt = at(0.04, 0.33 - lean, Math.max(0.1, shZ - 0.42)), busy = smooth(clamp(p.reachIn, 0, 1)), floor = Math.min(1, 1.7 * Math.sin(Math.PI * down));
+  const h = p.held, belt = at(0.04, 0.33 - lean, Math.max(0.1, shZ - 0.42)), busy = smooth(clamp(p.reachIn, 0, 1));
+  // A hand goes out to the ground on the way down to it and up from it.
+  b.props = dt === 0 ? 0 : toward(b.props, down > 0 && down < 0.75 ? 1 : 0, dt * 5);
+  const floor = smooth(b.props);
   let right, left;
   p.carry = null;
   if (h) {
