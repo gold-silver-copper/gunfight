@@ -501,6 +501,8 @@ test('F rigs a door and the grenade shows on the near side', async ({ page }) =>
   await expect(page.locator('.prompt')).toHaveText('[F] TAKE GRENADE OFF');
   await steps(page, 15);
   await shot(page, 'rigged');
+  expect(errors).toEqual([]);
+});
 
 test('a lamp is aimed at with the mouse and shot out, and the room goes dark', async ({ page }) => {
   test.setTimeout(200_000);
