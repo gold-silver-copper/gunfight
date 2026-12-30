@@ -6,7 +6,8 @@ import { Rng } from '../core/rng.js';
 import { GROUND, MAT, OPAQUE } from './materials.js';
 import { Voxels } from './voxels.js';
 import { Nav } from './nav.js';
-import { makePerson, pose, settleBody, walk } from './people.js';
+import { makePerson, settleBody, walk } from './people.js';
+import { pose } from './pose.js';
 import { Items, near } from './items.js';
 import { collapse } from './matter.js';
 import { letGo, pieces } from './bodies.js';
@@ -311,7 +312,7 @@ export class World {
       settleBody(this, p, DT);
       if (p.state === 'dead') this.pool(p);
       if (p.ragdoll) ragdoll(this, p, DT);
-      else pose(this, p);
+      else pose(this, p, DT);
     }
     this.probe?.('vitals and poses');
     for (const e of this.events) {

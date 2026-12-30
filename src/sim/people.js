@@ -1,18 +1,18 @@
-// People: fifteen capsules posed by what the person is doing, moved on their
-// feet by the walking grid, hurt by zone. The player and the bots share all
-// of it.
+// People: moved on their feet by the walking grid, hurt by zone, and posed as
+// fifteen capsules (`pose.js`). The player and the bots share all of it.
 
 import { clamp, lerp, smooth, toward, turn } from '../core/math.js';
 import { LOW, RADIUS, SHUT } from './nav.js';
 import { slideDoors } from './doors.js';
 import { STEP_DB } from './materials.js';
+import { pose } from './pose.js';
 
 export const PARTS = [
   'head', 'torso', 'pelvis', 'upperArmL', 'forearmL', 'handL', 'upperArmR', 'forearmR', 'handR',
   'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR',
 ];
 /** A little generous about the trunk: what looks like a hit is one. */
-const RADII = [0.13, 0.2, 0.175, 0.06, 0.05, 0.05, 0.06, 0.046, 0.046, 0.08, 0.06, 0.05, 0.08, 0.06, 0.05];
+export const RADII = [0.13, 0.2, 0.175, 0.06, 0.05, 0.05, 0.06, 0.046, 0.046, 0.08, 0.06, 0.05, 0.08, 0.06, 0.05];
 
 export const ZONES = {
   head: { damage: 2.5, bleed: 0.02 }, torso: { damage: 1, bleed: 0.015 }, pelvis: { damage: 0.9, bleed: 0.015 },
@@ -77,7 +77,8 @@ export function walk(world, p, dt) {
   if (p.vault) return vaulting(world, p, dt);
 
   p.stance = i.stance;
-  p.crouch = toward(p.crouch, down ? 1.6 : i.stance === 'crouch' ? 1 : 0, dt * 4.5);
+  // To the ground and up from it goes by way of the knees, and takes longer.
+  p.crouch = toward(p.crouch, down ? 1.6 : i.stance === 'crouch' ? 1 : 0, dt * (p.crouch > 1 || down ? 2.4 : 4.5));
   const want = Math.atan2(p.aimY - p.y, p.aimX - p.x);
   // A heavy load and long guns turn slower.
   const rate = (down ? 2.2 : 11 - p.load * 0.07) * (p.stagger > 0 ? 0.35 : 1);
@@ -199,135 +200,6 @@ export const gunHeight = (p) => Math.max(0.22, lerp(1.38, 1.0, Math.min(1, p.cro
 export function eye(p) {
   const off = p.lean * 0.42;
   return [p.x + Math.sin(p.face) * off, p.y - Math.cos(p.face) * off, p.z + eyeHeight(p)];
-}
-
-const set = (part, a, b, r) => {
-  part.a[0] = a[0]; part.a[1] = a[1]; part.a[2] = a[2];
-  part.b[0] = b[0]; part.b[1] = b[1]; part.b[2] = b[2];
-  part.r = r;
-};
-
-/** Two bones from s to e of lengths l1 and l2: where the joint goes. */
-function bend(s, e, l1, l2, hint) {
-  const dx = e[0] - s[0], dy = e[1] - s[1], dz = e[2] - s[2];
-  const d = Math.max(1e-4, Math.hypot(dx, dy, dz));
-  const far = l1 + l2 - 1e-3;
-  const k = d > far ? far / d : 1;
-  const end = [s[0] + dx * k, s[1] + dy * k, s[2] + dz * k];
-  const dd = Math.min(d, far);
-  const a = (l1 * l1 - l2 * l2 + dd * dd) / (2 * dd);
-  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-  const ux = dx / d, uy = dy / d, uz = dz / d;
-  const dot = hint[0] * ux + hint[1] * uy + hint[2] * uz;
-  let hx = hint[0] - ux * dot, hy = hint[1] - uy * dot, hz = hint[2] - uz * dot;
-  const hl = Math.hypot(hx, hy, hz) || 1;
-  hx /= hl; hy /= hl; hz /= hl;
-  return { joint: [s[0] + ux * a + hx * h, s[1] + uy * a + hy * h, s[2] + uz * a + hz * h], end };
-}
-
-/**
- * Places the fifteen capsules and the held thing for how the person stands.
- * The fallen dead are placed by their ragdoll instead.
- */
-export function pose(world, p) {
-  if (p.ragdoll) return;
-  const c = Math.cos(p.face), s = Math.sin(p.face);
-  const prone = clamp((p.crouch - 1) / 0.6, 0, 1);
-  const low = Math.min(1, p.crouch);
-  const swing = Math.sin(p.phase);
-  const bob = Math.abs(swing) * 0.03 * Math.min(1, p.speed / 3);
-  const back = p.recoil.back;
-  // The body's own frame: f ahead, l to the left, z up. A blow rocks it from
-  // the feet, which stay where they are planted, so the head goes furthest.
-  const at = (f, l, z) => [p.x + p.rock.x * clamp(z / 1.6, 0, 1) + c * f - s * l, p.y + p.rock.y * clamp(z / 1.6, 0, 1) + s * f + c * l, Math.max(p.z + 0.05, p.z + z)];
-  const lean = p.lean * 0.36;
-  const hipZ = lerp(lerp(0.92, 0.58, low), 0.17, prone) - bob;
-  const waist = lerp(0, -0.75, prone);
-  const shZ = lerp(hipZ + lerp(0.52, 0.47, low), 0.26, prone);
-  const forward = lerp(0.05 + 0.11 * p.stoop, 0.12, low) - back * 0.4;
-  const sh = (side) => at(lerp(forward, 0.05, prone), side * 0.19 - lean, shZ);
-  const hipL = at(waist, 0.1 - lean * 0.2, hipZ), hipR = at(waist, -0.1 - lean * 0.2, hipZ);
-  const neck = at(lerp(forward, 0.1, prone), -lean, shZ + 0.02);
-  const head = at(lerp(forward + 0.05, 0.3, prone), -lean * 1.15, lerp(shZ + 0.2, 0.34, prone));
-  const pelvis = at(waist, -lean * 0.2, hipZ + 0.04);
-  const parts = p.parts;
-  set(parts[0], [head[0], head[1], head[2] - 0.02], [head[0], head[1], head[2] + 0.03], RADII[0]);
-  set(parts[1], [lerp(pelvis[0], neck[0], 0.45), lerp(pelvis[1], neck[1], 0.45), lerp(pelvis[2], neck[2], 0.45)], [lerp(pelvis[0], neck[0], 0.8), lerp(pelvis[1], neck[1], 0.8), lerp(pelvis[2], neck[2], 0.8)], RADII[1]);
-  set(parts[2], pelvis, [pelvis[0], pelvis[1], pelvis[2] + 0.02], RADII[2]);
-
-  // Legs: each foot swings ahead of its hip along the way walked.
-  const go = Math.hypot(p.vx, p.vy);
-  const wx = go > 0.2 ? p.vx / go : c, wy = go > 0.2 ? p.vy / go : s;
-  const reach = Math.min(0.42, p.speed * 0.11) * (1 - prone);
-  for (let k = 0; k < 2; k++) {
-    const side = k === 0 ? 1 : -1;
-    const hip = k === 0 ? hipL : hipR;
-    const ph = swing * side;
-    let foot;
-    if (prone > 0.01) foot = at(waist - lerp(0.05, 0.78, prone) + ph * 0.12, side * 0.13, 0.07);
-    else {
-      const base = at(low * 0.12 * side + 0.02, side * (0.11 + low * 0.05), 0.07);
-      const lift = Math.max(0, Math.cos(p.phase) * side) * 0.09 * Math.min(1, p.speed / 2);
-      foot = [base[0] + wx * reach * ph, base[1] + wy * reach * ph, base[2] + lift];
-    }
-    if (p.kick > 0 && k === 1) {
-      const t = 1 - p.kick / 0.8;
-      const out = t < 0.45 ? smooth(t / 0.45) : smooth((1 - t) / 0.55);
-      foot = at(lerp(0.1, 0.9, out), -0.06, lerp(0.35, 0.6, out));
-    }
-    const leg = bend(hip, foot, 0.44, 0.45, [c, s, 0.2]);
-    const o = 9 + k * 3;
-    set(parts[o], hip, leg.joint, RADII[o]);
-    set(parts[o + 1], leg.joint, leg.end, RADII[o + 1]);
-    set(parts[o + 2], leg.end, [leg.end[0] + c * 0.15, leg.end[1] + s * 0.15, Math.max(p.z + 0.05, leg.end[2] - 0.02)], RADII[o + 2]);
-  }
-
-  // Arms: to the held thing's grip and support, or down at the sides.
-  const h = p.held;
-  let right, left;
-  if (h) {
-    const aim = p.aimP + p.recoil.p;
-    const off = p.recoil.y;
-    const draw = 1 - p.ready;
-    const ga = p.face + p.settled + off - draw * 0.5 + (p.melee > 0 ? Math.sin((p.melee / 0.45) * Math.PI) * -1.1 : 0);
-    const gc = Math.cos(ga), gs = Math.sin(ga);
-    const gz = gunHeight(p) - draw * 0.16;
-    const two = h.long;
-    const px = lerp(forward, 0.1, prone) + (two ? 0.2 : 0.42) - back - draw * 0.16;
-    const grip = at(px, -0.03 - lean, gz);
-    const cp = Math.cos(aim), sp = Math.sin(aim);
-    const dir = [gc * cp, gs * cp, sp];
-    const ahead = (d, z = 0) => [grip[0] + dir[0] * d, grip[1] + dir[1] * d, grip[2] + dir[2] * d + z];
-    right = grip;
-    left = ahead(two ? h.support : 0.02, -0.04);
-    if (!two) left = [left[0] - gs * 0.05, left[1] + gc * 0.05, left[2]];
-    // The support hand leaves the gun for the belt while it works.
-    if (p.reachIn > 0) {
-      const belt = at(0.12, 0.2 - lean, shZ - 0.38);
-      left = left.map((v2, i2) => lerp(v2, belt[i2], p.reachIn));
-    }
-    if (use(p, 'armL') < 0.2) left = at(0.02, 0.24, shZ - 0.5);
-    p.hold = { at: grip, dir, muzzle: ahead(h.barrel), yaw: ga, pitch: aim };
-  } else {
-    p.hold = null;
-    const push2 = p.melee > 0 ? Math.sin((p.melee / 0.45) * Math.PI) * 0.4 : 0;
-    const up = p.surrendered ? 1 : 0;
-    right = at(0.06 - swing * 0.18 * Math.min(1, p.speed / 2) + push2, -0.25, lerp(shZ - 0.54 + push2, shZ + 0.35, up));
-    left = at(0.06 + swing * 0.18 * Math.min(1, p.speed / 2) + push2, 0.25, lerp(shZ - 0.54 + push2, shZ + 0.35, up));
-    if (prone > 0.5) {
-      right = at(0.42 + swing * 0.15, -0.2, 0.07);
-      left = at(0.42 - swing * 0.15, 0.2, 0.07);
-    }
-  }
-  for (let k = 0; k < 2; k++) {
-    const side = k === 0 ? 1 : -1;
-    const from = sh(side);
-    const arm = bend(from, k === 0 ? left : right, 0.3, 0.28, [-s * side * 0.6, c * side * 0.6, -1]);
-    const o = 3 + k * 3;
-    set(parts[o], from, arm.joint, RADII[o]);
-    set(parts[o + 1], arm.joint, arm.end, RADII[o + 1]);
-    set(parts[o + 2], arm.end, arm.end, RADII[o + 2]);
-  }
 }
 
 /** Knocks a body off its balance the way a blow of `damage` was going. */

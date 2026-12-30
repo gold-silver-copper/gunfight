@@ -430,6 +430,7 @@ function task(world, p, dt) {
 function magOut(world, p, gun, t) {
   t.out = true;
   const old = gun.mag;
+  t.old = old?.def ?? null;
   world.sound(p, 'handled', 1.2, { what: 'magOut' });
   if (!old) return;
   // An emergency change lets the old one fall; so does an empty one with no room.
