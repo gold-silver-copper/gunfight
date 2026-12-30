@@ -409,6 +409,7 @@ function task(world, p, dt) {
       break;
     case 'rig':
       put(it, { at: 'door', in: door, side: sideOf(door, p), armed: world.time + 1.5, lost: door.lost, setter: p.id });
+      rearm(world, p);
       break;
     case 'unrig':
       if (p.hands && stow(world, p, it)) break;

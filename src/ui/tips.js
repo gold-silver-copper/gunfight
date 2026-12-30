@@ -7,6 +7,7 @@ import { keyName } from './input.js';
 const TIPS = [
   (k) => `Toss anything with ${k('throw')}. A squad that hears it land goes to look there, and not at you.`,
   (k) => `Kick a door with ${k('kick')} and it staggers whoever is behind it.`,
+  (k) => `Hold a grenade at a shut door and press ${k('use')}: it goes off for whoever opens it, and that may be you.`,
   (k) => `Creep with ${k('creep')} through a door and it hardly makes a sound.`,
   () => 'When one of them shouts that he is calling it in, he needs two and a half seconds. Hit him and nobody comes.',
   () => 'Shoot their radio to pieces and no squad can call for another.',
