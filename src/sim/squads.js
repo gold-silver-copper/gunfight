@@ -4,6 +4,8 @@
 
 import { apart } from '../core/math.js';
 import { CLASSES } from '../data/guns.js';
+import { HOLDS } from './materials.js';
+import { OPEN } from './nav.js';
 import { spec } from '../data/catalogue.js';
 
 /** Steps between a squad's decisions. */
@@ -17,6 +19,8 @@ const PRESSING = 2;
 const HELP_FROM = 60;
 /** Someone is always coming for whoever is known of: how many squads, and how long between sending two (s). */
 const COMING = 2, SENDING = 7;
+/** A grenade opens a wall whose voxels hold no more than this (J), and a squad tries one this often (s). */
+const THIN = 20, SAPPING = 30;
 
 /**
  * Makes a squad. It answers news within `reach` metres of where it stands, and
@@ -71,8 +75,8 @@ function decide(world, q) {
   if (nearer.length >= PRESSING) return plan(q, 'wait', up, now);
   if (!attacking(q) || apart(q.news, q.at) > 9) return attack(world, q, up);
   if (!q.called && now - q.since > ALONE) callHelp(world, q, up[0]);
-  const flank = up.filter((p) => p.mind.order?.do === 'flank');
-  if (q.plan === 'flank' && (now - q.since > PATIENCE || flank.every((p) => p.mind.foe?.seen || apart(p, p.mind.order) < 3.5))) {
+  const flank = up.filter((p) => p.mind.order?.do === 'flank'), sapping = up.some((p) => p.mind.order?.do === 'breach');
+  if (q.plan === 'flank' && (now - q.since > PATIENCE || (!sapping && flank.every((p) => p.mind.foe?.seen || apart(p, p.mind.order) < 3.5)))) {
     q.plan = 'assault';
     for (const p of flank) order(p, 'assault', q.news);
   }
@@ -124,6 +128,7 @@ function attack(world, q, up) {
   const mid = { x: pin.reduce((s, p) => s + p.x, 0) / pin.length, y: pin.reduce((s, p) => s + p.y, 0) / pin.length };
   const from = Math.atan2(mid.y - q.news.y, mid.x - q.news.x);
   Object.assign(q, { plan: flank.length > 0 ? 'flank' : 'assault', since: world.time, at: { x: q.news.x, y: q.news.y } });
+  sap(world, q, flank);
   for (const p of pin) order(p, flank.length > 0 ? 'pin' : 'assault', q.news);
   flank.forEach((p, k) => {
     // The side each is already on, the second of two the other.
@@ -132,6 +137,37 @@ function attack(world, q, up) {
     if (spot) order(p, 'flank', { x: spot[0], y: spot[1] });
     else order(p, 'assault', q.news);
   });
+}
+
+/** One of those going round opens a thin wall instead, if there is one by whoever is indoors. */
+function sap(world, q, flank) {
+  if (!world.roofed(q.news.x, q.news.y) || world.time - (q.sappedAt ?? -SAPPING) < SAPPING) return;
+  const n = flank.findIndex((p) => world.items.ownedBy(p).some((i) => spec(i).blast && i.place.at === 'grid'));
+  const wall = n >= 0 && weakWall(world, q.news, flank[n]);
+  if (!wall) return;
+  q.sappedAt = world.time;
+  flank.splice(n, 1)[0].mind.order = { do: 'breach', ...wall, done: false };
+}
+
+/** The nearest to `by` of the thin walls round a place: its foot, and where to stand behind it. */
+export function weakWall(world, { x, y }, by) {
+  let best = null;
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), on = (t) => [x + c * t, y + s * t];
+    let from = 0, to = 0, thin = true;
+    world.vox.walk(x, y, 1.2, c, s, 0, 7, (m, t, out) => {
+      if (from > 0 && t - to > 0.1) return true;
+      from ||= t;
+      to = out;
+      return !(thin = HOLDS[m] <= THIN);
+    });
+    // As high as a wall, not a shelf, with room to stand on both sides.
+    if (!thin || from < 1.2 || to - from > 0.35 || world.vox.clear(...on(from - 0.05), 2.2, ...on(to + 0.05), 2.2)) continue;
+    if (world.nav.wayAt(...on(from - 0.6)) !== OPEN || world.nav.wayAt(...on(to + 0.8)) !== OPEN) continue;
+    const [sx, sy] = on(to + 0.8), far = apart(by, { x: sx, y: sy });
+    if (!best || far < best.far) best = { x: sx, y: sy, wall: on(to), far };
+  }
+  return best && { x: best.x, y: best.y, wall: best.wall };
 }
 
 /** Lost: each looks in a different place round where they were, further out as time goes. */

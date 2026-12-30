@@ -6,7 +6,7 @@ import { addHostile, quickFight } from '../../src/map/ground.js';
 import { QuickFight, PRESETS, Sandbox } from '../../src/modes/quick.js';
 import { fair } from '../../src/sim/bots.js';
 import { strike } from '../../src/sim/matter.js';
-import { hold, put } from '../../src/sim/items.js';
+import { hold, put, stow } from '../../src/sim/items.js';
 import { muster } from '../../src/sim/squads.js';
 import { MAT } from '../../src/sim/materials.js';
 import { Rng } from '../../src/core/rng.js';
@@ -146,6 +146,29 @@ test('nobody out of the picture stands with a grenade they may not throw', () =>
     assert.ok(Math.hypot(p.x - from[0], p.y - from[1]) > 1, `stood with the ${kind}`);
   }
 });
+
+test('a squad opens a thin wall on someone indoors, and is not caught by its own blast; masonry it leaves', () => {
+  for (const [m, opens] of [['drywall', true], ['concrete', false]]) {
+    // A hut whose one door is on the far side.
+    const { w, me, squad, run } = field((q) => {
+      for (const [a, b, c, d] of [[26, 26, 26.1, 34], [26, 26, 34, 26.1], [26, 33.9, 34, 34], [33.9, 26, 34, 29], [33.9, 31, 34, 34]]) q.vox.box(a, b, 0, c, d, 2.7, MAT[m]);
+      for (let y = 26 * 4; y < 34 * 4; y++) roofRow(q, 26 * 4, y, 32);
+    });
+    for (const p of squad) stow(w, p, w.items.make('grenade.frag'));
+    const said = new Set();
+    run(16, () => {
+      for (const p of squad) if (!p.mind.foe?.seen) p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: false };
+      for (const e of w.events) if (e.kind === 'shout') said.add(e.what);
+    });
+    assert.equal(said.has('breach'), opens, `${m}: ${[...said]}`);
+    const hole = Array.from({ length: 30 }, (_, k) => 26.5 + k * 0.25).some((y) => w.nav.wayAt(26.05, y) === 0 || w.nav.wayAt(y, 26.05) === 0 || w.nav.wayAt(y, 33.95) === 0);
+    assert.equal(hole, opens, `${m}: ${hole ? 'opened' : 'still whole'}`);
+    assert.ok(squad.every((p) => p.state === 'up'), `${m}: ${squad.map((p) => p.state)}`);
+  }
+});
+
+/** A roof over a row of route cells. */
+const roofRow = (w, x, y, n) => w.roof.fill(1, x + y * w.gw, x + n + y * w.gw);
 
 test('squads that cannot press give up their turn to those who can', () => {
   const { w, me, squad, run } = field(), rng = new Rng(4);

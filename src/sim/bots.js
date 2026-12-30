@@ -39,7 +39,7 @@ export function think(world) {
     const m = p.mind;
     if (!m || p.state === 'dead') continue;
     if ((world.steps + k) % EVERY === 0) mind(world, p, m);
-    if (p.intent.trigger && !fair(world, p) && !smoking(p)) p.intent.trigger = false;
+    if (p.intent.trigger && !fair(world, p) && !harmless(p)) p.intent.trigger = false;
   }
 }
 
@@ -55,8 +55,10 @@ export function fair(world, p) {
   return pictured(world, p, -1.5) && (p.shown ?? 0) > 0.08;
 }
 
-/** Whether it is smoke they hold, which hurts nobody and may be thrown from anywhere. */
-const smoking = (p) => !!p.hands && !!spec(p.hands).smoke;
+const grenadeOf = (p) => (p.hands && spec(p.hands).kind === 'grenade' ? spec(p.hands) : null);
+const smoking = (p) => !!grenadeOf(p)?.smoke;
+/** What may be thrown from anywhere: smoke, and what is set against the far side of a wall. */
+const harmless = (p) => smoking(p) || (!!grenadeOf(p) && p.mind.order?.do === 'breach');
 
 const enemies = (world, p) => world.people.filter((o) => o.team !== p.team && o.state !== 'dead' && !o.surrendered);
 const friends = (world, p) => world.people.filter((o) => o !== p && o.team === p.team && o.mind);
@@ -251,7 +253,11 @@ function tend(world, p, m) {
     }
   }
   if (!g) {
-    if (p.hands) return;
+    if (p.hands) {
+      // Face to face is no time to stand with a grenade.
+      if (seen && grenadeOf(p)) p.intent.act = { do: 'putAway' };
+      return;
+    }
     const n = p.slots.findIndex((s) => s && usable(world, p, s));
     if (n >= 0) p.intent.act = { do: 'slot', n };
     return;
@@ -450,6 +456,7 @@ function hunt(world, p, m) {
   const holds = m.posture === 'guard' || m.posture === 'ambush' || m.a.holds;
   face(p, f.x, f.y);
   torch(world, p, m, m.posture !== 'ambush');
+  if (m.order?.do === 'breach' && breach(world, p, m, m.order)) return;
   if (throwAt(world, p, m, d, age)) return;
   if (m.order && d > 1.6 && obey(world, p, m, m.order, d)) return;
   // Suppress what was seen a moment ago, through what a round will pass.
@@ -486,6 +493,25 @@ function hunt(world, p, m) {
   i.stance = 'stand';
   if (d > 7 && d < 20) smokeOut(world, p, m, 0.12);
   go(world, p, m, gx, gy, m.a.pace === 'run' && d > 5 ? 'run' : d < 5 ? 'creep' : m.a.pace, m.flank ? f : null);
+}
+
+/** Sets a grenade at a wall's foot and goes in by the hole. Returns false once there is no more of it to do. */
+function breach(world, p, m, o) {
+  const live = !!grenadeOf(p)?.blast;
+  o.until ??= world.time + 20;
+  if (world.time > o.until || (o.set && !live)) o.do = 'assault';
+  else if (apart(p, o) > 0.4) {
+    go(world, p, m, o.x, o.y, 'run');
+    if (!m.path && m.pathAt > world.time) o.do = 'assault';
+  } else if (live && !p.task) {
+    const i = p.intent;
+    [i.aimX, i.aimY] = o.wall;
+    face(p, i.aimX, i.aimY);
+    i.trigger = Math.abs(turn(p.face, Math.atan2(i.aimY - p.y, i.aimX - p.x))) < 0.25;
+    if (i.trigger && !o.set) shout(world, p, 'breach', null, true);
+    o.set ||= i.trigger;
+  } else if (!live && !p.task && !takeGrenade(world, p, (g) => g.blast)) o.do = 'assault';
+  return o.do === 'breach';
 }
 
 /** Does a squad's bidding toward a foe out of sight. Returns whether there was any. */
@@ -851,7 +877,7 @@ function go(world, p, m, x, y, pace, shun = null) {
 
 const WORDS = {
   spotted: ['Contact!', 'There!', 'I see one!'], underFire: ['Taking fire!', 'I\'m hit!'], flanking: ['Going round!', 'On the flank!'], reloading: ['Reloading!'],
-  manDown: ['Man down!'], fragOut: ['Frag out!'], grenade: ['Grenade!'],
+  manDown: ['Man down!'], fragOut: ['Frag out!'], breach: ['Breaching!', 'Through the wall!'], grenade: ['Grenade!'],
 };
 
 /** A shout: a real sound that friends and the player hear by the same rule. */

@@ -12,7 +12,7 @@ const { adopt, lead } = await load('src/modes/auto.js');
 const { fighting } = await load('src/sim/world.js');
 const WINDOW = 30 * 60;
 
-let still = 0, all = 0;
+let still = 0, all = 0, breaches = 0;
 for (const seed of seeds.split(',').map(Number)) {
   const s = new QuickFight({ seed, weather: 'sun' }), { world: w, me } = s, far = (p) => Math.hypot(p.x - me.x, p.y - me.y);
   adopt(s);
@@ -24,7 +24,10 @@ for (const seed of seeds.split(',').map(Number)) {
     lead(s);
     w.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
     s.step();
-    for (const e of w.events) if (e.kind === 'shot' && e.by !== me.id) theirs++;
+    for (const e of w.events) {
+      if (e.kind === 'shot' && e.by !== me.id) theirs++;
+      if (e.what === 'breach') breaches++;
+    }
     if (k % WINDOW !== 0) continue;
     const foes = w.people.filter(fighting), up = foes.filter((p) => p.state === 'up'), knows = up.filter((p) => p.mind.foe);
     const moved = up.filter((p) => { const o = was.get(p.id); return o && Math.hypot(p.x - o[0], p.y - o[1]) > 2; }).length;
@@ -44,5 +47,5 @@ for (const seed of seeds.split(',').map(Number)) {
     was = new Map(up.map((p) => [p.id, [p.x, p.y]]));
   }
 }
-console.log(`STILL in ${still} of ${all} half minutes`);
+console.log(`STILL in ${still} of ${all} half minutes; ${breaches} walls breached`);
 if (still > 0) process.exitCode = 1;
