@@ -52,6 +52,15 @@ jobs:
         with: { ref: "${{ github.event.pull_request.base.sha }}", path: base }
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
+      - uses: actions/checkout@v5
+        with: { ref: 4e99435b4ee9cf87be1781931236e8f8150bb721, path: before }
+      - name: Measure before and after dust on the same runner
+        run: |
+          mkdir -p artifacts
+          for tree in before . . before before .; do
+            echo "== $tree"
+            node tools/spikes.mjs $tree
+          done | tee artifacts/paired.txt
       - name: Bot fights in every quick-play theme, here and on the base
         run: |
           mkdir -p artifacts
