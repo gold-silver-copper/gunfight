@@ -112,7 +112,9 @@ export class Host {
     this.session.call();
   }
 
+  /** The journey to keep. One that is over is not kept: it may have ended since the page asked. */
   keep() {
+    if (this.session.over) throw new Error('the journey is over');
     return { data: keepJourney(this.session) };
   }
 

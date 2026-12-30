@@ -45,6 +45,7 @@ class App {
     this.last = 0;
     this.camera = new Camera(this.input);
     this.hasSave = false;
+    this.loading = false;
   }
 
   async start() {
@@ -205,14 +206,18 @@ class App {
     } catch {
       saved = null;
     }
-    if (saved && refused(saved)) saved = null;
+    const why = saved ? refused(saved) : '';
+    if (why) {
+      message ||= `The journey kept here cannot be opened: ${why}. It is not lost.`;
+      saved = null;
+    }
     this.hasSave = !!saved;
     this.pages.show('title', { message, saved });
   }
 
   async saveJourney() {
     const s = this.session;
-    if (s?.kind !== 'days' || s.practice || s.over) return;
+    if (s?.kind !== 'days' || s.practice || s.over || this.pages.name === 'wait') return;
     try {
       const { data } = await this.far.ask('keep');
       await put(JOURNEY, data, (old) => !refused(old));
@@ -226,6 +231,9 @@ class App {
   }
 
   async loadJourney() {
+    // One at a time: a second would have its steps played for the first.
+    if (this.loading) return;
+    this.loading = true;
     try {
       const data = await get(JOURNEY);
       const why = refused(data);
@@ -241,6 +249,8 @@ class App {
     } catch (e) {
       if (this.session) this.hud.note(`NOT LOADED: ${e.message.toUpperCase()}`);
       else this.toTitle(`Not loaded: ${e.message}.`);
+    } finally {
+      this.loading = false;
     }
   }
 

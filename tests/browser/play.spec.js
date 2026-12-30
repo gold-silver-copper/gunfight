@@ -1,5 +1,7 @@
 // The page in a real browser, played with real keys and a real mouse.
 
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
@@ -25,7 +27,7 @@ const light = (page) => page.addInitScript(() => localStorage.setItem('gunfight'
 test('the title opens a journey, and its first day is walked and shot in', async ({ page }) => {
   const errors = watch(page);
   await light(page);
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.locator('#new-journey')).toContainText('New journey');
   await shot(page, 'title');
   await page.keyboard.press('Enter');
@@ -69,27 +71,31 @@ test('the title opens a journey, and its first day is walked and shot in', async
 test('a journey is saved, and comes back after the page is opened again', async ({ page }) => {
   const errors = watch(page);
   await light(page);
-  await page.goto('/?seed=12');
+  await page.goto('./?seed=12');
   await page.locator('#go').click({ timeout: 60_000 });
   await steps(page, 30);
   await page.keyboard.press('F5');
   await expect(page.locator('.notes')).toContainText('JOURNEY SAVED');
   const was = await status(page);
-  page.on('dialog', (d) => d.accept());
-  await page.goto('/');
+  const context = page.context();
+  await page.close();
+  page = await context.newPage();
+  const reopened = watch(page);
+  await page.goto('./');
   await page.locator('#continue').click();
   await expect.poll(async () => (await status(page)).kind).toBe('days');
   const now = await status(page);
   expect(Math.abs(now.me.x - was.me.x)).toBeLessThan(2);
   expect(now.gun).toBe(was.gun);
+  expect(reopened).toEqual([]);
   expect(errors).toEqual([]);
 });
 
 test('a save that cannot be opened is set aside, not written over', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   const kept = await page.evaluate(async () => {
-    const { get, put } = await import('/src/ui/store.js');
-    const { refused } = await import('/src/sim/save.js');
+    const { get, put } = await import(new URL('src/ui/store.js', document.baseURI).href);
+    const { refused } = await import(new URL('src/sim/save.js', document.baseURI).href);
     const opens = (old) => !refused(old);
     const stranger = { format: 1, mine: 'yes' };
     await put('trial', stranger, opens);
@@ -107,9 +113,22 @@ test('a save that cannot be opened is set aside, not written over', async ({ pag
   expect(kept.now.mine).toBe('again');
 });
 
+test('a journey that cannot be opened is told of, and kept', async ({ page }) => {
+  await light(page);
+  await page.goto('./');
+  await page.evaluate(async () => {
+    const { put } = await import(new URL('src/ui/store.js', document.baseURI).href);
+    await put('journey', { format: 1, mine: 'yes' });
+  });
+  await page.reload();
+  await expect(page.locator('.message')).toContainText('cannot be opened');
+  await expect(page.locator('#continue')).toHaveCount(0);
+  expect(await page.evaluate(async () => (await (await import(new URL('src/ui/store.js', document.baseURI).href)).get('journey')).mine)).toBe('yes');
+});
+
 test('a place on the screen and a place on the ground agree, lean and all', async ({ page }) => {
   await light(page);
-  await page.goto('/?theme=cqb&seed=3');
+  await page.goto('./?theme=cqb&seed=3');
   await steps(page, 5);
   for (const [x, y] of [[200, 150], [1100, 700], [640, 400]]) {
     await page.mouse.move(x, y);
@@ -126,7 +145,7 @@ test('a place on the screen and a place on the ground agree, lean and all', asyn
 test('things are dragged from one place to another', async ({ page }) => {
   const errors = watch(page);
   await light(page);
-  await page.goto('/?theme=home&seed=3');
+  await page.goto('./?theme=home&seed=3');
   await steps(page, 10);
   await page.keyboard.press('Tab');
   const from = page.locator('.inv-carried .tile').first();
@@ -146,7 +165,7 @@ test('things are dragged from one place to another', async ({ page }) => {
 test('the pages are reached, a key is bound afresh, and it works', async ({ page }) => {
   const errors = watch(page);
   await light(page);
-  await page.goto('/');
+  await page.goto('./');
   await page.locator('#sandbox').click();
   await shot(page, 'sandbox');
   await page.locator('#box-enemies').selectOption('0');
@@ -164,14 +183,25 @@ test('the pages are reached, a key is bound afresh, and it works', async ({ page
   expect(errors).toEqual([]);
 });
 
-test('the game opens with no connection once it has been seen', async ({ page, context }) => {
+test('the game opens with no connection once it has been seen', async ({ page, context, browserName }) => {
   await light(page);
-  await page.goto('/');
-  await page.evaluate(() => navigator.serviceWorker.ready.then((r) => new Promise((done) => {
-    if (r.active?.state === 'activated') return done();
-    (r.active ?? r.installing).addEventListener('statechange', (e) => { if (e.target.state === 'activated') done(); });
-  })));
-  await context.setOffline(true);
+  // Another app at the same address, whose shelf is there first.
+  await page.addInitScript(() => caches.open('neighbour-1').then((c) => c.put('/neighbour', new Response('theirs'))));
+  // Stop the server for WebKit: its emulated offline mode aborts the reload.
+  const server = browserName === 'webkit' && spawn('python3', ['-u', '-m', 'http.server', '8081', '--bind', '127.0.0.1', '--directory', '_site']);
+  const scope = server ? 'http://localhost:8081/gunfight/' : 'http://localhost:8080/gunfight/';
+  try {
+    if (server) await once(server.stdout, 'data');
+    await page.goto(scope);
+    await page.evaluate(() => navigator.serviceWorker.ready.then((r) => new Promise((done) => {
+      if (r.active?.state === 'activated') return done();
+      (r.active ?? r.installing).addEventListener('statechange', (e) => { if (e.target.state === 'activated') done(); });
+    })));
+    expect(await page.evaluate(async () => [(await navigator.serviceWorker.ready).scope, (await caches.keys()).sort()])).toEqual([scope, ['gunfight-1', 'neighbour-1']]);
+  } finally {
+    if (server && server.kill()) await once(server, 'exit');
+  }
+  if (!server) await context.setOffline(true);
   await page.reload();
   await expect(page.locator('#new-journey')).toBeVisible();
   await page.locator('#quick').click();
@@ -183,7 +213,7 @@ for (const theme of ['open', 'cqb', 'office', 'home', 'warehouse', 'compound', '
   test(`${theme}, as it looks`, async ({ page }) => {
     const errors = watch(page);
     await page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ seenHelp: true })));
-    await page.goto(`/?here&theme=${theme}&seed=4&room=1`);
+    await page.goto(`./?here&theme=${theme}&seed=4&room=1`);
     await expect.poll(async () => (await status(page)).kind, { timeout: 60_000 }).toBe('quick');
     // Stand in the middle of the first site, everything shown.
     await page.evaluate(() => {
@@ -232,7 +262,7 @@ test('shots leave holes in the walls that show in the picture', async ({ page })
   test.setTimeout(200_000);
   const errors = watch(page);
   await light(page);
-  await page.goto('/?here&theme=home&seed=2&weather=sun');
+  await page.goto('./?here&theme=home&seed=2&weather=sun');
   await steps(page, 5);
   await page.evaluate(() => {
     const s = globalThis.gunfight.app.far.host.session, z = s.g.rooms[0].zones.find((q) => q.name === 'living').r;
