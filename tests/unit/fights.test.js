@@ -327,7 +327,7 @@ test('a hold is taken by standing in it with nobody left there, in any order', (
   Object.assign(s.me, { x: s.g.start.x, y: s.g.start.y, hp: 1e6 });
   for (let k = 0; k < 60; k++) s.step();
   assert.ok(Math.abs(s.stand.left - left) < 0.05, 'kept from afar');
-  for (let k = 0; k < 70 * 60 && !s.over; k++) { Object.assign(s.me, { x, y, hp: 1e6, wounds: [], state: 'up' }); s.step(); }
+  for (let k = 0; k < 75 * 60 && !s.over; k++) { Object.assign(s.me, { x, y, hp: 1e6, wounds: [], state: 'up' }); s.step(); }
   assert.equal(s.over, 'cleared');
   assert.ok(s.stand.sent >= 2, 'nobody came for it');
   assert.ok(s.stand.from.length < 2 || apart(s.stand.from[0], s.stand.from[1]) > 25, 'they came the same way twice');

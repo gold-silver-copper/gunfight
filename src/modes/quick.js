@@ -18,8 +18,8 @@ const QUIET = 14, AGAIN = 9;
 /** How long a hold is stood in to take it (s). */
 const TAKING = 3;
 /** The last of them must be kept this long (s), staying within so far of it (m). */
-const STAND = 50, NEAR = 3;
-/** What is left of them hears of it this long after (s): time to dress a wound or open a crate. */
+const STAND = 60, NEAR = 3;
+/** What is left of them hears of it this long after (s): time to dress a wound or open a crate, and not counted. */
 const CALM = 8;
 /** What comes for it from outside: a squad of so many each so often (s), so many times, so much better armed than most. */
 const COMING = { waves: 2, comes: 3, boost: 0.4 }, OFTEN = 14;
@@ -106,7 +106,7 @@ export class QuickFight extends Fight {
   defend() {
     const s = this.stand, w = this.world, me = this.me;
     s.clock += DT;
-    if (me.state === 'up' && inside(s.r, me, NEAR)) s.left -= DT;
+    if (s.clock > CALM && me.state === 'up' && inside(s.r, me, NEAR)) s.left -= DT;
     if (s.sent < s.waves && s.clock > CALM + s.sent * OFTEN) {
       s.sent++;
       this.reinforce();
