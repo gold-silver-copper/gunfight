@@ -7,7 +7,7 @@ import { COUNT, GROUND_COLOURS, MATERIALS } from '../sim/materials.js';
 import { RES } from '../sim/voxels.js';
 import { boxes, rotate } from '../sim/bodies.js';
 import { drift, spread, thickness } from '../sim/blasts.js';
-import { leafAngle } from '../sim/doors.js';
+import { along, leafAngle, sideOf } from '../sim/doors.js';
 import { eyeHeight } from '../sim/people.js';
 import { outline, outlook } from '../sim/sight.js';
 import { Target, program, rgb, texture } from './gl.js';
@@ -274,7 +274,7 @@ export class Renderer {
       const c = Math.cos(q.a), s = Math.sin(q.a), isGun = spec(i).kind === 'gun';
       this.item(i, [q.x, q.y, isGun ? z + 0.035 : z], isGun ? { x: [c, s, 0], y: [0, 0, 1], z: [s, -c, 0] } : flat(q.a), more);
     }
-    for (const d of world.doors) if (!d.gone && near(d.x, d.y, 2)) this.door(d);
+    for (const d of world.doors) if (!d.gone && near(d.x, d.y, 2)) this.door(d, world.player);
     for (const p of world.pieces) {
       if (!near(p.x, p.y, 3)) continue;
       const at = eased(p), f = { x: rotate(p.q, [1, 0, 0]), y: rotate(p.q, [0, 1, 0]), z: rotate(p.q, [0, 0, 1]) };
@@ -298,7 +298,7 @@ export class Renderer {
   }
 
   /** A leaf as runs of what is left of it, holes and all. */
-  door(d) {
+  door(d, viewer) {
     if (d.drawn?.version !== d.version) {
       const list = [], open = new Map();
       for (let k = 0; k < d.h; k++) {
@@ -325,6 +325,13 @@ export class Renderer {
       const u = (r.a + r.b) / 2 / RES;
       this.put([d.x + c * u, d.y + s * u, (r.k0 + r.k1) / 2 / RES], [(r.b - r.a) / 2 / RES, 0.034, (r.k1 - r.k0) / 2 / RES], flat(a), colour, { alone: -1, mask: 1 });
     }
+    if (!d.grenade || !viewer || sideOf(d, viewer) !== d.grenade.place.side) return;
+    const middle = along(d, 0.5), side = d.grenade.place.side;
+    const x = middle.x - s * side * 0.13, y = middle.y + c * side * 0.13;
+    const more = { alone: -1, mask: 1, glow: 0.8 };
+    this.put([x, y, 1.15], [0.09, 0.085, 0.11], flat(a), tint(spec(d.grenade).colour), more);
+    this.put([x, y, 1.27], [0.085, 0.055, 0.02], flat(a), [1, 0.59, 0.1], more);
+    this.put([x - c * 0.08, y - s * 0.08, 1.3], [0.04, 0.035, 0.015], flat(a), [1, 1, 0.86], more);
   }
 
   /** The lights in reach of the picture, each with its shadow row. */

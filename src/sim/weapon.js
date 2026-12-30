@@ -10,7 +10,7 @@ import { eyeHeight, gunHeight, use } from './people.js';
 import { launch } from './rounds.js';
 import { release } from './blasts.js';
 import { strike } from './matter.js';
-import { hitDoor, nearestDoor, sideOf, swing } from './doors.js';
+import { doorTask, hitDoor, nearestDoor, sideOf, swing } from './doors.js';
 
 const HANDGUN = (d) => d.cls === 'pistol' || d.cls === 'revolver';
 /** Actions worked again after each shot before the next. */
@@ -346,6 +346,11 @@ function rack(world, p, gun) {
 
 function task(world, p, dt) {
   const t = p.task, it = t.item;
+  const door = t.door && world.doors.find((d) => d.id === t.door);
+  if (t.door && (doorTask(p, door) !== t.kind || apart(p, t.target) > 1.4 || (door.grenade ?? p.hands) !== it)) {
+    p.task = null;
+    return;
+  }
   // The thing is gone, or a dressing was let go of: nothing is used up.
   if ((it && !world.items.get(it.id)) || (t.kind === 'treat' && !p.intent.useHeld)) {
     p.task = null;
@@ -399,6 +404,14 @@ function task(world, p, dt) {
       putAway(world, p);
       break;
     case 'take':
+      putAway(world, p);
+      hold(world, p, it);
+      break;
+    case 'rig':
+      put(it, { at: 'door', in: door, side: sideOf(door, p), armed: world.time + 1.5, lost: door.lost, setter: p.id });
+      break;
+    case 'unrig':
+      if (p.hands && stow(world, p, it)) break;
       putAway(world, p);
       hold(world, p, it);
       break;

@@ -1,5 +1,5 @@
 // Items: each in exactly one place, `item.place`, an { at, in } and whatever
-// says where in it. `in` is the person or item it is on. `put` alone changes a
+// says where in it. `in` is the person, door or item it is on. `put` alone changes a
 // place, and keeps what points back at the item in step. A move is checked
 // first and refused with a reason, or done whole.
 
@@ -74,6 +74,7 @@ export class Items {
 function pointer(place) {
   const on = place?.in;
   switch (place?.at) {
+    case 'door': return [on, 'grenade'];
     case 'hands': return [on, 'hands'];
     case 'mag': return [on, 'mag'];
     case 'sling': return [on.slots, place.n];

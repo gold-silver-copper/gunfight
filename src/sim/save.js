@@ -55,6 +55,7 @@ function* links(world) {
       yield* all(t?.to, ['item', 'in']);
     }
   }
+  for (const door of world.doors) yield* all(door, ['grenade']);
   for (const t of world.thrown) yield [t, 'item'];
 }
 
@@ -86,7 +87,7 @@ function unnumber({ playerId, ...world }) {
   for (const i of world.items.list.values()) {
     const { by, ...rest } = i.place ?? {};
     if (by !== undefined) i.place = { ...rest, in: person(by) };
-    else if (rest.in !== undefined) i.place.in = item(rest.in);
+    else if (rest.in !== undefined) i.place.in = rest.at === 'door' ? world.doors.find((d) => d.id === rest.in) : item(rest.in);
   }
   const { bx, by } = bricksOf(world.vox);
   for (const p of world.people) {

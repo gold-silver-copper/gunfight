@@ -118,9 +118,10 @@ export class Teller {
       const had = this.doors.get(d.id);
       if (!had) out.push({ id: d.id, x: d.x, y: d.y, a: d.a, length: d.length, kind: d.kind, m: d.m, w: d.w, h: d.h, swing: d.swing, gone: d.gone, version: d.version, cells: d.cells });
       else if (had.version !== d.version) out.push({ id: d.id, swing: d.swing, gone: d.gone, version: d.version, cells: d.cells });
-      else if (had.swing !== d.swing) out.push({ id: d.id, swing: d.swing });
+      else if (had.swing !== d.swing || had.speed !== d.speed) out.push({ id: d.id, swing: d.swing });
       else return;
-      this.doors.set(d.id, { swing: d.swing, version: d.version });
+      out.at(-1).speed = d.speed;
+      this.doors.set(d.id, { swing: d.swing, version: d.version, speed: d.speed });
     });
     return out;
   }
