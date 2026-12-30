@@ -372,3 +372,77 @@ test('shots leave holes in the walls that show in the picture', async ({ page })
   await shot(page, 'holes');
   expect(errors).toEqual([]);
 });
+
+test('the last fight plays on the dead page and stops on Again', async ({ page }) => {
+  const errors = watch(page);
+  await light(page);
+  await page.goto('./?here');
+  await expect(page.locator('#quick')).toBeVisible();
+  await page.evaluate(async () => {
+    const { app } = globalThis.gunfight;
+    const { hurt } = await import(new URL('src/sim/health.js', document.baseURI).href);
+    await app.begin('quick', { theme: 'home', seed: 2 });
+    const { world, me, g } = app.far.host.session;
+    const room = g.rooms[0].zones.find((q) => q.name === 'living').r;
+    const [enemy, other] = world.people.filter((p) => p !== me);
+    for (const p of world.people) p.mind = null;
+    const x = (room[0] + room[2]) / 2, y = (room[1] + room[3]) / 2;
+    world.probe = (stage) => {
+      if (stage !== 'rounds') return;
+      Object.assign(me, { x: x - 1, y: y + 1 - world.steps / 45, face: 0 });
+      Object.assign(enemy, { x: x + 2, y: y - 1, face: Math.PI });
+      Object.assign(other, { x: x + 1, y: y + 1.8, face: -2 });
+      if (world.steps !== 45) return;
+      world.probe = null;
+      world.emit({ kind: 'shot', by: enemy.id, x: enemy.x, y: enemy.y, z: 1, dx: -0.95, dy: 0.32, voice: 'rifle', flash: 1 });
+      world.emit({ kind: 'flew', x: enemy.x, y: enemy.y, z: 1, tx: me.x, ty: me.y, tz: 1 });
+      hurt(world, me, { damage: 1000, by: enemy.id, gun: 'gun.maple_m4' });
+    };
+  });
+  const canvas = page.locator('.replay canvas');
+  await expect(canvas).toBeVisible();
+  const sentence = 'Your killer was 3 metres away, in front of you.';
+  await expect(canvas).toHaveAttribute('aria-label', sentence);
+  await expect(page.locator('.replay figcaption')).toHaveText(sentence);
+  await shot(page, 'death');
+  // Drive two seconds from the next real frame, even on a slow display.
+  const frames = await canvas.evaluate((picture) => new Promise((resolve) => {
+    const { pages } = globalThis.gunfight.app, play = pages.playReplay;
+    pages.playReplay = (dt) => {
+      pages.playReplay = play;
+      play(dt);
+      const seen = new Set([picture.dataset.step]);
+      for (let i = 0; i < 20; i++) {
+        play(0.1);
+        seen.add(picture.dataset.step);
+      }
+      resolve(seen.size);
+    };
+  }));
+  expect(frames).toBeGreaterThan(1);
+  await page.locator('#again').click();
+  await expect(page.locator('#pages')).toBeHidden();
+  await steps(page, 3);
+  await expect(canvas).toHaveCount(0);
+  expect(await page.evaluate(() => globalThis.gunfight.app.pages.playReplay)).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test('a journey ends with a still picture when steady is on', async ({ page }) => {
+  const errors = watch(page);
+  await page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ steady: true, seenHelp: true })));
+  await page.goto('./?here&seed=12');
+  await page.locator('#go').click();
+  await steps(page, 5);
+  await page.evaluate(() => {
+    const { me } = globalThis.gunfight.app.far.host.session;
+    me.hp = 0.001;
+    me.wounds.push({ part: 'torso', damage: 10, rate: 1, open: true });
+  });
+  await expect(page.locator('.replay canvas')).toHaveAttribute('aria-label', 'You bled to death.');
+  expect(await page.evaluate(() => globalThis.gunfight.app.pages.playReplay)).toBeNull();
+  await page.keyboard.press('KeyN');
+  await expect(page.locator('#go')).toBeVisible();
+  await expect(page.locator('.replay')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
