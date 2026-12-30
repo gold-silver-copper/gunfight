@@ -35,7 +35,7 @@ test('a district is one place: every block is reached, by streets, and its holds
     const g = district({ seed }), w = g.world, me = w.player, foes = w.people.filter(fighting);
     assert.ok(g.rooms.length >= 6, `${seed}: ${g.rooms.length} blocks`);
     assert.ok(new Set(g.rooms.map((r) => r.name)).size >= 4, `${seed}: ${g.rooms.map((r) => r.name)}`);
-    assert.ok(foes.length >= 30 && foes.length <= 46, `${seed}: ${foes.length} hostiles`);
+    assert.ok(foes.length >= 60 && foes.length <= 88, `${seed}: ${foes.length} hostiles`);
     for (const p of foes) {
       assert.ok(w.nav.reached(g.reach, p.x, p.y), `${seed}: someone cannot be reached`);
       assert.ok(!(w.clearLine(me.x, me.y, 1.6, p.x, p.y, 1.6) && w.clearLine(me.x, me.y, 1.6, p.x, p.y, 1)), `${seed}: someone is in sight`);
