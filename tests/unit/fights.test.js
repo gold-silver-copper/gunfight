@@ -7,7 +7,7 @@ import { QuickFight, PRESETS, Sandbox } from '../../src/modes/quick.js';
 import { fair } from '../../src/sim/bots.js';
 import { strike } from '../../src/sim/matter.js';
 import { hold, put, stow } from '../../src/sim/items.js';
-import { muster } from '../../src/sim/squads.js';
+import { muster, patrolTo } from '../../src/sim/squads.js';
 import { MAT } from '../../src/sim/materials.js';
 import { Rng } from '../../src/core/rng.js';
 import { apart } from '../../src/core/math.js';
@@ -179,6 +179,21 @@ test('what is left of a squad takes its orders from the one it joins', () => {
   run(20, () => { news(); joined ||= !q.of.includes(last.id); if (joined && last.mind.order?.do === 'fall') after++; });
   assert.ok(joined, 'never joined');
   assert.ok(after < 60, `still falling back ${(after / 60).toFixed(0)} s after joining`);
+});
+
+test('a patrol sent someone\'s way goes there and has to find them', () => {
+  const w = new World({ w: 110, h: 40, seed: 5 }), rng = new Rng(3);
+  w.ready();
+  w.sky.fog = 1;
+  const me = w.add({ team: 'player', x: 20, y: 20, player: true });
+  const squad = [16, 20, 24].map((y) => addHostile(w, rng, { x: 80, y, kind: 'rifleman', posture: 'guard' }));
+  muster(w, squad, { walks: true });
+  for (let k = 0; k < 30; k++) w.step();
+  patrolTo(w, me);
+  assert.ok(squad.every((p) => !p.mind.foe), 'told of someone');
+  let nearest = 99;
+  for (let k = 0; k < 60 * 60; k++) { w.step(); nearest = Math.min(nearest, ...squad.map((p) => apart(p, me))); }
+  assert.ok(nearest < 24, `came no nearer than ${nearest.toFixed(0)} m`);
 });
 
 test('squads that cannot press give up their turn to those who can', () => {
