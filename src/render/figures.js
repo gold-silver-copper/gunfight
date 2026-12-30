@@ -34,7 +34,7 @@ const PATTERNS = { plain: 0, camo: 1, check: 2, hivis: 3, cap: 0, brim: 0, beani
 
 /** What a person looks like from what they wear, worked out when it changes. */
 export function dressed(p) {
-  const key = `${Object.values(p.worn).map((i) => i.id).join()}|${p.state}`;
+  const key = `${Object.values(p.worn).map((i) => i.id).join()}|${p.state}|${Object.values(p.look).join()}`;
   if (p.dress?.key === key) return p.dress;
   const worn = (slot) => (p.worn[slot] ? spec(p.worn[slot]) : null);
   const skin = tint(p.look.skin ?? '#c59a6d');
@@ -42,7 +42,7 @@ export function dressed(p) {
   const coat = worn('coat'), top = worn('top'), under = worn('under'), legs = worn('legs');
   const sleeve = coat && coat.id !== 'clothing.hivis' && coat.id !== 'clothing.vest_tan' ? coat : top ?? null;
   p.dress = {
-    key, skin, hair: tint(p.look.hair ?? '#33221a'), style: p.look.style ?? 0,
+    key, skin, hair: tint(p.look.hair ?? '#33221a'), style: p.look.style ?? 'short', beard: p.look.beard ?? 'none', eyes: tint(p.look.eyes ?? '#3b2314'),
     chest: colour(coat ?? top ?? under, skin), chestP: PATTERNS[(coat ?? top)?.look] ?? 0,
     arm: colour(sleeve, skin), armP: PATTERNS[sleeve?.look] ?? 0, bareArm: !sleeve,
     leg: colour(legs, skin), legP: PATTERNS[legs?.look] ?? 0, foot: colour(worn('feet'), skin), hand: colour(worn('hands'), skin),
@@ -51,9 +51,26 @@ export function dressed(p) {
   return p.dress;
 }
 
+/** What a cut has besides the hair that covers the head: [x, y, z, half sizes]. `behind` shows under a cap too. */
+const HAIRCUTS = {
+  long: { behind: [[-0.12, 0, -0.06, 0.05, 0.1, 0.13], [-0.03, 0.1, -0.06, 0.06, 0.022, 0.1], [-0.03, -0.1, -0.06, 0.06, 0.022, 0.1]] },
+  mohawk: { over: [[-0.03, 0, 0.12, 0.13, 0.026, 0.055]] },
+  ponytail: { behind: [[-0.17, 0, 0.04, 0.04, 0.035, 0.035], [-0.22, 0, -0.04, 0.03, 0.03, 0.09]] },
+  bun: { over: [[-0.12, 0, 0.12, 0.055, 0.055, 0.045]] },
+  curly: { over: [[-0.045, 0, 0.07, 0.125, 0.105, 0.09], [-0.045, 0, 0.07, 0.09, 0.145, 0.09]] },
+  swept: { over: [[0.02, 0.03, 0.12, 0.085, 0.07, 0.03], [0.07, 0.055, 0.1, 0.045, 0.045, 0.03]] },
+};
+/** Boxes on the lower face: [x, z, half sizes]. */
+const WHISKERS = {
+  stubble: [[0.07, -0.055, 0.068, 0.078, 0.038]], moustache: [[0.135, -0.022, 0.014, 0.042, 0.011]],
+  beard: [[0.08, -0.07, 0.075, 0.08, 0.045], [0.135, -0.022, 0.014, 0.042, 0.011]],
+  'long beard': [[0.08, -0.07, 0.075, 0.08, 0.045], [0.115, -0.15, 0.05, 0.055, 0.06], [0.135, -0.022, 0.014, 0.042, 0.011]],
+};
+
 /**
  * Draws one person: a few bold shapes that read from above. `q` is where each
- * part is just now, `face` which way they face, `put` adds a box.
+ * part is just now, `face` which way they face, `put` adds a box; with
+ * `more.near` the eyes are as they are from in front, not from above.
  */
 export function person(p, { q, face }, put, more) {
   const d = dressed(p);
@@ -88,10 +105,27 @@ export function person(p, { q, face }, put, more) {
   }
   // The head: an eight-sided blot, its front edge skin so it shows a facing.
   const h = q[0].b, f = p.ragdoll ? frame(h, tor.b, ahead) : flat;
-  const cap = d.head ?? d.hat, top = cap ? tint(cap.colour) : d.style > 0 ? d.hair : d.skin;
+  const cap = d.head ?? d.hat, top = cap ? tint(cap.colour) : d.style === 'shaved' || d.style === 'mohawk' ? d.skin : d.hair;
   put(from(h, f, 0.05, 0, 0), [0.085, 0.075, 0.09], f, d.face ? tint(d.face.colour) : d.skin, m());
-  put(from(h, f, -0.02, 0, 0.05), [0.12, 0.085, 0.075], f, top, m());
-  put(from(h, f, -0.02, 0, 0.05), [0.085, 0.12, 0.075], f, top, m());
+  // A cap comes down to the brow; hair leaves more of it to be seen.
+  const brow = cap ? 0 : 0.03;
+  put(from(h, f, -0.02 - brow / 2, 0, 0.05), [0.12 - brow / 2, 0.085, 0.075], f, top, m());
+  put(from(h, f, -0.02 - brow / 2, 0, 0.05), [0.085, 0.12, 0.075], f, top, m());
+  for (const [x, y, z, ...half] of [...(HAIRCUTS[d.style]?.behind ?? []), ...((!cap && HAIRCUTS[d.style]?.over) || [])]) put(from(h, f, x, y, z), half, f, shade(d.hair, 0.92), m());
+  if (!d.face) {
+    for (const [x, z, ...half] of WHISKERS[d.beard] ?? []) put(from(h, f, x, 0, z), half, f, d.beard === 'stubble' ? d.skin.map((v, i) => v * 0.68 + d.hair[i] * 0.32) : shade(d.hair, 0.85), m());
+    if (more.near) {
+      put(from(h, f, 0.14, 0, -0.004), [0.012, 0.012, 0.02], f, shade(d.skin, 1.04), m());
+      put(from(h, f, 0.133, 0, -0.046), [0.005, 0.03, 0.006], f, [d.skin[0] * 0.68, d.skin[1] * 0.5, d.skin[2] * 0.5], m());
+    }
+    for (const y of [-0.036, 0.036]) {
+      if (more.near) {
+        put(from(h, f, 0.131, y, 0.012), [0.006, 0.02, 0.012], f, [0.95, 0.95, 0.93], m());
+        put(from(h, f, 0.134, y, 0.012), [0.006, 0.009, 0.012], f, d.eyes, m());
+        put(from(h, f, 0.134, y, 0.038), [0.006, 0.023, 0.006], f, shade(d.hair, 0.7), m());
+      } else put(from(h, f, 0.12, y, 0.085), [0.018, 0.015, 0.012], f, d.eyes, m());
+    }
+  }
   if (cap && cap.look !== 'beanie') put(from(h, f, -0.02, 0, 0.12), [0.05, 0.05, 0.02], f, shade(top, 1.25), m());
   if (d.hat?.look === 'cap') put(from(h, f, 0.13, 0, 0.05), [0.045, 0.065, 0.02], f, shade(top, 0.8), m());
 }

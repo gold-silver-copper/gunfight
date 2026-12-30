@@ -15,6 +15,3 @@ export const KITS = {
   heavy: { tier: [2.2, 3.6], guns: [{ of: [['lmg', 3], ['battle', 1.5], ['rifle', 1]], tags: ['mil'] }, { of: [['pistol', 1]], chance: 0.3 }], clothes: ['mil'], wears: { rig: 1, pack: 0.7, carrier: 1, head: 0.9, face: 0.2, band: 0.9 }, medical: [1, 2], grenades: [0, 1] },
   marksman: { tier: [1.8, 3.6], guns: [{ of: [['dmr', 3], ['bolt', 3]], tags: ['mil', 'civ', 'old'] }, { of: [['pistol', 2], ['smg', 1]], chance: 0.4 }], clothes: ['mil', 'camo'], wears: { rig: 0.8, vest: 0.2, carrier: 0.2, head: 0.2, hat: 0.6, band: 0.5 }, medical: [0, 1], grenades: [0, 0] },
 };
-
-export const SKINS = ['#f2d0ba', '#e8bd9d', '#d6a783', '#c59a6d', '#ae825a', '#966c48', '#785035', '#573a27', '#3c281d'];
-export const HAIR = ['#141212', '#33221a', '#5b3d26', '#84613f', '#a3814f', '#d2b474', '#8d3f20', '#8c8985', '#d8d6cf'];

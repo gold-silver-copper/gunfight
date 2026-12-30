@@ -2,12 +2,15 @@
 
 import { def } from '../data/catalogue.js';
 import { THEMES } from '../data/themes.js';
+import { BEARDS, DYES, EYES, HAIR, SKINS, STYLES, anyone } from '../data/looks.js';
+import { Rng } from '../core/rng.js';
 import { SKIES } from '../map/ground.js';
 import { DAYS } from '../campaign/journey.js';
 import { ENDINGS, say } from '../modes/days.js';
 import { PRESETS, SANDBOX, clock } from '../modes/quick.js';
 import { h, fill } from './dom.js';
 import { plan } from './plan.js';
+import { portrait } from './portrait.js';
 import { ACTIONS, keyName } from './input.js';
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -70,6 +73,7 @@ export class Pages {
         this.item('Quick fight', () => this.show('quick'), { id: 'quick', note: 'A district, and three places that hold it' }),
         this.item('Sandbox', () => this.show('box'), { id: 'sandbox', note: 'Choose the place, the light and the trouble' }),
         this.item('Practise one day', () => this.show('practice'), { note: 'Any day of a journey, by itself' }),
+        this.item('Character', () => this.show('character'), { id: 'character', note: 'Your skin, hair and eyes' }),
         this.item('Settings', () => this.show('settings', 'title')), this.item('Controls', () => this.show('controls', 'title'))));
   }
 
@@ -98,6 +102,30 @@ export class Pages {
       h('label.field', 'Weather', h('select', { id: 'weather' }, h('option', { value: '' }, 'drawn by the seed'), Object.keys(SKIES).map((k) => h('option', { value: k }, k)))),
       h('label.field', 'Seed', this.seedField()),
       h('div.row', this.item('Fight', () => this.go((seed) => this.app.begin('quick', { seed, theme: this.root.querySelector('#theme').value || null, weather: this.root.querySelector('#weather').value || null })), { id: 'fight' }), this.item('Back', () => this.app.toTitle())));
+  }
+
+  /** How the player looks. Choosing anything keeps the whole look. */
+  character(look = this.app.chosen() ?? anyone(new Rng(this.app.freshSeed()))) {
+    const a = this.app, { settings } = a;
+    const keep = (next, id) => {
+      settings.look = next;
+      a.applySettings();
+      const at = this.root.scrollTop;
+      this.show('character', next.skin ? next : look);
+      this.root.scrollTop = at;
+      this.root.querySelector(`#${id}`)?.focus({ preventScroll: true });
+    };
+    const choose = (key, label, list, kind) => h('fieldset.choice', h('legend', label), list.map(([name, value], n) => {
+      const id = `${key}-${n}`;
+      return h(`button.${kind}`, { type: 'button', id, title: name, 'aria-label': `${label}: ${name}`, 'aria-pressed': String(look[key] === value), style: kind === 'swatch' ? { background: value } : {}, onclick: () => keep({ ...look, [key]: value }, id) }, kind === 'swatch' ? null : name);
+    }));
+    const words = (list) => list.map((v) => [v, v]);
+    return h('main.sheet.wide', h('h1', 'Character'), h('div.character',
+      h('div.portraits', h('figure', portrait(look, 'face')), h('figure.above', portrait(look, 'above'), h('figcaption.quiet', 'In the fight, from above'))),
+      h('div', choose('skin', 'Skin', SKINS.map((v, n) => [`tone ${n + 1} of ${SKINS.length}`, v]), 'swatch'), choose('eyes', 'Eyes', Object.entries(EYES), 'swatch'),
+        choose('hair', 'Hair colour', [...Object.entries(HAIR), ...Object.entries(DYES)], 'swatch'), choose('style', 'Hair', words(STYLES), 'pick'), choose('beard', 'Beard', words(BEARDS), 'pick'),
+        h('label.field.tick', h('span', 'Someone new each time', h('small', 'Every fight and journey draws a face')), h('input', { type: 'checkbox', id: 'anyone', checked: !settings.look.skin, onchange: (e) => keep(e.target.checked ? {} : look, 'anyone') })))),
+    h('div.row', this.item('Surprise me', () => keep(anyone(new Rng(a.freshSeed())), 'surprise'), { id: 'surprise' }), this.item('Back', () => a.toTitle(), { first: true })));
   }
 
   practice() {

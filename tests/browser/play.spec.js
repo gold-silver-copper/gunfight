@@ -259,6 +259,41 @@ test('people, close to: standing, on one knee, reloading, running and down', asy
   expect(errors).toEqual([]);
 });
 
+test('a look is chosen, kept, and worn into the fight', async ({ page }) => {
+  const errors = watch(page);
+  // Only once: a look is kept through a reload.
+  await page.addInitScript(() => { localStorage.gunfight ??= JSON.stringify({ seenHelp: true }); });
+  await page.goto('./?here');
+  await page.locator('#character').click();
+  await shot(page, 'character-anyone');
+  await page.getByRole('button', { name: 'Skin: tone 2 of 12' }).click();
+  await page.getByRole('button', { name: 'Eyes: blue' }).click();
+  await page.getByRole('button', { name: 'Hair colour: pink' }).click();
+  await page.getByRole('button', { name: 'Hair: long', exact: true }).click();
+  await shot(page, 'character');
+  for (const [k, style] of ['shaved', 'short', 'mohawk', 'ponytail', 'bun', 'curly', 'swept'].entries()) {
+    await page.getByRole('button', { name: `Skin: tone ${[1, 4, 6, 8, 10, 11, 12][k]} of 12` }).click();
+    await page.getByRole('button', { name: `Eyes: ${['green', 'hazel', 'amber', 'grey', 'brown', 'violet', 'blue'][k]}` }).click();
+    await page.getByRole('button', { name: `Hair colour: ${['red', 'blond', 'teal', 'black', 'grey', 'purple', 'platinum'][k]}`, exact: true }).click();
+    await page.getByRole('button', { name: `Beard: ${['beard', 'stubble', 'none', 'moustache', 'none', 'long beard', 'none'][k]}`, exact: true }).click();
+    await page.getByRole('button', { name: `Hair: ${style}`, exact: true }).click();
+    await page.locator('.portraits').screenshot({ path: `artifacts/look-${k}-${style}.png` });
+  }
+  const look = await page.evaluate(() => globalThis.gunfight.app.settings.look);
+  expect(look).toMatchObject({ skin: '#3c281d', hair: '#f3ead2', style: 'swept', beard: 'none', eyes: '#3f7fd0' });
+  await page.reload();
+  await page.locator('#quick').click();
+  await page.locator('#fight').click();
+  await steps(page, 20);
+  expect(await page.evaluate(() => globalThis.gunfight.app.session.me.look)).toEqual(look);
+  // Bare-headed, to be seen.
+  await page.evaluate(() => { const { me } = globalThis.gunfight.app.session; delete me.worn.head; delete me.worn.hat; });
+  await steps(page, 3);
+  const [x, y] = await page.evaluate(() => { const { app } = globalThis.gunfight, { me } = app.session; return app.camera.toScreen(me.x, me.y, 1.6); });
+  await page.screenshot({ path: 'artifacts/look-worn.png', clip: { x: Math.max(0, x - 60), y: Math.max(0, y - 60), width: 120, height: 120 } });
+  expect(errors).toEqual([]);
+});
+
 for (const seed of [3, 4, 7]) {
   test(`district ${seed}, as it looks`, async ({ page }) => {
     test.setTimeout(200_000);
