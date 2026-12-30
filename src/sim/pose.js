@@ -288,6 +288,7 @@ export function pose(world, p, dt = 0) {
       does = [(hurt.a[0] + hurt.b[0]) / 2 + Math.cos(a) * 0.07, (hurt.a[1] + hurt.b[1]) / 2 + Math.sin(a) * 0.07, (hurt.a[2] + hurt.b[2]) / 2 + 0.08];
     } else if (t?.kind === 'load') does = mix(belt, on(0.1, 0.03, 0.02), Math.abs(Math.sin(u * Math.PI)));
     else if (t?.kind === 'radio') does = [head[0] - s * 0.17 + c * 0.05, head[1] + c * 0.17 + s * 0.05, head[2] - 0.04];
+    else if (t?.target) does = [t.target.x, t.target.y, p.z + 1.15];
     else if (t) does = belt;
     if (does) left = mix(support, does, t.kind === 'reload' || t.kind === 'rack' || t.kind === 'mode' ? 1 : busy);
     else if (b.after?.kind === 'bolt') left = through(b.after.t / AFTER.bolt, [[0, bolt], [0.4, drawn], [0.55, bolt], [1, support]]);
@@ -319,7 +320,7 @@ export function pose(world, p, dt = 0) {
     right = real(follow(b.handR, off(rf, rl, Math.max(0.07, rz)), 220, 0.55, dt));
     left = real(follow(b.handL, off(lf, ll, Math.max(0.07, lz)), 220, 0.55, dt));
     if (floor > 0) { right = mix(right, at(0.32, -0.24, 0.07), floor); left = mix(left, at(0.32, 0.24, 0.07), floor); }
-    if (t && !p.surrendered) left = mix(left, belt, busy);
+    if (t && !p.surrendered) left = mix(left, t.target ? [t.target.x, t.target.y, p.z + 1.15] : belt, busy);
     if (b.after?.kind === 'throw') right = mix(at(0.5, 0, shZ + 0.05), right, smooth(b.after.t / AFTER.throw));
   }
   // The shoulders turn against the hips.
