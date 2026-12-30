@@ -1,19 +1,30 @@
 // One rule for every pair of eyes: a near circle all round and a cone ahead, as
-// far as the light allows, stopped by matter, leaves and smoke.
+// far as the light allows, stopped by matter, leaves and smoke. Light counts at
+// both ends: where the eyes are, and where the one looked at stands.
 
-import { clamp, turn } from '../core/math.js';
+import { apart, clamp, turn } from '../core/math.js';
 import { smoky } from './blasts.js';
 import { rayDoor } from './doors.js';
 import { OPAQUE } from './materials.js';
 import { eye, eyeHeight, gunHeight } from './people.js';
 
 const HALF_CONE = 1.05, FAR = 170;
+/** A torch's beam: how far it reaches (m) and half its width (rad). */
+export const BEAM = 19, HALF_BEAM = 0.42;
+/** In as much light as this nobody is hidden. A night outdoors has half of it. */
+const LIT = 0.1;
+/** How far off someone still shows in full dark (m), how much further for each m/s they go, and for how long a shot shows them (s). */
+const UNLIT = 6, STIRS = 0.6, FLASH = 0.8;
+
+/** How bright the day leaves a place, lamps apart. */
+function dayAt(world, x, y) {
+  const s = world.sky;
+  return clamp(s.daylight * (1 - 0.35 * s.cloud), 0, 1) * (s.indoors || world.roofed(x, y) ? 0.2 : 1);
+}
 
 /** How bright it is at a place, 0 dark to 1 a clear day. */
 export function lightAt(world, x, y) {
-  const s = world.sky;
-  const under = s.indoors || world.roofed(x, y);
-  let l = clamp(s.daylight * (1 - 0.35 * s.cloud), 0, 1) * (under ? 0.2 : 1);
+  let l = dayAt(world, x, y);
   for (const p of world.lamps) {
     if (!p.on) continue;
     const d = Math.hypot(p.x - x, p.y - y);
@@ -22,25 +33,46 @@ export function lightAt(world, x, y) {
   return l;
 }
 
-/** { range, near }: how far a person sees ahead and all round (m). */
+/** Whether someone else's torch is on a person. */
+const inBeam = (world, p) => world.people.some((o) => o.torch && o !== p && apart(o, p) < BEAM
+  && Math.abs(turn(o.face, Math.atan2(p.y - o.y, p.x - o.x))) < HALF_BEAM && world.clearLine(o.x, o.y, o.z + 1.25, p.x, p.y, p.z + eyeHeight(p)));
+
+/** How far off a person shows (m), by the light where they stand and what gives them away. */
+export function showsFrom(world, p) {
+  // By day this is all that is asked.
+  if (dayAt(world, p.x, p.y) >= LIT || p.torch || world.time - p.firedAt < FLASH) return Infinity;
+  const l = lightAt(world, p.x, p.y);
+  if (l >= LIT || inBeam(world, p)) return Infinity;
+  return Math.max(UNLIT + STIRS * p.speed, FAR * (l / LIT) ** 4);
+}
+
+/** Whether the dark hides a person from all but those close to. */
+export const hidden = (world, p) => showsFrom(world, p) < 12;
+
+/** How far eyes reach in so much light (m). */
+const byLight = (l) => Math.max(5, FAR * l ** 0.75);
+
+/** { range, near, horizon }: how far a person sees ahead and all round, and through the weather at most (m). */
 export function sightOf(world, p) {
   const l = lightAt(world, p.x, p.y);
-  const bare = Math.max(5, FAR * l ** 0.75);
+  const bare = byLight(l);
   const haze = Math.max(world.sky.fog, world.sky.rain * 0.12, world.sky.snow * 0.3);
   const horizon = FAR / (1 + 14 * haze);
-  return { range: Math.min(horizon, Math.max(bare, p.torch ? 19 : 0)), near: Math.min(12, 0.48 * bare, 0.48 * horizon), light: l };
+  return { range: Math.min(horizon, Math.max(bare, p.torch ? BEAM : 0)), near: Math.min(12, 0.48 * bare, 0.48 * horizon), light: l, horizon };
 }
 
 /** The share of a body another's eyes can see, 0 to 1. */
 export function shows(world, viewer, target, sight = sightOf(world, viewer)) {
   const dx = target.x - viewer.x, dy = target.y - viewer.y, d = Math.hypot(dx, dy);
-  if (d > sight.range) return 0;
+  // From the dark one sees into the light: a lit room, a torch.
+  if (d > sight.range && (d > sight.horizon || d > (target.torch ? BEAM : byLight(lightAt(world, target.x, target.y))))) return 0;
   if (d > sight.near) {
     const look = Math.atan2(viewer.aimY - viewer.y, viewer.aimX - viewer.x);
     const head = viewer.face + clamp(turn(viewer.face, look), -1.2, 1.2);
     if (Math.abs(turn(head, Math.atan2(dy, dx))) > HALF_CONE) return 0;
   }
   if (smoky(world, viewer.x, viewer.y, target.x, target.y)) return 0;
+  if (d > UNLIT && d > showsFrom(world, target)) return 0;
   const [ex, ey, ez] = eye(viewer);
   let seen = 0;
   // Head, chest, hips, and either shoulder: a corner shows a part of a man.

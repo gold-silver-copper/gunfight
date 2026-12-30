@@ -9,7 +9,7 @@ import { boxes, rotate } from '../sim/bodies.js';
 import { drift, spread, thickness } from '../sim/blasts.js';
 import { along, leafAngle, sideOf } from '../sim/doors.js';
 import { eyeHeight } from '../sim/people.js';
-import { outline, outlook } from '../sim/sight.js';
+import { BEAM, HALF_BEAM, outline, outlook } from '../sim/sight.js';
 import { Target, program, rgb, texture } from './gl.js';
 import { BOX_F, BOX_V, FINAL, FULL, LIGHT_F, LIGHT_V, PUFF_F, PUFF_V, VOXELS } from './shaders.js';
 import { Marks } from './marks.js';
@@ -351,7 +351,7 @@ export class Renderer {
     for (const p of world.people) {
       if (!p.torch || p.state === 'dead' || (p !== world.player && p.vis < 0.05 && apart(p, cam) > cam.hw + 12)) continue;
       const c = Math.cos(p.face), s = Math.sin(p.face);
-      add(p.x + c * 0.25, p.y + s * 0.25, 19, [1, 0.96, 0.84], 1.5, p.face, 0.42, cast(p.x + c * 0.25, p.y + s * 0.25, 1.25, 19));
+      add(p.x + c * 0.25, p.y + s * 0.25, BEAM, [1, 0.96, 0.84], 1.5, p.face, HALF_BEAM, cast(p.x + c * 0.25, p.y + s * 0.25, 1.25, BEAM));
     }
     for (const l of fx.lights) add(l.x, l.y, l.reach, l.colour, (fx.calm ? 0.45 : 1.7) * (1 - l.age / l.life), 0, 9, cast(l.x, l.y, l.z, l.reach));
     let budget = 5;

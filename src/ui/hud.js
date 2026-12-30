@@ -81,6 +81,7 @@ export class Hud {
     if (me.deaf > 0.3) bits.push('EARS RINGING');
     if (me.load > 32) bits.push(`LOAD ${me.load.toFixed(0)} KG`);
     if (me.stance === 'crouch' && me.state === 'up') bits.push('CROUCHED');
+    if (session.dark) bits.push('IN THE DARK');
     text(this.state, bits.join('\n'));
     this.arms(w, me);
     this.quick(w, me);

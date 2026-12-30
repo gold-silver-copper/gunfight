@@ -501,5 +501,48 @@ test('F rigs a door and the grenade shows on the near side', async ({ page }) =>
   await expect(page.locator('.prompt')).toHaveText('[F] TAKE GRENADE OFF');
   await steps(page, 15);
   await shot(page, 'rigged');
+
+test('a lamp is aimed at with the mouse and shot out, and the room goes dark', async ({ page }) => {
+  test.setTimeout(200_000);
+  const errors = watch(page);
+  await light(page);
+  await page.goto('./?here&theme=office&seed=2&weather=night');
+  await steps(page, 5);
+  // Alone in a room with one lamp lit, some steps from it, with the torch off.
+  const lamp = await page.evaluate(() => {
+    const { world: w, me } = globalThis.gunfight.app.far.host.session;
+    for (const p of w.people) if (p !== me) Object.assign(p, { mind: null, torch: false });
+    for (const l of w.lamps) for (let a = 0; a < 6.2; a += 0.4) {
+      const x = l.x + Math.cos(a) * 3, y = l.y + Math.sin(a) * 3;
+      if (!l.on || !w.roofed(l.x, l.y) || !w.roofed(x, y) || w.nav.wayAt(x, y) !== 0 || !w.clearLine(x, y, 1.6, l.x, l.y, l.z) || !w.clearLine(x, y, 1.2, l.x, l.y, 1.2)) continue;
+      for (const o of w.lamps) if (o !== l) o.on = false;
+      Object.assign(me, { x, y, hp: 1e6, torch: false });
+      return l.id;
+    }
+    return null;
+  });
+  expect(lamp).not.toBeNull();
+  // The picture leans after the pointer, so it is followed until both rest.
+  for (let k = 0; k < 10; k++) {
+    const at = await page.evaluate((id) => {
+      const { app } = globalThis.gunfight, l = app.session.world.lamps.find((q) => q.id === id);
+      return app.camera.toScreen(l.x, l.y, l.z);
+    }, lamp);
+    await page.mouse.move(...at);
+    await steps(page, 12);
+  }
+  const now = () => page.evaluate((id) => {
+    const { app } = globalThis.gunfight, l = app.session.world.lamps.find((q) => q.id === id);
+    return { on: l.on, aimed: app.camera.aimed.z === l.z, dark: app.session.dark };
+  }, lamp);
+  expect(await now()).toEqual({ on: true, aimed: true, dark: false });
+  await shot(page, 'lamp-before');
+  await page.mouse.down();
+  await steps(page, 3);
+  await page.mouse.up();
+  await expect.poll(async () => (await now()).on).toBe(false);
+  // Once the flash of the shot is forgotten.
+  await expect.poll(async () => (await now()).dark).toBe(true);
+  await shot(page, 'lamp-after');
   expect(errors).toEqual([]);
 });

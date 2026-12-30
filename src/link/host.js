@@ -8,6 +8,7 @@ import { QuickFight, Sandbox } from '../modes/quick.js';
 import { explode } from '../sim/blasts.js';
 import { split, unload } from '../sim/items.js';
 import { bindQuick } from '../sim/loadout.js';
+import { hidden } from '../sim/sight.js';
 import { LastFight } from './death.js';
 import { Teller } from './tell.js';
 
@@ -63,7 +64,7 @@ export class Host {
   /** What the page is told after a step, or after anything that may change something. */
   tell(whole = !this.session.begun) {
     const s = this.session, { over, begun, clock, floor, met, ending } = s;
-    const facts = { over, begun, clock, floor, met, ending, holds: s.g.holds?.map(({ title, hold: { role, x, y, taken } }) => ({ title, role, x, y, taken })), radio: !!s.world.radio?.on };
+    const facts = { over, begun, clock, floor, met, ending, holds: s.g.holds?.map(({ title, hold: { role, x, y, taken } }) => ({ title, role, x, y, taken })), radio: !!s.world.radio?.on, dark: hidden(s.world, s.me) };
     if (whole) Object.assign(facts, { kind: s.kind, options: s.options, short: s.short, day: s.day, practice: s.practice, seed: s.seed, today: s.today && { building: s.today.building }, g: places(s.g) });
     if (whole || over) Object.assign(facts, { log: s.log, posts: s.posts });
     return { said: { facts, lines: s.lines(), prompt: s.prompt(), card: s.card && !begun ? s.card() : null }, news: this.teller.tell() };

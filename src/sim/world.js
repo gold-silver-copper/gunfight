@@ -192,6 +192,7 @@ export class World {
     this.lamps.push({ id: this.nextId++, x, y, z, kind, on, power });
   }
 
+  /** The lamp a round's way passes within a hand of, or null. */
   lampHit(ox, oy, oz, dx, dy, dz, most) {
     for (const l of this.lamps) {
       if (!l.on && l.broken) continue;
@@ -203,10 +204,11 @@ export class World {
 
   breakLamp(l, push) {
     if (l.broken) return;
+    const lit = l.on;
     l.broken = true;
     l.on = false;
     this.sightVersion++;
-    this.emit({ kind: 'broke', x: l.x, y: l.y, z: l.z, m: MAT.glass, count: 8, push });
+    this.emit({ kind: 'broke', x: l.x, y: l.y, z: l.z, m: MAT.glass, count: 8, push, lit });
   }
 
   /** A mark on the ground; the picture paints it once and keeps it. */
@@ -350,7 +352,10 @@ export class World {
     for (const e of this.events) {
       if (e.kind === 'broke' && e.m === MAT.glass) this.glass.add(Math.floor(e.x * 2) + 10000 * Math.floor(e.y * 2));
       if (e.kind === 'broke' && e.m !== MAT.glass && e.count > 3 && e.z < 2.6) this.rubble(e.x, e.y, e.m);
-      if (e.kind === 'shot') this.lastShooter = e.by;
+      if (e.kind === 'shot') {
+        this.lastShooter = e.by;
+        this.person(e.by).firedAt = this.time;
+      }
     }
     if (this.vox.columns.size > 0) {
       this.nav.follow();

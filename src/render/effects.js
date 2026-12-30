@@ -79,6 +79,11 @@ export class Effects {
       const c = tint(m.colours[i % 3]);
       this.bit(e.x + r(-0.06, 0.06), e.y + r(-0.06, 0.06), Math.max(0.03, e.z + r(-0.06, 0.06)), px * r(0.3, 1) + r(-1.3, 1.3), py * r(0.3, 1) + r(-1.3, 1.3), pz * 0.4 + r(0.2, 2.2), r(0.016, 0.036), c, r(1, 3), m.breaks === BREAK.glass ? 0.12 : 0);
     }
+    // A lamp that was burning goes out with a spark.
+    if (e.lit) {
+      for (let i = 0; i < 14; i++) this.bit(e.x, e.y, e.z, r(-2, 2), r(-2, 2), r(-1, 2), 0.008, [1, 0.85, 0.5], r(0.15, 0.5), 1);
+      this.light(e.x, e.y, 1.95, [1, 0.8, 0.5], 4, 0.09);
+    }
     if (m.breaks === BREAK.plaster || m.breaks === BREAK.masonry) for (let i = 0; i < Math.min(5, 1 + e.count / 5); i++) this.puff(e.x, e.y, e.z, r(0.08, 0.2), 0.45, tint(m.colours[2]), 0.3, r(0.5, 1.3), 0, px * 0.12 + r(-0.3, 0.3), py * 0.12 + r(-0.3, 0.3));
   }
 
