@@ -72,6 +72,8 @@ export function replay({ world, me, replay: { tracks, lines, killer, sentence, e
   const figure = h('figure.replay', canvas, h('div', key(YOU, '● You'), tracks.length > 1 ? key(ENEMY, '● Enemy') : null, killer ? key(LAST, '◯ Last blow') : null), h('figcaption', sentence));
 
   function draw(step) {
+    if (canvas.dataset.step === String(step)) return;
+    canvas.dataset.step = step;
     context.drawImage(map, 0, 0);
     const marks = [];
     for (const { points, colour, id } of paths) {
@@ -98,10 +100,11 @@ export function replay({ world, me, replay: { tracks, lines, killer, sentence, e
   }
 
   draw(end);
-  const start = performance.now(), duration = end * DT * 1400;
-  const play = (now) => {
-    const elapsed = (now - start) % (duration + 1500);
-    draw(elapsed < 1500 ? end : (elapsed - 1500) / (DT * 1400));
+  const duration = end * DT * 1.4, hold = 1.5;
+  let elapsed = 0;
+  const play = (dt) => {
+    elapsed = (elapsed + dt) % (duration + hold);
+    draw(elapsed < hold ? end : Math.floor((elapsed - hold) / (DT * 1.4)));
   };
   return { figure, play: steady || !end ? null : play };
 }

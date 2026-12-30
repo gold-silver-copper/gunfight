@@ -381,9 +381,21 @@ test('the last fight plays on the dead page and stops on Again', async ({ page }
   await expect(canvas).toHaveAttribute('aria-label', sentence);
   await expect(page.locator('.replay figcaption')).toHaveText(sentence);
   await shot(page, 'death');
-  expect(await page.evaluate(() => !!globalThis.gunfight.app.pages.playReplay)).toBe(true);
-  const still = await canvas.evaluate((picture) => picture.toDataURL());
-  await expect.poll(() => canvas.evaluate((picture, first) => picture.toDataURL() !== first, still)).toBe(true);
+  // Drive two seconds from the next real frame, even on a slow display.
+  const frames = await canvas.evaluate((picture) => new Promise((resolve) => {
+    const { pages } = globalThis.gunfight.app, play = pages.playReplay;
+    pages.playReplay = (dt) => {
+      pages.playReplay = play;
+      play(dt);
+      const seen = new Set([picture.dataset.step]);
+      for (let i = 0; i < 20; i++) {
+        play(0.1);
+        seen.add(picture.dataset.step);
+      }
+      resolve(seen.size);
+    };
+  }));
+  expect(frames).toBeGreaterThan(1);
   await page.locator('#again').click();
   await expect(page.locator('#pages')).toBeHidden();
   await steps(page, 3);
