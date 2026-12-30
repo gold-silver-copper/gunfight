@@ -234,6 +234,9 @@ const canFight = (world, p) => {
   return p.slots.some((s) => s && usable(world, p, s));
 };
 
+/** Whether a gun with `n` rounds is worth a reload. Asked before what is carried is searched, which is dear. */
+const low = (g, n) => n * 3 < (spec(g).family ? (g.mag ? spec(g.mag).rounds : 1) : spec(g).holds);
+
 /** Keeps the gun fed and wounds dressed when there is time for it. */
 function tend(world, p, m) {
   if (p.task) return;
@@ -270,11 +273,8 @@ function tend(world, p, m) {
       p.intent.act = { do: 'reload', emergency: !!seen };
       if (m.foe) shout(world, p, 'reloading', null);
     } else if (other >= 0) p.intent.act = { do: 'slot', n: other };
-  } else if (!seen && canReload(world, p, g)) {
-    const d = spec(g);
-    const full = d.family ? (g.mag ? spec(g.mag).rounds : 1) : d.holds;
-    if (n < full / 3) p.intent.act = { do: 'reload', emergency: false };
-  } else if (!g.chamber && !chamberless(spec(g).action) && !(g.next > world.time)) p.intent.act = { do: 'rack' };
+  } else if (!seen && low(g, n) && canReload(world, p, g)) p.intent.act = { do: 'reload', emergency: false };
+  else if (!g.chamber && !chamberless(spec(g).action) && !(g.next > world.time)) p.intent.act = { do: 'rack' };
 }
 
 const gunClass = (p) => {
