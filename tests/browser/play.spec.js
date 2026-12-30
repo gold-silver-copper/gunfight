@@ -261,7 +261,8 @@ test('people, close to: standing, on one knee, reloading, running and down', asy
 
 test('a look is chosen, kept, and worn into the fight', async ({ page }) => {
   const errors = watch(page);
-  await light(page);
+  // Only once: a look is kept through a reload.
+  await page.addInitScript(() => { localStorage.gunfight ??= JSON.stringify({ seenHelp: true }); });
   await page.goto('./?here');
   await page.locator('#character').click();
   await shot(page, 'character-anyone');

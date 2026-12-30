@@ -114,6 +114,10 @@ export function person(p, { q, face }, put, more) {
   for (const [x, y, z, ...half] of [...(HAIRCUTS[d.style]?.behind ?? []), ...((!cap && HAIRCUTS[d.style]?.over) || [])]) put(from(h, f, x, y, z), half, f, shade(d.hair, 0.92), m());
   if (!d.face) {
     for (const [x, z, ...half] of WHISKERS[d.beard] ?? []) put(from(h, f, x, 0, z), half, f, d.beard === 'stubble' ? d.skin.map((v, i) => v * 0.68 + d.hair[i] * 0.32) : shade(d.hair, 0.85), m());
+    if (more.near) {
+      put(from(h, f, 0.14, 0, -0.004), [0.012, 0.012, 0.02], f, shade(d.skin, 1.04), m());
+      put(from(h, f, 0.133, 0, -0.046), [0.005, 0.03, 0.006], f, [d.skin[0] * 0.68, d.skin[1] * 0.5, d.skin[2] * 0.5], m());
+    }
     for (const y of [-0.036, 0.036]) {
       if (more.near) {
         put(from(h, f, 0.131, y, 0.012), [0.006, 0.02, 0.012], f, [0.95, 0.95, 0.93], m());
