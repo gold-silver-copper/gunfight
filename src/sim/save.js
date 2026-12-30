@@ -90,10 +90,9 @@ function unnumber({ playerId, ...world }) {
   }
   const { bx, by } = bricksOf(world.vox);
   for (const p of world.people) {
-    // In a build before this one those who got away were out of the fight for good, and a cut was a number.
+    // In a build before this one those who got away were out of the fight for good.
     if (p.escaped) p.surrendered = true;
     delete p.escaped;
-    if (typeof p.look?.style === 'number') p.look.style = p.look.style === 0 ? 'shaved' : 'short';
   }
   const loosened = new Set(world.loosened.map(([x, y, z]) => (x >> 3) + bx * ((y >> 3) + by * (z >> 3))));
   return { squads: [], ...world, loosened, asking: null, player: person(playerId) };

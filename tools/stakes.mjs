@@ -1,45 +1,83 @@
-// Whether the order of the key buildings matters: the same districts, with the
-// radio post taken first and taken last, by a player who cannot
-// die and does not run dry:
-//   node tools/stakes.mjs first|last [seeds] [seconds]
-// Tells what each cost in blood, how many calls were answered, and how the last
-// stand went.
+// Whether the key buildings matter, measured where they should: the same
+// moments staged on many districts, with a player who cannot die, does not run
+// dry, and is moved by the mind that plays in the tests.
+//   node tools/stakes.mjs radio [seeds]   the radio alive against dead, the first two minutes of a fight in the streets
+//   node tools/stakes.mjs stand [seeds]   the last stand, for each building it may be in
+// `lives` is how long someone who can die would have lasted.
 
 import { QuickFight } from '../src/modes/quick.js';
 import { adopt, lead } from '../src/modes/auto.js';
 import { addRound, count } from '../src/sim/items.js';
+import { silence } from '../src/sim/squads.js';
 import { feedOf, heldGun } from '../src/sim/weapon.js';
+import { fighting } from '../src/sim/world.js';
 
-const [when = 'first', seeds = '1,2,3,4,5,6', seconds = '600'] = process.argv.slice(2);
-const mean = (list) => (list.length === 0 ? 0 : list.reduce((a, b) => a + b, 0) / list.length), rows = [];
-for (const seed of seeds.split(',').map(Number)) {
-  const s = new QuickFight({ seed, weather: 'sun' }), { world: w, me } = s, far = (h) => Math.hypot(h.x - me.x, h.y - me.y);
-  adopt(s);
-  const place = (h) => (h.role === 'radio' ? (when === 'first' ? 0 : 2) : 1), order = (a, b) => place(a) - place(b) || far(a) - far(b);
-  const row = { seed, blood: 0, stood: 0, calls: 0, theirs: 0, took: [], over: null, at: 0 };
-  const load = feedOf(heldGun(me)).rounds.at(-1)[0];
-  let worst = 0;
-  for (let k = 0; k < seconds * 60 && s.over !== 'cleared'; k++) {
+const [what = 'stand', seeds = '1,2,3,4,5,6,7,8'] = process.argv.slice(2), numbers = seeds.split(',').map(Number);
+const mean = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
+
+/** Plays on until `over` says so. What it cost, how many were upon the player, and for how long nobody was. */
+function play(s, seconds, over = () => false) {
+  const { world: w, me } = s, load = feedOf(heldGun(me)).rounds.at(-1)[0], began = w.time;
+  const row = { blood: 0, lives: seconds, shots: 0, calls: 0, near: 0, first: seconds, quiet: 0, worst: 0 }, shooters = new Set();
+  let k = 0;
+  for (; k < seconds * 60 && !over(); k++) {
     Object.assign(me, { hp: 100, wounds: [], shock: 0, stamina: 1, state: 'up' });
-    s.over = null;
     const gun = heldGun(me), feed = gun && feedOf(gun);
     if (feed && count(feed) < 5) addRound(feed, load, 20);
-    lead(s, order);
+    lead(s);
     w.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
-    const began = performance.now();
+    const t = performance.now();
     s.step();
-    worst = Math.max(worst, performance.now() - began);
-    row[s.stand ? 'stood' : 'blood'] += 100 - me.hp;
+    row.worst = Math.max(row.worst, performance.now() - t);
+    row.blood += 100 - me.hp;
+    if (row.blood >= 100) row.lives = Math.min(row.lives, k / 60);
     for (const e of w.events) {
       if (e.kind === 'radio') row.calls++;
-      if (e.kind === 'shot' && e.by !== me.id) row.theirs++;
+      if (e.kind !== 'shot' || e.by === me.id) continue;
+      row.shots++;
+      shooters.add(e.by);
+      row.first = Math.min(row.first, w.time - began);
     }
-    const taken = s.g.holds.filter((r) => r.hold.taken).length;
-    if (taken > row.took.length) row.took.push(Math.round(k / 60));
+    if (k % 30 !== 0) continue;
+    const near = w.people.filter((p) => fighting(p) && p.state === 'up' && Math.hypot(p.x - me.x, p.y - me.y) < 20).length;
+    row.near = Math.max(row.near, near);
+    if (near === 0) row.quiet += 0.5;
   }
-  Object.assign(row, { over: s.over, at: Math.round(w.time), waves: s.stand?.sent ?? 0 });
-  rows.push(row);
-  console.log(`radio ${when}  seed ${seed}  ${row.over ?? 'not done'} at ${row.at} s  taken at ${row.took.join(', ') || 'none'}  blood ${row.blood.toFixed(0)}, in the stand ${row.stood.toFixed(0)}  calls ${row.calls}  shots ${row.theirs}  waves ${row.waves}  worst step ${worst.toFixed(1)} ms`);
+  return { ...row, shooters: shooters.size, took: k / 60 };
 }
-const done = rows.filter((r) => r.over === 'cleared');
-console.log(`RADIO ${when.toUpperCase()}  ${done.length} of ${rows.length} done  in ${mean(done.map((r) => r.at)).toFixed(0)} s  blood ${mean(rows.map((r) => r.blood)).toFixed(0)}  in the stand ${mean(done.map((r) => r.stood)).toFixed(0)}  calls ${mean(rows.map((r) => r.calls)).toFixed(1)}`);
+
+const tell = (name, rows) => console.log(`${name.padEnd(16)} ${['blood', 'lives', 'shots', 'shooters', 'near', 'first', 'quiet', 'calls', 'took', 'worst'].map((k) => `${k} ${mean(rows.map((r) => r[k])).toFixed(1).padStart(6)}`).join('  ')}`);
+
+if (what === 'radio') {
+  const rows = { alive: [], dead: [] };
+  for (const seed of numbers) for (const state of ['alive', 'dead']) {
+    const s = new QuickFight({ seed, weather: 'sun' });
+    adopt(s);
+    if (state === 'dead') silence(s.world);
+    rows[state].push(play(s, 120));
+  }
+  for (const [state, list] of Object.entries(rows)) tell(`STAKES ${state}`, list);
+  console.log(`STAKES the radio dead costs less blood in ${rows.dead.filter((r, i) => r.blood < rows.alive[i].blood).length} of ${numbers.length}`);
+} else {
+  for (const role of ['radio', 'arms', 'aid']) {
+    const rows = [], over = {};
+    for (const seed of numbers) {
+      const s = new QuickFight({ seed, weather: 'sun' }), { world: w, me } = s, r = s.g.holds.find((q) => q.hold.role === role);
+      adopt(s);
+      // The other two are taken and those who held them dead; so are those in this one.
+      for (const q of s.g.holds) {
+        if (q !== r) q.hold.taken = true;
+        for (const p of w.people) if (p !== me && p.x > q.x0 && p.x < q.x1 && p.y > q.y0 && p.y < q.y1) p.surrendered = true;
+      }
+      if (role !== 'radio') silence(w);
+      const [at] = [...r.open].filter((q) => q.inside).sort((a, b) => Math.hypot(a.x - r.hold.x, a.y - r.hold.y) - Math.hypot(b.x - r.hold.x, b.y - r.hold.y));
+      Object.assign(me, { x: at.x, y: at.y });
+      while (!s.stand && w.time < 10) { me.hp = 100; s.step(); }
+      rows.push(play(s, 180, () => s.over === 'cleared'));
+      const how = s.over === 'cleared' ? 'kept' : 'not yet';
+      over[how] = (over[how] ?? 0) + 1;
+    }
+    tell(`STAKES ${role} last`, rows);
+    console.log(`STAKES ${role} last: ${JSON.stringify(over)}`);
+  }
+}

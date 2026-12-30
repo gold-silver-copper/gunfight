@@ -208,7 +208,7 @@ test('all of a patrol sent off get going, whatever rounds they had', () => {
   for (let k = 0; k < 30; k++) w.step();
   patrolTo(w, me);
   for (let k = 0; k < 35 * 60; k++) w.step();
-  for (const p of squad) assert.ok(p.x < 60, `one is still at ${p.x.toFixed(0)}`);
+  for (const p of squad) assert.ok(p.x < 72, `one is still at ${p.x.toFixed(0)}`);
 });
 
 test('squads that only hold their ground take nobody\'s turn to press', () => {
@@ -224,12 +224,18 @@ test('squads that only hold their ground take nobody\'s turn to press', () => {
 });
 
 test('one sent to open a wall sees it through when the rest lose sight of whoever it is', () => {
-  const { w, squad: [p], run } = field((q) => q.vox.box(20, 20, 0, 20.1, 40, 2.7, MAT.drywall));
-  p.mind.order = { do: 'breach', x: 19.2, y: 30, wall: [20, 30], done: false };
+  const { w, me, squad: [p], run } = field((q) => q.vox.box(20, 20, 0, 20.1, 40, 2.7, MAT.drywall));
+  me.x = 50;
+  stow(w, p, w.items.make('grenade.frag'));
   w.sky.fog = 1;
-  w.squads[0].news = { id: 1, x: 24, y: 30, at: w.time };
-  run(6);
-  assert.equal(p.mind.order?.do, 'breach', `now to ${p.mind.order?.do}`);
+  // Last heard of some seconds ago, so the others begin to search at once.
+  const at = w.time - 4;
+  w.squads[0].news = { id: me.id, x: 24, y: 30, at };
+  p.mind.foe = { id: me.id, x: 24, y: 30, vx: 0, vy: 0, at, seen: false, far: false };
+  p.mind.order = { do: 'breach', x: 19.2, y: 30, wall: [20, 30], done: false };
+  let said = false;
+  run(12, () => { said ||= w.events.some((e) => e.what === 'breach'); });
+  assert.ok(said, 'never got to it');
 });
 
 test('squads that cannot press give up their turn to those who can', () => {

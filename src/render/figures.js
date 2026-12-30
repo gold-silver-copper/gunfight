@@ -42,7 +42,8 @@ export function dressed(p) {
   const coat = worn('coat'), top = worn('top'), under = worn('under'), legs = worn('legs');
   const sleeve = coat && coat.id !== 'clothing.hivis' && coat.id !== 'clothing.vest_tan' ? coat : top ?? null;
   p.dress = {
-    key, skin, hair: tint(p.look.hair ?? '#33221a'), style: p.look.style ?? 'short', beard: p.look.beard ?? 'none', eyes: tint(p.look.eyes ?? '#3b2314'),
+    key, skin, hair: tint(p.look.hair ?? '#33221a'), // Journeys begun before cuts had names keep them as numbers, of which 0 is none.
+    style: p.look.style === 0 ? 'shaved' : p.look.style ?? 'short', beard: p.look.beard ?? 'none', eyes: tint(p.look.eyes ?? '#3b2314'),
     chest: colour(coat ?? top ?? under, skin), chestP: PATTERNS[(coat ?? top)?.look] ?? 0,
     arm: colour(sleeve, skin), armP: PATTERNS[sleeve?.look] ?? 0, bareArm: !sleeve,
     leg: colour(legs, skin), legP: PATTERNS[legs?.look] ?? 0, foot: colour(worn('feet'), skin), hand: colour(worn('hands'), skin),
