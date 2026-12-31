@@ -19,9 +19,9 @@ const SENDS = [60, 150], COMES = 240;
 /** How long the dead lie where nobody has seen them (s). */
 const LIE = 1800;
 /** How long a town gathers itself after a raid of its own (s), and against how much of another's strength it will try. */
-const GATHERS = [900, 2400], DARES = 0.5;
+const GATHERS = [1800, 4800], DARES = 0.5;
 /** What walls are worth to a garrison, how many go on a raid, and how many must stay behind. */
-const WALLS = 1.25, RAID = [8, 32], STAY = 8;
+const WALLS = 1.75, RAID = [8, 32], STAY = 8;
 /** Numbers for those of the places, and for those who come from elsewhere. */
 const PEOPLE = 1000, NEW = 100000;
 
