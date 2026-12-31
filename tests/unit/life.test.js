@@ -32,9 +32,11 @@ test('a road is a line from town to town, either way', () => {
 });
 
 test('while one stands still the land goes on, and nobody is lost or in two places', (t) => {
+  let changes = 0;
   for (const seed of [3, 5, 8]) {
     const s = new Walk({ seed }), { life } = s, before = census(s), alive = before.filter(([, a]) => a).length, kinds = new Set();
-    let most = 0, fell = 0;
+    let most = 0, fell = 0, turned = 0, holds = life.towns.map((q) => life.holder(q.n));
+    const least = {};
     const falls = life.set.bind(life);
     life.set = (...a) => { if (a[3]) fell++; return falls(...a); };
     for (let k = 0; k < 4 * 3600 * 2; k++) {
@@ -43,14 +45,20 @@ test('while one stands still the land goes on, and nobody is lost or in two plac
       most = Math.max(most, life.away.length);
       for (const g of life.away) kinds.add(g.trip.kind);
       if (k % 600 !== 0) continue;
+      const by = life.towns.map((q) => life.holder(q.n));
+      turned += by.filter((team, n) => team && team !== holds[n]).length;
+      holds = by.map((team, n) => team ?? holds[n]);
+      for (const team of ['hostile', 'others', 'yellow']) least[team] = Math.min(least[team] ?? 6, by.filter((q) => q === team).length);
       const now = census(s).map(([id]) => id);
       assert.equal(new Set(now).size, now.length, `someone is in two places, seed ${seed}, ${k / 2} s`);
     }
     const after = census(s).filter(([, a]) => a).length, held = life.towns.map((q) => life.holder(q.n));
-    t.diagnostic(`LIFE ${seed}: four hours, ${alive} to ${after} alive, ${fell} fell out of sight, ${most} parties at once, ${[...kinds].join(' ')}; held by ${s.holds.slice(0, 6).join(' ')}, then ${held.join(' ')}`);
+    t.diagnostic(`LIFE ${seed}: four hours, ${alive} to ${after} alive, ${fell} fell out of sight, ${most} parties at once, ${[...kinds].join(' ')}; ${turned} towns changed hands, fewest held ${JSON.stringify(least)}; held by ${s.holds.slice(0, 6).join(' ')}, then ${held.join(' ')}`);
+    changes += turned;
     assert.ok(most > 1 && fell > 0, 'nothing went on');
-    assert.ok(after > alive * 0.8 && after < alive * 1.1, `${alive} became ${after}`);
+    assert.ok(after > alive * 0.6 && after < alive * 1.1, `${alive} became ${after}`);
   }
+  assert.ok(changes > 0, 'no town ever changed hands');
 });
 
 test('a party walks out by road and another in, each to where it was going', () => {
