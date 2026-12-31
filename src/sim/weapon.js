@@ -5,7 +5,7 @@ import { apart, clamp, toward, turn } from '../core/math.js';
 import { CARTRIDGES, CLASSES } from '../data/guns.js';
 import { ITEMS, spec } from '../data/catalogue.js';
 import { addRound, canReach, chamberless, count, dropAt, giveRounds, has, hold, move, put, refresh, sling, stow, takeRound } from './items.js';
-import { apply, hurt, treats } from './health.js';
+import { apply, hurt, inspectBody, treats } from './health.js';
 import { arms, legs, slowness, tremble, unsteady } from './body.js';
 import { eyeHeight, gunHeight } from './people.js';
 import { launch } from './rounds.js';
@@ -16,6 +16,35 @@ import { doorTask, hitDoor, nearestDoor, sideOf, swing } from './doors.js';
 const HANDGUN = (d) => d.cls === 'pistol' || d.cls === 'revolver';
 /** Actions worked again after each shot before the next. */
 const WORKED = new Set(['pump', 'bolt']);
+
+/** Whether a gun's rounds can be seen and counted when opened. */
+export const countable = (d) => d.action === 'revolver' || d.action === 'break';
+
+/** What a hand tells of a feed by weight, in words. */
+export function magFeel(n, max) {
+  if (n <= 0) return 'empty';
+  if (n >= max) return 'full';
+  const f = n / max;
+  if (f >= 0.75) return 'nearly full';
+  if (f >= 0.38) return 'about half';
+  if (f >= 0.15 && n > 1) return 'light';
+  return 'nearly empty';
+}
+
+/** What checking a held gun tells: exact count when openable, else weight and chamber. */
+export function gunCheck(gun) {
+  const d = spec(gun);
+  if (countable(d)) {
+    const n = count(gun);
+    return { countable: true, n, max: d.holds, hasFeed: true, feel: magFeel(n, d.holds), chamber: null, belt: false };
+  }
+  const feed = feedOf(gun), hasFeed = !!feed;
+  const max = d.family ? (feed ? spec(feed).rounds : 0) : d.holds;
+  return {
+    countable: false, hasFeed, feel: hasFeed ? magFeel(count(feed), max) : null,
+    chamber: chamberless(d.action) ? null : !!gun.chamber, belt: d.action === 'belt',
+  };
+}
 
 export const heldGun = (p) => (p.hands && spec(p.hands).kind === 'gun' ? p.hands : null);
 export const feedOf = (gun) => (spec(gun).family ? gun.mag : gun);
@@ -74,7 +103,7 @@ function stand(world, p, dt) {
     const free = world.seeFar(p.x, p.y, z, c, s, 0, long);
     if (free < long - 0.02) ready = clamp((free - 0.2) / (long - 0.2), 0, 1);
     if (Math.hypot(p.aimX - p.x, p.aimY - p.y) < 0.55) ready = Math.min(ready, 0.35);
-    if (p.task?.kind === 'treat' || p.task?.kind === 'load' || p.task?.kind === 'radio') ready = 0.2;
+    if (p.task?.kind === 'treat' || p.task?.kind === 'load' || p.task?.kind === 'radio' || p.task?.kind === 'inspect') ready = 0.2;
     else if (p.task) ready = Math.min(ready, 0.75);
     if (p.intent.pace === 'run' && p.speed > 4) ready = Math.min(ready, 0.45);
     if (p.toppled > 0) ready = 0.2;
@@ -112,7 +141,7 @@ function trigger(world, p, dt) {
   if (!pull) {
     p.pulled = false;
     p.burst = 0;
-  }
+  } else if (p.task?.kind === 'check' || p.task?.kind === 'inspect') p.task = null;
   const item = p.hands;
   if (!item) {
     if (pull && !p.pulled && !p.task) {
@@ -218,6 +247,10 @@ function fire(world, p, gun, d, ammoId) {
 export function begin(world, p, a) {
   const gun = heldGun(p), item = p.hands;
   if (p.vault) return;
+  if (p.task?.kind === 'check' || p.task?.kind === 'inspect') {
+    if (a.do === p.task.kind) return;
+    p.task = null;
+  }
   if (p.task && !['reload', 'slot', 'kick', 'melee'].includes(a.do)) return;
   switch (a.do) {
     case 'reload':
@@ -225,6 +258,16 @@ export function begin(world, p, a) {
       break;
     case 'rack':
       if (gun) rack(world, p, gun);
+      break;
+    case 'check':
+      if (gun) {
+        p.task = { kind: 'check', item: gun, t: 0, time: 0.8, slow: 0.8 };
+        world.sound(p, 'handled', 1.3, { what: 'magOut', db: 46 });
+      }
+      break;
+    case 'inspect':
+      p.task = { kind: 'inspect', t: 0, time: 2, slow: 0.5 };
+      world.sound(p, 'cloth', 1);
       break;
     case 'mode':
       if (gun && spec(gun).modes.length > 1) p.task = { kind: 'mode', item: gun, t: 0, time: 0.35 };
@@ -279,8 +322,8 @@ function slot(world, p, n) {
   if (p.task?.kind === 'treat') return;
   if (d.kind === 'medical') {
     const wound = treats(p, d);
-    if (!wound) return world.say(p, 'NOTHING TO TREAT WITH THAT');
-    p.task = { kind: 'treat', item: it, key: n, t: 0, time: d.seconds, slow: 0.45, wound };
+    // Feeling for a wound that is not there takes as long as a look, so a tap leaks nothing.
+    p.task = { kind: 'treat', item: it, key: n, t: 0, time: wound ? d.seconds : 2, slow: 0.45, wound };
     world.sound(p, 'cloth', 1);
   } else if (it !== p.hands) p.task = { kind: 'take', item: it, t: 0, time: 0.6 };
 }
@@ -349,8 +392,10 @@ function task(world, p, dt) {
     p.task = null;
     return;
   }
-  // The thing is gone, or a dressing was let go of: nothing is used up.
-  if ((it && !world.items.get(it.id)) || (t.kind === 'treat' && !p.intent.useHeld)) {
+  // The thing is gone, or a dressing was let go of, or a look was broken off.
+  if ((it && !world.items.get(it.id)) || (t.kind === 'treat' && !p.intent.useHeld)
+    || ((t.kind === 'check' || t.kind === 'inspect') && p.intent.trigger && !p.surrendered)
+    || (t.kind === 'inspect' && p.intent.pace === 'run' && (p.intent.walkX || p.intent.walkY))) {
     p.task = null;
     return;
   }
@@ -422,11 +467,18 @@ function task(world, p, dt) {
       release(world, p, it, { live: false });
       world.sound(p, 'whoosh', 1.2);
       break;
+    case 'check':
+      if (it === p.hands) world.emit({ kind: 'checked', person: p.id, gun: it.id, ...gunCheck(it) });
+      break;
+    case 'inspect':
+      world.emit({ kind: 'inspected', person: p.id, wounds: inspectBody(p) });
+      break;
     case 'treat': {
       const d = spec(it);
       const wound = treats(p, d);
       if (wound) apply(world, p, it, wound);
-      const more = it.place && treats(p, d);
+      else world.say(p, 'NOTHING TO TREAT WITH THAT');
+      const more = wound && it.place && treats(p, d);
       if (more && p.intent.useHeld) p.task = { ...t, t: 0, wound: more };
       break;
     }
@@ -454,9 +506,11 @@ function magIn(world, p, gun, t) {
   const { next } = t;
   if (!has(p, next)) return;
   if (!t.out) magOut(world, p, gun, t);
+  const feel = magFeel(count(next), spec(next).rounds);
   put(next, { at: 'mag', in: gun });
   world.sound(p, 'handled', 1.2, { what: 'magIn' });
   close(world, p, gun);
+  world.emit({ kind: 'checked', person: p.id, gun: gun.id, countable: false, hasFeed: true, feel, chamber: chamberless(spec(gun).action) ? null : !!gun.chamber, belt: spec(gun).action === 'belt', reload: true });
 }
 
 /** Brings the first round of a fresh feed up. */

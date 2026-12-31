@@ -26,6 +26,7 @@ const TIPS = [
   (k) => `Lean with ${k('leanLeft')} and ${k('leanRight')} to see past a corner with less of you to hit.`,
   (k) => `Hold ${k('look')} to look further the way you point.`,
   (k) => `${k('dropReload')} drops the old magazine and reloads faster. You leave its rounds behind.`,
+  (k) => `Press ${k('check')} to feel what is left in your gun, and ${k('inspect')} to look over your wounds.`,
   () => 'A leg shot brings anyone to a knee. A near blast puts them flat.',
   () => 'After the last building is taken there are a few quiet seconds. Dress your wounds, open the crates, pick your corner.',
 ];

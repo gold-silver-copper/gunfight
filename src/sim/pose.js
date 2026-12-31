@@ -127,9 +127,9 @@ function step(world, p, b, low, dt) {
 function holding(p, d) {
   switch (p.task?.kind) {
     case 'reload': case 'rack': case 'mode': return d?.long ? OPENED : RAISED;
-    case 'shells': return d?.action === 'break' || d?.action === 'revolver' ? BROKEN : OPENED;
+    case 'check': case 'shells': return d?.action === 'break' || d?.action === 'revolver' ? BROKEN : d?.long ? OPENED : RAISED;
     case 'draw': case 'putAway': case 'take': return SLUNG;
-    case 'treat': case 'load': case 'carry': case 'radio': return LOWERED;
+    case 'treat': case 'load': case 'carry': case 'radio': case 'inspect': return LOWERED;
     default: return p.body.after?.kind === 'cycle' ? CYCLED : AIMED;
   }
 }
