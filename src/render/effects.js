@@ -111,7 +111,8 @@ export class Effects {
       this.puff(e.x, e.y, e.z, 0.06, 0.4, [0.75, 0.73, 0.68], 0.4, 0.3);
       return;
     }
-    for (let i = 0; i < 9; i++) this.bit(e.x, e.y, e.z, e.dx * r(0.4, 3.4) + r(-0.7, 0.7), e.dy * r(0.4, 3.4) + r(-0.7, 0.7), r(0, 1.7), r(0.008, 0.017), [0.36, 0.05, 0.04], r(0.4, 1));
+    // Out the far side, and more of it the harder they are hit.
+    for (let i = Math.min(22, 7 + e.damage / 3); i > 0; i--) this.bit(e.x, e.y, e.z, e.dx * r(0.4, 4.5) + r(-0.8, 0.8), e.dy * r(0.4, 4.5) + r(-0.8, 0.8), r(0, 1.7), r(0.01, 0.026), [0.36, 0.05, 0.04], r(0.4, 1));
     this.puff(e.x, e.y, e.z, 0.05, 0.5, [0.45, 0.07, 0.06], 0.45, 0.22, 0, e.dx, e.dy);
   }
 

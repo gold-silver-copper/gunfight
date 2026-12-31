@@ -232,6 +232,9 @@ export function rock(p, dx, dy, damage) {
   b.vy *= k;
 }
 
+/** How far a long burst has got ahead of the hands, 0 to 1. */
+export const outrun = (p) => clamp(((p.burst ?? 0) - 1) / 7, 0, 1);
+
 /** Settles what a hit, a shot or a blow set going. */
 export function settleBody(world, p, dt) {
   p.flinch = Math.max(0, p.flinch - dt);
@@ -249,7 +252,7 @@ export function settleBody(world, p, dt) {
   const toAim = turn(p.face, Math.atan2(p.aimY - p.y, p.aimX - p.x));
   p.settled = toward(p.settled, Math.abs(toAim) < 0.3 && Math.hypot(p.aimX - p.x, p.aimY - p.y) > 0.8 ? toAim : 0, dt * 6);
   const r = p.recoil;
-  const weak = 1 - 0.5 * Math.max(p.limbs.armL, p.limbs.armR);
+  const weak = (1 - 0.5 * Math.max(p.limbs.armL, p.limbs.armR)) * (1 - 0.4 * outrun(p));
   const k = 720 * weak * weak, d = 2 * 0.8 * Math.sqrt(720) * weak;
   r.vp += (-k * r.p - d * r.vp) * dt;
   r.vy += (-k * r.y - d * r.vy) * dt;
