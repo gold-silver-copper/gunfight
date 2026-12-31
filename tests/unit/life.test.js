@@ -34,7 +34,12 @@ test('a road is a line from town to town, either way', () => {
 test('while one stands still the land goes on, and nobody is lost or in two places', (t) => {
   let changes = 0;
   for (const seed of [3, 5, 8]) {
-    const s = new Walk({ seed }), { life } = s, before = census(s), alive = before.filter(([, a]) => a).length, kinds = new Set();
+    const s = new Walk({ seed }), { life } = s, before = census(s), alive = before.filter(([, a]) => a).length;
+    // Nobody is stepped here, so nobody may be in the window: whoever walked in would stand there for good.
+    for (const r of s.tiles()) s.retire(r);
+    life.near = life.open = () => false;
+    const sent = {}, push = life.send.bind(life);
+    life.send = (q) => { const n = life.away.length; push(q); for (const g of life.away.slice(n)) sent[g.trip.kind] = (sent[g.trip.kind] ?? 0) + 1; };
     let most = 0, fell = 0, turned = 0, holds = life.towns.map((q) => life.holder(q.n));
     const least = {};
     const falls = life.set.bind(life);
@@ -43,7 +48,6 @@ test('while one stands still the land goes on, and nobody is lost or in two plac
       life.step(0.5);
       s.meet(Infinity);
       most = Math.max(most, life.away.length);
-      for (const g of life.away) kinds.add(g.trip.kind);
       if (k % 600 !== 0) continue;
       const by = life.towns.map((q) => life.holder(q.n));
       turned += by.filter((team, n) => team && team !== holds[n]).length;
@@ -53,7 +57,7 @@ test('while one stands still the land goes on, and nobody is lost or in two plac
       assert.equal(new Set(now).size, now.length, `someone is in two places, seed ${seed}, ${k / 2} s`);
     }
     const after = census(s).filter(([, a]) => a).length, held = life.towns.map((q) => life.holder(q.n));
-    t.diagnostic(`LIFE ${seed}: twelve hours, ${alive} to ${after} alive, ${fell} fell out of sight, ${most} parties at once, ${[...kinds].join(' ')}; ${turned} towns changed hands, fewest held ${JSON.stringify(least)}; held by ${s.holds.slice(0, 6).join(' ')}, then ${held.join(' ')}`);
+    t.diagnostic(`LIFE ${seed}: twelve hours, ${alive} to ${after} alive, ${fell} fell out of sight, ${most} parties at once, sent ${JSON.stringify(sent)}; ${turned} towns changed hands, fewest held ${JSON.stringify(least)}; strong ${life.towns.map((q) => life.strength(q.n)).join(' ')}; held by ${s.holds.slice(0, 6).join(' ')}, then ${held.join(' ')}`);
     changes += turned;
     assert.ok(most > 1 && fell > 0, 'nothing went on');
     // None of them were stepped in the window, so every loss was counted.
