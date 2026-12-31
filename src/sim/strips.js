@@ -138,6 +138,7 @@ export function load(world, source) {
   const rects = tiles(x, y, right, top), data = rects.map((r) => source.read(r));
   if (data.includes(null)) return false;
   world.source = source;
+  vox.partial = true;
   vox.tiles = new Set();
   rects.forEach((r, i) => {
     for (const box of boxes(r, data[i], vox.bz)) install(world, box);

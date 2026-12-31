@@ -196,6 +196,10 @@ test('a strip waits intact for its source and will not retire live actors', () =
   assert.equal(w.nav.fineAt(-1, 1), SHUT);
   assert.equal(w.nav.wayAt(33, 1), SHUT);
   assert.ok(w.vox.see(1, 1, 2, -1, 0, 0, 10) < 1.01);
+  launch(w, p, 'gun.maple_m4', 'ammo.556_fmj', [1, 1, 2], [-1, 0, 0], 900);
+  w.step();
+  assert.equal(w.rounds.length, 0);
+  assert.equal(w.events.find((e) => e.kind === 'flew').tx, 0);
   while (!w.advance()) continue;
   assert.deepEqual(events, [['leave', -32, -32], ['leave', -32, -32], ['enter', 32, 0], ['enter', 32, 0]]);
 });

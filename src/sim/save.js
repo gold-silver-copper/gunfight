@@ -25,7 +25,7 @@ export function pack(world) {
   const out = {};
   for (const [k, v] of Object.entries(world)) if (!SKIP.has(k)) out[k] = v;
   const v = world.vox;
-  out.vox = { x: world.x, y: world.y, w: v.w, h: v.h, index: v.index, store: v.store.slice(0, v.used * 512), used: v.used, free: v.free, ...(v.shared.size && { patterns: v.patterns, shared: v.shared }), edits: v.edits };
+  out.vox = { partial: v.partial, x: world.x, y: world.y, w: v.w, h: v.h, index: v.index, store: v.store.slice(0, v.used * 512), used: v.used, free: v.free, ...(v.shared.size && { patterns: v.patterns, shared: v.shared }), edits: v.edits };
   out.rng = world.rng.s;
   return number(structuredClone(out));
 }

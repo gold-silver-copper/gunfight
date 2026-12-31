@@ -35,6 +35,7 @@ export class Voxels {
     // A power of two wraps with two bits of arithmetic.
     this.mx = (this.bx & (this.bx - 1)) === 0 ? this.bx - 1 : -1;
     this.my = (this.by & (this.by - 1)) === 0 ? this.by - 1 : -1;
+    this.partial = x !== 0 || y !== 0;
     this.bounds(x, y, x + this.w, y + this.h);
     this.ground = Math.round(DEPTH * RES);
     this.index = new Int32Array(this.bx * this.by * this.bz);
@@ -344,7 +345,8 @@ export class Voxels {
     }
     while (t < end) {
       const x = Math.floor(px + dx * t), y = Math.floor(py + dy * t), z = Math.floor(pz + dz * t);
-      if (x < x0 || y < y0 || x >= x1 || y >= y1) return t * VOX;
+      // Beyond a complete ground is air. Beyond a strip is unknown.
+      if (x < x0 || y < y0 || x >= x1 || y >= y1) return this.partial ? t * VOX : most;
       if (z < 0 || z >= nz) return most;
       const slot = index[wrap(x >> 3, mx, bx) + bx * (wrap(y >> 3, my, by) + by * (z >> 3))];
       let size = 1, cx = x, cy = y, cz = z;

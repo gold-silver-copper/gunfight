@@ -45,7 +45,7 @@ export class Teller {
     store.set(v.store.subarray(0, v.used * 512));
     return {
       x: w.x, y: w.y, w: w.w, h: w.h, ground: w.ground.slice(), roof: w.roof.slice(), sky: w.sky, stains: w.stains, stores: w.stores.map((i) => i.id),
-      vox: { index: v.index.slice(), store, used: v.used, free: v.free, patterns: v.patterns, shared: v.shared }, nav: { fine: n.fine.slice(), level: n.level.slice(), way: n.way.slice() },
+      vox: { partial: v.partial, index: v.index.slice(), store, used: v.used, free: v.free, patterns: v.patterns, shared: v.shared }, nav: { fine: n.fine.slice(), level: n.level.slice(), way: n.way.slice() },
     };
   }
 
