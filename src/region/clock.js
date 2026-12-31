@@ -15,7 +15,7 @@ const wounded = (p) => alive(p) && (p.state === 'down' || (p.wounds && bleeding(
 /** A body between two events, or on the road. */
 export function rest(p, seconds) {
   if (!alive(p) || !p.wounds || seconds <= 0) return;
-  p.stamina = Math.min(1, p.stamina + seconds / 20);
+  if (p.stamina !== undefined) p.stamina = Math.min(1, p.stamina + seconds / 20);
   const loss = bleeding(p);
   p.shock = Math.max(0, Math.min(1, p.shock + seconds * (loss ? loss * 0.012 : -0.03)));
   if (loss) {
@@ -45,8 +45,9 @@ export class Region {
     this.queue = [];
     this.outsiders = [];
     const strength = this.rng.shuffle([5, 22, 28, 34, 42, 50]);
+    const teams = this.rng.shuffle([...Object.keys(bands), ...Object.keys(bands)]);
     this.places = names.map((name, n) => {
-      const team = n ? this.rng.pick(Object.keys(bands)) : 'others';
+      const team = teams[n];
       const people = Array.from({ length: strength[n] }, () => ({ id: this.next++, team, state: 'up' }));
       this.after(this.rng.int(40, 160), 'march', n);
       return { name, n, seed: hash(seed, name), at: 0, stores: this.rng.int(4, 18) * 3600 * people.length, people, roads: [] };
@@ -117,7 +118,6 @@ export class Region {
     if (!ready.length) return;
     const team = this.rng.pick(ready).team;
     const party = ready.filter((p) => p.team === team).slice(0, 5);
-    if (!party.length) return;
     for (const p of party) {
       leave(d, p, w);
       rest(p, road.seconds);

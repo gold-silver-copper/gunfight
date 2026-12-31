@@ -6,7 +6,7 @@ import { clock } from '../modes/quick.js';
 import { issue } from '../sim/loadout.js';
 import { idle } from '../sim/people.js';
 import { Region, rest } from './clock.js';
-import { bury, sleep, wake } from './district.js';
+import { bury, holder, join, sleep, wake } from './district.js';
 import { arrive, crossing, gate, leave } from './road.js';
 import { settle } from './settle.js';
 
@@ -16,7 +16,7 @@ export class Roam {
     this.options = { seed };
     this.region = new Region(seed);
     this.begun = true;
-    this.enter(0);
+    this.enter(this.region.places.find((d) => holder(d) === 'others').n);
     this.traveller();
   }
 
@@ -51,6 +51,7 @@ export class Roam {
     if (p.mind) {
       p.grudges = p.mind.grudges;
       delete p.mind;
+      p.surrendered = false;
       p.intent = idle();
       for (const q of this.world.squads) q.of = q.of.filter((id) => id !== p.id);
     }
@@ -62,18 +63,24 @@ export class Roam {
     const local = this.here.people.find(friend);
     if (local) return this.take(local);
     this.sleep();
-    let d = r.places.find((q) => q.people.some(friend));
-    if (!d) {
-      const road = r.queue.find((e) => e.party.some(friend));
-      if (road) {
-        r.advance(road.at);
-        d = r.places[road.n];
-      }
+    for (const d of r.places) {
+      if (!d.people.some(friend)) continue;
+      r.catchUp(d);
+      if (!d.people.some(friend)) continue;
+      this.enter(d.n);
+      return this.take(this.world.people.find(friend));
     }
-    this.enter(d?.n ?? this.here.n);
-    const p = this.world.people.find(friend);
-    if (p) this.take(p);
-    else this.traveller();
+    const road = r.queue.find((e) => e.party.some(friend));
+    if (road) {
+      // One place at the gate is reserved for the person being followed.
+      const [p] = road.party.splice(road.party.findIndex(friend), 1);
+      r.advance(road.at);
+      this.enter(road.n);
+      join(this.here, this.world, [p]);
+      return this.take(this.world.person(p.id));
+    }
+    this.enter(this.here.n);
+    this.traveller();
   }
 
   sleep() {
@@ -85,7 +92,7 @@ export class Roam {
   }
 
   at() {
-    return this.g.gates.find((q) => apart(this.me, q) < 3);
+    return this.g.gates.find((q) => apart(this.me, q) < 4);
   }
 
   /** The local ways out are on the plan. A road sign gives the far end. */

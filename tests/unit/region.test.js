@@ -4,14 +4,14 @@ import { serialize } from 'node:v8';
 import { Region } from '../../src/region/clock.js';
 import { Roam } from '../../src/region/play.js';
 import { leave } from '../../src/region/road.js';
-import { holder, sleep, wake } from '../../src/region/district.js';
+import { bands, holder, sleep, wake } from '../../src/region/district.js';
 import { open, shut } from '../../src/region/matter.js';
 import { settle } from '../../src/region/settle.js';
 import { CRACK, Voxels } from '../../src/sim/voxels.js';
 import { explode } from '../../src/sim/blasts.js';
 import { pack, unpack } from '../../src/sim/save.js';
 import { die } from '../../src/sim/health.js';
-import { dropAt } from '../../src/sim/items.js';
+import { combine, dropAt, wear } from '../../src/sim/items.js';
 import { MAT } from '../../src/sim/materials.js';
 
 const district = (n) => ({ n, seed: 30 + n, people: Array.from({ length: 60 }, (_, k) => ({ id: 10000 + 100 * n + k, team: 'others', state: 'up' })) });
@@ -71,9 +71,17 @@ test('the living and dead, on roads and in districts, account for everyone', () 
 });
 
 test('a packed traveller keeps every nested item and every grudge across grounds', () => {
-  const r = new Region(51), [a, b] = r.places, from = wake(a, 0), to = wake(b, 0);
+  const r = new Region(51), a = r.places.find((d) => d.people.length === 50), b = r.places[a.roads[0].to];
+  const from = wake(a, 0), to = wake(b, 0);
   const items = (...worlds) => worlds.flatMap((w) => [...w.items.list.keys()]).sort((x, y) => x - y);
-  const p = from.people.find((q) => q.hands?.mag), before = items(from, to);
+  const p = from.people.find((q) => q.hands?.mag);
+  for (const [slot, def, contents] of [['carrier', 'carrier.heavy', 'plate.ceramic'], ['pack', 'pack.small', 'med.bandage']]) {
+    if (p.worn[slot]) dropAt(from, p.worn[slot], p.x, p.y);
+    const outer = from.items.make(def);
+    assert.ok(wear(p, outer).ok);
+    assert.ok(combine(from, p, from.items.make(contents), outer).ok);
+  }
+  const before = items(from, to);
   assert.equal(new Set(before).size, before.length);
   const kit = from.items.ownedBy(p).map((i) => i.id);
   p.mind.grudges = new Set([to.people[0].id]);
@@ -96,7 +104,9 @@ test('same seed and walks, same people and ground, including what was left behin
     const bag = s.world.items.make('pack.small');
     dropAt(s.world, bag, 2, 3);
     let time = 0;
-    for (const n of [1, 4, 0]) {
+    const home = s.here.n, first = s.here.roads[0].to;
+    const second = s.here.roads.find((q) => s.region.places[first].roads.some((r) => r.to === q.to)).to;
+    for (const n of [first, second, home]) {
       const road = s.g.gates.find((q) => q.to === n);
       time += road.seconds;
       s.walk(road);
@@ -114,12 +124,14 @@ test('same seed and walks, same people and ground, including what was left behin
 
 test('the next life is someone already here, with the last body still on the ground', () => {
   const s = new Roam({ seed: 8 }), old = s.me, before = ids(s.region), next = s.here.people[0];
+  next.mind.grudges = new Set([old.id]);
   die(s.world, old);
   s.step();
   assert.equal(s.over, 'dead');
   s.another();
   assert.equal(s.me, next);
   assert.equal(s.me.team, 'others');
+  assert.deepEqual(s.me.grudges, new Set([old.id]));
   assert.equal(s.world.person(old.id), old);
   assert.equal(old.state, 'dead');
   assert.deepEqual(ids(s.region), before);
@@ -165,6 +177,7 @@ function measure(t, d, w, label) {
   const { vox, ground, roof } = d.kept, then = performance.now();
   const back = wake(d, w.time);
   t.diagnostic(`${label}: ${w.people.length} people, ${w.vox.edits} edits, sleep ${slept.toFixed(1)} ms, wake ${(performance.now() - then).toFixed(1)} ms (raw ${plain.toFixed(1)}), packed ${size} bytes (patterns ${vox.store.byteLength}, index ${vox.index.byteLength}, surfaces ${ground.byteLength + roof.byteLength})`);
+  assert.ok(size <= 12000000, `sleeping district takes ${size} bytes`);
   assert.equal(back.digest(), digest);
   assert.deepEqual(back.ground, w.ground);
   assert.deepEqual(back.roof, w.roof);
@@ -181,4 +194,40 @@ test('a full district before fighting and after the walls fall', (t) => {
   settle(w);
   assert.equal(w.pieces.length + w.falling.length + w.waves.length, 0);
   measure(t, d, w, 'breached');
+});
+
+test('a full district keeps a party waiting, then admits the same people', () => {
+  const r = new Region(8), before = ids(r);
+  const a = r.places.find((d) => d.people.length === 50), b = r.places.find((d) => d.people.length === 42);
+  a.people.push(...b.people.splice(0, 18));
+  const party = b.people.splice(0, 4);
+  r.after(1, 'come', a.n, party);
+  r.advance(1);
+  assert.equal(a.people.length, 68);
+  assert.deepEqual(ids(r), before);
+  b.people.push(...a.people.splice(0, 4));
+  r.advance(121);
+  assert.ok(party.every((p) => a.people.includes(p)));
+  assert.deepEqual(ids(r), before);
+});
+
+test('what someone returning to Ford finds after an hour and a day', (t) => {
+  const live = (p) => p.state !== 'dead';
+  for (const seed of [8, 22, 51, 90]) {
+    const r = new Region(seed), d = r.places[0], start = ids(r);
+    let visits = 0;
+    for (const hours of [0, 1, 24]) {
+      const until = hours * 3600;
+      while (r.queue[0]?.at <= until) {
+        const at = r.queue[0].at;
+        const due = r.queue.filter((e) => e.at === at && e.n === d.n && e.what === 'come');
+        r.advance(at);
+        visits += due.filter((e) => e.party.some((p) => d.people.includes(p))).length;
+      }
+      r.advance(until);
+      const living = d.people.filter(live).length, dead = d.people.length - living;
+      t.diagnostic(`Ford seed ${seed} at ${hours}h: ${bands[holder(d)] ?? 'unheld'}, living ${living}, dead ${dead}, band visits ${visits}; region living ${r.everyone.filter(live).length}, on roads ${r.queue.flatMap((e) => e.party).length}`);
+      assert.deepEqual(ids(r), start);
+    }
+  }
 });
