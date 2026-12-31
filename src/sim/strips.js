@@ -212,11 +212,11 @@ export function slide(world, dx, dy) {
 }
 
 function* move(world, overlap, bounds, leaving, coming) {
-  const data = [];
-  for (const r of coming) {
-    let tile;
-    while (!(tile = world.source.read(r))) yield;
-    data.push(tile);
+  // Ask for all tiles together, even if the first one isn't ready yet.
+  const data = coming.map((r) => world.source.read(r));
+  while (data.includes(null)) {
+    yield;
+    coming.forEach((r, i) => { data[i] ??= world.source.read(r); });
   }
   while (!clear(world, overlap)) yield;
   const send = (change) => {

@@ -229,32 +229,51 @@ test('straight and diagonal runs at six metres a second keep up with both axes',
   }
 });
 
-test('cost of moving at a run over a repeated district tile', (t) => {
+test('cost of moving at a run over repeated district tiles', (t) => {
   const district = wake({ seed: 30, n: 0, people: [] }, 0);
   memory(t, district, 'district');
-  const v = district.vox, index = new Int32Array(128 * 128 * v.bz);
-  for (let z = 0; z < v.bz; z++) for (let j = 0; j < 128; j++) {
-    const at = v.brickAt(128, 128 + j, z);
-    index.set(v.index.subarray(at, at + 128), 128 * (j + z * 128));
-  }
-  const tile = { vox: shut({ index, store: v.store }), ground: new Uint8Array(65536), roof: new Uint8Array(65536) };
+  const v = district.vox, cols = Math.floor(v.w / 32), rows = Math.floor(v.h / 32);
+  const tiles = Array.from({ length: cols * rows }, (_, k) => {
+    const x = k % cols * 128, y = Math.floor(k / cols) * 128;
+    const index = new Int32Array(128 * 128 * v.bz);
+    for (let z = 0; z < v.bz; z++) for (let j = 0; j < 128; j++) {
+      const at = v.brickAt(x, y + j, z);
+      index.set(v.index.subarray(at, at + 128), 128 * (j + z * 128));
+    }
+    const layer = (a) => {
+      const out = new Uint8Array(65536);
+      for (let j = 0; j < 256; j++) {
+        const at = v.fineAt(2 * x, 2 * y + j);
+        out.set(a.subarray(at, at + 256), j * 256);
+      }
+      return out;
+    };
+    return { vox: shut({ index, store: v.store }), ground: layer(district.ground), roof: layer(district.roof) };
+  });
   for (const size of [192, 256]) {
     const w = field(0, 0, size);
-    w.load({ read: () => tile, write() {} }); w.ready();
+    w.load({ read: ({ x, y }) => tiles[x / 32 % cols + cols * (y / 32 % rows)], write() {} }); w.ready();
     memory(t, w, size);
     const p = w.add({ x: size / 2 + 16, y: size / 2, player: true, team: 'player' });
     Object.assign(p.intent, { walkX: 1, pace: 'run', aimX: size, aimY: p.y });
     assert.ok(w.slide(32, 0));
-    const times = [], steps = [];
+    const teller = new Teller(w), news = () => ({ said: { facts: {} }, news: teller.tell() });
+    const page = new Mirror(structuredClone({ ground: teller.ground(), news: news() }));
+    const times = [], steps = [], tell = [], take = [];
     let done;
     do {
       const start = performance.now();
       done = w.advance();
       times.push(performance.now() - start);
       w.step();
-      steps.push(performance.now() - start);
+      const told = performance.now();
+      steps.push(told - start);
+      const update = news(), received = performance.now();
+      tell.push(received - told);
+      page.take(update);
+      take.push(performance.now() - received);
     } while (!done);
-    for (const [label, values] of [['advance', times], ['full step', steps]]) {
+    for (const [label, values] of [['advance', times], ['full step', steps], ['tell', tell], ['take', take]]) {
       values.sort((a, b) => a - b);
       t.diagnostic(`${size} ${label} ${values.length} steps, median p99 worst ms: ${[values[values.length >> 1], values[Math.floor(values.length * 0.99)], values.at(-1)].map((n) => n.toFixed(3))}`);
     }
