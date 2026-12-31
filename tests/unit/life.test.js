@@ -53,22 +53,32 @@ test('while one stands still the land goes on, and nobody is lost or in two plac
   }
 });
 
-test('parties walk in from the road as people, and out again', (t) => {
-  let came = 0, went = 0;
-  for (const seed of [3]) {
-    const s = new Walk({ seed }), { life, world: w } = s, lift = life.lift.bind(life);
-    life.lift = (...a) => { went++; return lift(...a); };
-    // Only those from the road are gathered to walk on.
-    const gather = s.gather.bind(s);
-    s.gather = (people, walks) => { if (walks) came += people.length; gather(people, walks); };
-    for (let k = 0; k < 24000; k++) {
-      Object.assign(s.me, { hp: 1e6, wounds: [], state: 'up' });
-      s.step();
-    }
-    assert.ok(w.finite());
-    const all = census(s).map(([id]) => id);
-    assert.equal(new Set(all).size, all.length, 'someone is in two places');
+test('a party walks out by road and another in, each to where it was going', () => {
+  const s = new Walk({ seed: 3 }), { life, world: w } = s, home = s.holds.indexOf('others'), here = life.towns[home];
+  // Friends live down the road, so nothing but distance is in the way.
+  const { to, line } = here.roads.find((r) => s.holds[r.to] === 'others'), back = life.towns[to].roads.find((r) => r.to === home).line;
+  for (const t of life.towns) t.at = Infinity;
+  const q = w.squads.find((o) => o.of.length > 2 && o.of.every((id) => w.person(id).home === home)), out = [...q.of];
+  q.walks = true;
+  for (const id of out) life.trips.set(id, { id: -1, kind: 'visit', n: home, to, d: 0, line });
+  const off = life.there(to).slice(0, 3);
+  assert.equal(off.length, 3);
+  for (const e of off) e.take();
+  life.away.push({ trip: { id: -2, kind: 'visit', n: to, to: home, d: 0, line: back }, of: off.map((e) => e.ref) });
+  let left = 0, came = 0;
+  for (let k = 0; k < 12000; k++) {
+    Object.assign(s.me, { hp: 1e6, wounds: [], state: 'up' });
+    s.step();
+    if (k % 60 !== 0) continue;
+    left = Math.max(left, out.filter((id) => life.away.some((g) => g.of.some((r) => r.id === id))).length);
+    came = Math.max(came, off.filter((e) => w.person(e.ref.id)).length);
   }
-  t.diagnostic(`LIFE on foot, 400 s: ${came} came in by road, ${went} went out`);
-  assert.ok(went > 0 && came > 0, `${came} came, ${went} went`);
+  const all = census(s).map(([id]) => id);
+  assert.equal(new Set(all).size, all.length, 'someone is in two places');
+  assert.ok(w.finite());
+  assert.equal(left, out.length, 'not all who set out went off by the road');
+  assert.equal(came, 3, 'not all who were on their way walked in');
+  const there = new Set(life.there(to).map((e) => e.ref.id));
+  assert.ok(out.every((id) => there.has(id)), 'they never got there');
+  for (const e of off) assert.equal(w.person(e.ref.id)?.home, home, 'they came, but not to stay');
 });
