@@ -132,9 +132,11 @@ export function doors(world, dt) {
     const met = Math.abs(d.swing) > Math.abs(was) && meets(world, d);
     if (met) {
       stopped(world, d, met, dt);
+      d.stop = Math.abs(was);
       d.swing = was;
       d.speed *= -0.2;
-    } else d.held = 0;
+    // Falling back from what stopped it changes nothing: only opening further does.
+    } else if (d.held && Math.abs(d.swing) > d.stop + 0.02) d.held = 0;
     if (d.grenade && Math.abs(was) <= 0.35 && Math.abs(d.swing) > 0.35) trip(world, d, -Math.sign(d.swing));
     if (Math.abs(d.swing) >= OPENS) {
       if (Math.abs(d.speed) > 3.5) world.emit({ kind: 'door', x: d.x, y: d.y, z: 1, slam: true, db: 84 });
