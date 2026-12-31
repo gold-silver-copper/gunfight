@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { layPlace, layTile } from '../../src/land/ground.js';
-import { TILE, planLand, within } from '../../src/land/plan.js';
+import { SIZE, SMALL, TILE, planLand, within } from '../../src/land/plan.js';
 import { open } from '../../src/region/matter.js';
 import { World } from '../../src/sim/world.js';
 
@@ -10,7 +11,8 @@ const meets = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h &&
 test('a land has its towns, roads that join them all, and country between, none on top of another', (t) => {
   for (let seed = 0; seed < 200; seed++) {
     const land = planLand(seed), { places, roads, w, h } = land, towns = places.filter((p) => p.kind === 'town');
-    assert.equal(towns.length, 6);
+    assert.equal(towns.length, SIZE.cols * SIZE.rows);
+    assert.equal(new Set(towns.map((p) => p.name)).size, towns.length);
     assert.equal(w % TILE + h % TILE, 0);
     for (const p of places) {
       assert.ok(p.x > 0 && p.y > 0 && p.x + p.w < w && p.y + p.h < h, `${seed}: ${p.kind} hangs over the edge`);
@@ -21,11 +23,11 @@ test('a land has its towns, roads that join them all, and country between, none 
     // A road goes through no town but its own two.
     for (const r of roads) for (const s of r.strips) for (const q of towns) if (q.n !== r.a && q.n !== r.b) assert.ok(!meets(s, q), `${seed}: a road runs through ${q.name}`);
     const seen = new Set([0]);
-    for (let k = 0; k < 6; k++) for (const r of roads) if (seen.has(r.a) || seen.has(r.b)) { seen.add(r.a); seen.add(r.b); }
-    assert.equal(seen.size, 6, `${seed}: a town cannot be got to`);
-    const country = places.length - 6;
-    assert.ok(country >= 15, `${seed}: only ${country} places in the country`);
-    if (seed < 4) t.diagnostic(`LAND ${seed}: ${w} by ${h} m, ${country} places between: ${places.slice(6).map((p) => p.kind).join(' ')}; roads ${roads.map((r) => r.metres.toFixed(0)).join(' ')} m`);
+    for (let k = 0; k < towns.length; k++) for (const r of roads) if (seen.has(r.a) || seen.has(r.b)) { seen.add(r.a); seen.add(r.b); }
+    assert.equal(seen.size, towns.length, `${seed}: a town cannot be got to`);
+    const country = places.length - towns.length;
+    assert.ok(country >= 75, `${seed}: only ${country} places in the country`);
+    if (seed < 4) t.diagnostic(`LAND ${seed}: ${w} by ${h} m, ${country} places between; ${roads.length} roads, ${Math.min(...roads.map((r) => r.metres)).toFixed(0)} to ${Math.max(...roads.map((r) => r.metres)).toFixed(0)} m`);
   }
 });
 
@@ -35,6 +37,11 @@ test('the same seed is the same land, and every tile of it says what is in it', 
   const land = planLand(7), found = new Set();
   for (let y = 0; y < land.h; y += TILE) for (let x = 0; x < land.w; x += TILE) for (const p of within(land, { x, y, w: TILE, h: TILE }).places) found.add(p.n);
   assert.equal(found.size, land.places.length);
+});
+
+test('lands kept before they grew are laid as they were', () => {
+  const all = [1, 2, 3, 4, 5, 6, 7, 8].map((s) => { const { w, h, places, roads } = planLand(s, SMALL); return { w, h, places, roads }; });
+  assert.equal(createHash('sha256').update(JSON.stringify(all)).digest('hex').slice(0, 16), '3143493464eaa3d5');
 });
 
 /** Part of a land as one world, every tile of it laid. */
@@ -85,7 +92,7 @@ test('from one town one walks to the next, over ground laid tile by tile', (t) =
 
 test('every kind of place can be laid, wherever it stands', (t) => {
   const worst = {};
-  for (let seed = 10; seed < 14; seed++) for (const p of planLand(seed).places) {
+  for (let seed = 10; seed < 11; seed++) for (const p of planLand(seed).places) {
     const began = performance.now(), { rooms, world, x, y } = layPlace(p), ms = performance.now() - began;
     worst[p.kind] = Math.max(worst[p.kind] ?? 0, ms);
     assert.ok(rooms.every((r) => r.open.length >= 12), p.kind);

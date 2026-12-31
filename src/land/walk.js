@@ -15,13 +15,13 @@ import { RES } from '../sim/voxels.js';
 import { DT, World } from '../sim/world.js';
 import { Ahead, key } from './ahead.js';
 import { Life, numberOf, tileOf } from './life.js';
-import { TILE, planLand } from './plan.js';
+import { SIZE, TILE, planLand } from './plan.js';
 
 /** How much of the land is there at once (m), and how far from its middle one may go before it follows. */
 export const SPAN = 256;
 const SLACK = TILE / 2;
 /** Numbers for what comes to be in play, clear of all that was laid. */
-const MADE = 5e5, THINGS = 5e8;
+const MADE = 5e5, THINGS = 5e9;
 /** How often what lies ahead is seen to (steps). */
 const LOOKS = 30;
 /** How many people are met for the first time in one step: each takes a millisecond. */
@@ -30,17 +30,20 @@ const MET = 2;
 const LISTS = ['doors', 'lamps', 'things', 'stains'];
 
 export class Walk {
-  constructor({ seed }) {
-    Object.assign(this, { kind: 'land', options: { seed }, over: null, g: {} });
-    const land = (this.land = planLand(seed)), rng = new Rng(hash(seed, 'walk'));
-    /** Who holds each place. The towns are shared out evenly. */
-    const teams = Object.keys(bands), towns = rng.shuffle([...teams, ...teams]);
-    this.holds = land.places.map((p) => (p.kind === 'town' ? towns[p.n] : rng.pick(teams)));
+  constructor({ seed, size = SIZE }) {
+    Object.assign(this, { kind: 'land', options: { seed, size }, over: null, g: {} });
+    const land = (this.land = planLand(seed, size)), rng = new Rng(hash(seed, 'walk'));
+    /** Who holds each place. Each band has a third of the land to itself, and its towns side by side. */
+    const teams = rng.shuffle(Object.keys(bands)), turn = rng.range(0, Math.PI * 2), middle = (p) => ({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
+    const towns = land.places.filter((p) => p.kind === 'town'), round = (p) => (Math.atan2(middle(p).y - land.h / 2, middle(p).x - land.w / 2) + turn + Math.PI * 4) % (Math.PI * 2);
+    const owner = new Map([...towns].sort((a, b) => round(a) - round(b)).map((p, k) => [p.n, teams[Math.floor((k * teams.length) / towns.length)]]));
+    const nearest = (p) => towns.reduce((a, b) => (apart(middle(b), middle(p)) < apart(middle(a), middle(p)) ? b : a));
+    this.holds = land.places.map((p) => owner.get(p.n) ?? (rng.chance(0.3) ? rng.pick(teams) : owner.get(nearest(p).n)));
     /** Tiles changed and left, what lay in every tile that was left, and those who stood in it. */
     this.changed = new Map();
     this.left = new Map();
     this.asleep = new Map();
-    this.ahead = new Ahead(seed);
+    this.ahead = new Ahead(seed, size);
     this.sky = new Sky(seed);
     this.life = new Life(this);
     /** Those about to be met. */
