@@ -52,6 +52,8 @@ function piece(land, x0, y0, x1, y1) {
       w.vox.brick(w.vox.brickAt(a + (i % n), b + (Math.floor(i / n) % n), Math.floor(i / (n * n))), slot, slot > 0 ? v.store.subarray(slot * 512, slot * 512 + 512) : null);
     }
     for (let c = 0; c < TILE * 8; c++) w.ground.set(t.ground.subarray(c * TILE * 8, (c + 1) * TILE * 8), (x - x0) * 8 + w.gw * ((y - y0) * 8 + c));
+    // No picture is made of it.
+    w.vox.dirty.clear();
   }
   w.ready();
   return { w, all, laid, times };
