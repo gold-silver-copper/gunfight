@@ -3,6 +3,7 @@
 // by the speed of sound.
 
 import { apart, clamp } from '../core/math.js';
+import { strain } from '../sim/body.js';
 import { BREAK, MATERIALS } from '../sim/materials.js';
 import { RATE, recipes } from './synth.js';
 
@@ -202,7 +203,7 @@ export class Audio {
     this.bed('ring', this.calm ? 0 : me.deaf * 0.16, 20000);
     this.bed('breath', this.calm || me.state === 'dead' ? 0 : clamp((0.55 - me.stamina) * 0.5 + me.limbs.lung * 0.3, 0, 0.3), 2400);
     this.dull.frequency.setTargetAtTime(this.calm ? 19000 : 19000 * Math.exp(-me.deaf * 3.4), this.ctx.currentTime, 0.05);
-    const pulse = me.state === 'dead' ? 0 : clamp(Math.max(me.shock - 0.12, (45 - me.hp) / 60), 0, 1);
+    const pulse = me.state === 'dead' ? 0 : clamp(Math.max(strain(me) - 0.12, (45 - me.hp) / 60), 0, 1);
     if (!this.calm && pulse > 0.05 && now > this.beatAt) {
       this.beatAt = now + 0.95 - pulse * 0.42;
       this.play('beat', { gain: 0.25 + pulse * 0.6 });

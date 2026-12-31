@@ -4,6 +4,7 @@ import { hash, Rng } from '../core/rng.js';
 import { streetsOf } from '../map/district.js';
 import { addHostile } from '../map/ground.js';
 import { stock } from '../map/stock.js';
+import { STORES } from '../sim/body.js';
 import { giveMind } from '../sim/bots.js';
 import { pose } from '../sim/pose.js';
 import { die } from '../sim/health.js';
@@ -47,7 +48,7 @@ function resident(w, p, at) {
   const rng = new Rng(hash(w.seed, p.id)), r = rng.pick(w.rooms), post = at ?? rng.pick(r.open);
   const o = addHostile(w, rng, { ...post, team: p.team, band: bands[p.team], room: at ? -1 : r.n, kind: rng.pick(['rifleman', 'militia', 'guard']), beat: [post, rng.pick(r.open)].map((q) => [q.x, q.y]) });
   o.id = p.id;
-  if (p.wounds) Object.assign(o, { hp: p.hp, wounds: p.wounds, shock: p.shock, state: p.state });
+  if (p.wounds) for (const k of ['hp', ...STORES, 'wounds', 'state']) o[k] = p[k];
   return o;
 }
 

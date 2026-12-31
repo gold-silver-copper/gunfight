@@ -8,6 +8,7 @@ import { burst, inReach, strike } from './matter.js';
 import { MAT } from './materials.js';
 import { along, nearestDoor, sideOf, swing, tear } from './doors.js';
 import { armourMeets, hurt } from './health.js';
+import { TERROR, frighten } from './body.js';
 import { eyeHeight, topple } from './people.js';
 
 const FASTEST = 17;
@@ -117,9 +118,11 @@ export function explode(world, { x, y, z, charge, fragments = 0, reach = 12, by 
     world.thrown.push({ id: world.nextId++, item: i, x: i.place.x, y: i.place.y, z: 0.08, vx: (dx / d) * k, vy: (dy / d) * k, vz: k * 0.6, fuse: Infinity, by, live: false, spin: 0, struck: true, kg });
     put(i, null);
   }
+  const side = world.person(by)?.team;
   for (const p of [...world.people]) {
     const dx = p.x - x, dy = p.y - y, d = Math.max(0.3, Math.hypot(dx, dy));
-    if (d > Math.max(reach, 6 * size)) continue;
+    const far = Math.max(reach, 6 * size);
+    if (d > far) continue;
     // How much of the body the blast can see.
     let bare = 0;
     const tops = [0.25, 0.8, eyeHeight(p)];
@@ -134,6 +137,8 @@ export function explode(world, { x, y, z, charge, fragments = 0, reach = 12, by 
     if (shove > 1.8) topple(p, 0.4 + shove * 0.12, 1.6);
     p.deaf = Math.max(p.deaf, (1 - d / 14) * (1 - (p.ears ?? 0)));
     if (p.state === 'dead') continue;
+    // Their own side's, like its rounds, does not frighten.
+    if (side !== p.team) frighten(p, TERROR * (1 - d / far) * bare);
     const face = p.state === 'down' ? 0.25 : p.crouch > 0.5 ? 0.42 : 0.65;
     const want = (fragments * face * bare) / (4 * Math.PI * d * d) * Math.exp(-d / reach);
     let hits = Math.floor(want);

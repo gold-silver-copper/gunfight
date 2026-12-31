@@ -3,6 +3,7 @@
 
 import { apart } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
+import { ache, after, fresh } from '../sim/body.js';
 import { bleeding } from '../sim/health.js';
 import { muster } from '../sim/squads.js';
 import { DOWN_HP } from '../sim/people.js';
@@ -17,11 +18,12 @@ const wounded = (p) => alive(p) && ((p.state === 'down' && !p.surrendered) || (p
 /** A body between two events, or on the road. */
 export function rest(p, seconds) {
   if (!alive(p) || !p.wounds || seconds <= 0) return;
-  if (p.stamina !== undefined) p.stamina = Math.min(1, p.stamina + seconds / 20);
+  Object.assign(p, after(p, seconds));
   const loss = bleeding(p);
-  p.shock = Math.max(0, Math.min(1, p.shock + seconds * (loss ? loss * 0.012 : -0.03)));
   if (loss) {
-    p.hp -= seconds * (p.state === 'down' ? Math.max(loss, 0.6) : loss);
+    const points = Math.min(p.hp, seconds * (p.state === 'down' ? Math.max(loss, 0.6) : loss));
+    p.hp -= points;
+    ache(p, points);
     if (p.hp <= 0) p.state = 'dead';
     else if (p.hp <= DOWN_HP) p.state = 'down';
   } else if (p.state === 'down' && !p.surrendered) {
@@ -227,9 +229,10 @@ export class Region {
       const p = broken.pop();
       if (!d.stores || this.rng.chance(0.5)) p.state = 'dead';
       else {
+        if (!p.limbs) Object.assign(p, fresh(), { limbs: { lung: 0 } });
+        ache(p, (p.hp ?? 100) - DOWN_HP);
         p.state = 'down';
         p.hp = DOWN_HP;
-        p.shock = 0.6;
         (p.wounds ??= []).push({ part: 'torso', rate: 0.2, damage: 20, tied: false, open: true, at: this.time });
       }
     }

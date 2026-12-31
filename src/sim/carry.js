@@ -1,9 +1,10 @@
 // Crossing between grounds. A journey issues fresh numbers each day; a
 // region has one clock and keeps the same numbers on both sides of a road.
 
+import { STORES } from './body.js';
 import { put, refresh } from './items.js';
 
-const BODY = ['hp', 'shock', 'wounds', 'limbs', 'stamina', 'state', 'quick', 'stance', 'torch', 'crouch'];
+const BODY = ['hp', ...STORES, 'wounds', 'limbs', 'state', 'quick', 'stance', 'torch', 'crouch'];
 
 /** Takes someone and everything on them off a ground. */
 export function depart(from, p, items = from.items.ownedBy(p)) {

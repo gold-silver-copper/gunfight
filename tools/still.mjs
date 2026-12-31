@@ -13,7 +13,8 @@ for (const seed of seeds.split(',').map(Number)) {
   adopt(s);
   const mind = me.mind;
   for (let k = 1; k <= 300 * 60; k++) {
-    Object.assign(me, { hp: 100, wounds: [], shock: 0, stamina: 1, state: 'up' });
+    // Fear is left to them, so that they still duck.
+    Object.assign(me, { hp: 100, wounds: [], shock: 0, stamina: 1, tired: 0, state: 'up' });
     s.over = null;
     // One who holds a place: on for twenty seconds in every sixty, then stays, firing back or not.
     const stays = way !== 'moves' && k % 3600 > 1200;

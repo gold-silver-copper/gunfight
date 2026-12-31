@@ -7,7 +7,8 @@ import { CLASSES } from '../data/guns.js';
 import { spec } from '../data/catalogue.js';
 import { MATERIALS } from './materials.js';
 import { CELL, LOW, OPEN } from './nav.js';
-import { eyeHeight, gunHeight, use } from './people.js';
+import { use } from './body.js';
+import { eyeHeight, gunHeight } from './people.js';
 import { canReload, heldGun, loaded } from './weapon.js';
 import { chamberless, dropAt } from './items.js';
 import { command } from './squads.js';
@@ -221,7 +222,7 @@ function nerves(world, p, m) {
   const pinned = p.suppressed > 0.1 || world.time < m.shakenUntil;
   const alone = world.time - m.sawFriend > 3;
   const bereaved = world.time < m.bereavedUntil;
-  if (pinned) m.nerve = Math.max(0, m.nerve - STEP * (0.17 + (alone ? 0.1 : 0) + (bereaved ? 0.28 : 0)));
+  if (pinned) m.nerve = Math.max(0, m.nerve - STEP * (0.17 + (alone ? 0.1 : 0) + (bereaved ? 0.12 : 0)));
   else m.nerve = Math.min(1, m.nerve + STEP * 0.14);
   const broken = m.nerve < 0.22 && (pinned || bereaved);
   const dry = !canFight(world, p);
@@ -975,15 +976,22 @@ export function sendAfter(world, p, { id, x, y }, off = 0) {
 
 /** Whether a sound would mean anything to someone, were it to reach them. */
 export function heeds(world, p, e, db) {
-  if (p.surrendered) return false;
-  if (e.kind === 'shout') return e.team === p.team;
-  const by = e.by !== undefined && e.by !== null ? world.person(e.by) : null;
-  if (by ? by.team === p.team : e.kind !== 'blast' && e.kind !== 'broke') return false;
+  if (p.surrendered || e.by === p.id) return false;
+  const { foe, alertUntil, posture, a } = p.mind, left = alertUntil - world.time;
+  if (e.kind === 'shout') {
+    if (e.team !== p.team) return false;
+    return left < ALERT_FOR - 1 || (!foe && e.what !== 'reloading' && e.what !== 'grenade') || ((e.what === 'manDown' || e.what === 'underFire') && posture !== 'free' && !a.holds);
+  }
+  if (e.kind === 'case' || e.kind === 'cloth' || e.kind === 'plate' || e.kind === 'whoosh') return false;
+  if (e.by == null && e.kind !== 'blast' && e.kind !== 'broke') return false;
   // Nor what would tell them no more than they know: it is dear to follow a sound through walls.
-  const { foe, alertUntil } = p.mind, left = alertUntil - world.time, loud = db >= 80;
-  if (e.kind === 'struck') return left < 9;
-  if (foe?.seen) return loud && left < ALERT_FOR - 1;
-  return !foe || world.time - foe.at >= (loud ? 0.2 : 1.5);
+  const loud = db >= 80;
+  if (e.kind === 'struck') { if (left >= 9) return false; }
+  else if (foe?.seen) { if (!loud || left >= ALERT_FOR - 1) return false; }
+  else if (foe && world.time - foe.at < (loud ? 0.2 : 1.5)) return false;
+  // Minds keep no map of where their own band stands, so own-band sounds are skipped by team.
+  const by = e.by != null ? world.person(e.by) : null;
+  return by ? by.team !== p.team : e.kind === 'blast' || e.kind === 'broke';
 }
 
 /** A bot hears something it heeds: it may learn roughly where a foe is. */

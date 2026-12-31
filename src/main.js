@@ -401,8 +401,7 @@ class App {
     const shown = performance.now();
     this.camera.follow(w, this.renderer.between(me, t), dt, { still: this.kit.open || this.watch, zooms: !this.pages.open && !this.kit.open });
     if (!this.pages.open || s.over) this.fx.move(w, dt);
-    const shock = this.settings.steady ? 0 : clamp(Math.max(me.shock * 1.1 - 0.05, (35 - me.hp) / 70), 0, 0.85);
-    this.paint = () => this.renderer.draw(w, this.fx, this.camera, { shock, pulse: 5 + shock * 5, contrast: this.settings.contrast }, now / 1000, t);
+    this.paint = () => this.renderer.draw(w, this.fx, this.camera, this.settings.contrast, now / 1000, t);
     this.paint();
     if (this.meter.on && !this.meter.gpu) this.meter.measure(this.renderer, this.paint);
     if (!this.meter.on) this.meter.gpu = null;
