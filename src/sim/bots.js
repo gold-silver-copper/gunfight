@@ -976,11 +976,15 @@ export function sendAfter(world, p, { id, x, y }, off = 0) {
 /** Whether a sound would mean anything to someone, were it to reach them. */
 export function heeds(world, p, e, db) {
   if (p.surrendered || e.by === p.id) return false;
-  if (e.kind === 'shout') return e.team === p.team;
+  const { foe, alertUntil, posture, a } = p.mind, left = alertUntil - world.time;
+  if (e.kind === 'shout') {
+    if (e.team !== p.team) return false;
+    return left < ALERT_FOR - 1 || (!foe && e.what !== 'reloading' && e.what !== 'grenade') || ((e.what === 'manDown' || e.what === 'underFire') && posture !== 'free' && !a.holds);
+  }
   if (e.kind === 'case' || e.kind === 'cloth' || e.kind === 'plate' || e.kind === 'whoosh') return false;
   if (e.by == null && e.kind !== 'blast' && e.kind !== 'broke') return false;
   // Nor what would tell them no more than they know: it is dear to follow a sound through walls.
-  const { foe, alertUntil } = p.mind, left = alertUntil - world.time, loud = db >= 80;
+  const loud = db >= 80;
   if (e.kind === 'struck') { if (left >= 9) return false; }
   else if (foe?.seen) { if (!loud || left >= ALERT_FOR - 1) return false; }
   else if (foe && world.time - foe.at < (loud ? 0.2 : 1.5)) return false;

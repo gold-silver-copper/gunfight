@@ -7,18 +7,20 @@ import { VOX } from './voxels.js';
 import { nearestDoor } from './doors.js';
 import { heard, heeds } from './bots.js';
 
-/** The loss through what stands between two points (dB). */
-export function wallLoss(world, ax, ay, az, bx, by, bz) {
+/** The loss through what stands between two points (dB), stopping once mass exceeds `cap` kg/m2. */
+export function wallLoss(world, ax, ay, az, bx, by, bz, cap = 4000) {
   const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz);
   if (l < 0.3) return 0;
   let kg = 0;
   world.vox.walk(ax, ay, az, dx / l, dy / l, dz / l, l, (m, a, b) => {
     const row = MATERIALS[m];
     kg += row.density * row.fill * (b - a);
-    return kg > 4000;
+    return kg > cap;
   });
-  const leaf = nearestDoor(world, ax, ay, Math.min(1.9, Math.max(0.1, az)), dx / l, dy / l, 0, l);
-  if (leaf) kg += MATERIALS[leaf.m].density * leaf.door.thick * 0.7;
+  if (kg <= cap || cap >= 4000) {
+    const leaf = nearestDoor(world, ax, ay, Math.min(1.9, Math.max(0.1, az)), dx / l, dy / l, 0, l);
+    if (leaf) kg += MATERIALS[leaf.m].density * leaf.door.thick * 0.7;
+  }
   return kg < VOX ? 0 : Math.max(0, 20 * Math.log10(500 * kg) - 47);
 }
 
@@ -49,8 +51,11 @@ export function hears(world, p, e, db = loudness(e)) {
   // Cheap questions before the wall: no wall makes a sound louder.
   if (open <= STILL) return null;
   const floor = noise(world, p);
-  if (open <= floor) return null;
-  const loss = wallLoss(world, p.x, p.y, 1.6, e.x, e.y, Math.max(0.2, e.z ?? 1));
+  const budget = open - floor;
+  if (budget <= 0) return null;
+  // Stop walking walls once enough mass is crossed to bury the sound below the floor.
+  const cap = budget >= 79.1 ? 4000 : Math.min(4000, 10 ** ((budget + 47.01) / 20) / 500);
+  const loss = wallLoss(world, p.x, p.y, 1.6, e.x, e.y, Math.max(0.2, e.z ?? 1), cap);
   const level = open - loss;
   return level > floor ? { e, level, loss, d, own } : null;
 }
