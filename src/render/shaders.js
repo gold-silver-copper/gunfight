@@ -23,9 +23,14 @@ const COMMON = `
 uniform vec2 uCam;
 uniform vec2 uHalf;
 uniform ivec2 uOrigin;
+#ifdef FIXED
+const ivec2 uLow = ivec2(0);
+#else
 uniform ivec2 uLow;
+#endif
 uniform ivec2 uLimit;
-uniform ivec2 uMask;
+uniform ivec2 uBlock;
+uniform ivec2 uSpan;
 uniform vec2 uMid;
 uniform float uHigh;
 uniform float uFine;
@@ -52,12 +57,15 @@ float weave(ivec2 p) {
 }
 float depthOf(float z) { return clamp((4.0 - z) / 6.0, 0.0, 1.0); }
 ivec2 ring(ivec2 p, int scale) {
-  ivec2 size = textureSize(uRoof, 0) / 2 * scale;
-  ivec2 mask = (uMask + 1) * scale - 1;
-  ivec2 q = p & mask;
-  if (uMask.x < -1) q.x = int(mod(float(p.x), float(size.x)));
-  if (uMask.y < -1) q.y = int(mod(float(p.y), float(size.y)));
-  return q;
+#ifdef FIXED
+  return p;
+#elif defined(MASKED)
+  return p & (uSpan * scale - 1);
+#else
+  // After the complete spans before the origin, at most one wrap remains.
+  ivec2 q = p - uBlock * scale, size = uSpan * scale;
+  return q - ivec2(greaterThanEqual(q, size)) * size;
+#endif
 }
 ivec2 surface(vec2 p) {
   return ring(clamp(ivec2(floor(p * 8.0)), uLow >> 2, (uLimit >> 2) - 1), 2);
@@ -102,6 +110,15 @@ uniform sampler2D uPalette;
 uniform int uHeight;
 uniform int uBase;
 const float RES = 32.0;
+ivec3 brick(ivec3 v) {
+#ifdef FIXED
+  return v >> 3;
+#elif defined(MASKED)
+  return (v >> 3) & ivec3(uSpan - 1, -1);
+#else
+  return ivec3(ring(v.xy >> 3, 1), v.z >> 3);
+#endif
+}
 /* Walks the bricks from o (voxels) along d until something solid. */
 bool walk(vec3 o, vec3 d, float t, float most, int steps, bool clearToo, out ivec3 cell, out int raw, out float at, out int axis) {
   vec3 inv = 1.0 / d;
@@ -110,7 +127,7 @@ bool walk(vec3 o, vec3 d, float t, float most, int steps, bool clearToo, out ive
   ivec3 v = ivec3(floor(o + d * t));
   for (int i = 0; i < steps; i++) {
     if (t > most || any(lessThan(v, ivec3(uLow, 0))) || any(greaterThanEqual(v, ivec3(uLimit, uHeight)))) return false;
-    int s = texelFetch(uIndex, ivec3(ring(v.xy >> 3, 1), v.z >> 3), 0).r;
+    int s = texelFetch(uIndex, brick(v), 0).r;
     ivec3 lo = v, hi = v;
     if (s == 0) { lo = (v >> 3) << 3; hi = lo + 7; }
     else {
@@ -132,7 +149,8 @@ bool walk(vec3 o, vec3 d, float t, float most, int steps, bool clearToo, out ive
 }`;
 
 /** The matter itself, a ray to a pixel, met as it stands. */
-export const VOXELS = `${HEAD}
+export const voxels = (grid) => `${HEAD}
+#define ${grid}
 uniform usampler2D uFloor;
 uniform sampler2D uMarks;
 uniform vec3 uSunDir;
@@ -156,7 +174,7 @@ float smoothNoise(vec2 p) {
 }
 bool solid(ivec3 v) {
   if (any(lessThan(v, ivec3(uLow, 0))) || any(greaterThanEqual(v, ivec3(uLimit, uHeight)))) return false;
-  int s = texelFetch(uIndex, ivec3(ring(v.xy >> 3, 1), v.z >> 3), 0).r;
+  int s = texelFetch(uIndex, brick(v), 0).r;
   if (s <= 0) return s < 0;
   return texelFetch(uBricks, ivec3(s & 63, (s >> 6) & 31, s >> 11) * 8 + (v & 7), 0).r != 0u;
 }
