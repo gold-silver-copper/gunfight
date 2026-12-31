@@ -113,6 +113,7 @@ export class Renderer {
     for (const t of ['roofTex', 'marksTex', 'floorTex', 'indexTex', 'brickTex']) if (this[t]) { gl.deleteTexture(this[t]); this[t] = null; }
     this.of = world;
     const v = world.vox;
+    if (Math.max(v.bx, v.by) > gl.getParameter(gl.MAX_3D_TEXTURE_SIZE)) throw new RangeError('Ground exceeds the 3D texture limit');
     this.indexTex = texture(gl, gl.TEXTURE_3D);
     gl.texStorage3D(gl.TEXTURE_3D, 1, gl.R32I, v.bx, v.by, v.bz);
     this.sendBricks(v);
@@ -124,11 +125,11 @@ export class Renderer {
     this.floorTex = texture(gl, gl.TEXTURE_2D);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, world.gw, world.gh);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, world.gw, world.gh, gl.RED_INTEGER, gl.UNSIGNED_BYTE, world.ground);
-    this.marks = new Marks(world.w, world.h);
+    this.marks = new Marks(world);
     this.marks.all(world);
     this.marksTex = texture(gl, gl.TEXTURE_2D);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.marks.w, this.marks.h);
-    this.marks.dirty = [0, 0, this.marks.w - 1, this.marks.h - 1];
+    this.marks.dirty = [[0, 0, this.marks.w - 1, this.marks.h - 1]];
     this.lampRows = new Map();
   }
 
@@ -199,11 +200,8 @@ export class Renderer {
       this.sendSome(world.vox);
       dirty.clear();
     }
-    if (this.marks.dirty) {
-      const [x0, y0, x1, y1] = this.marks.dirty;
-      if (x1 >= x0 && y1 >= y0) this.sendPart(this.marksTex, this.marks, this.marks.dirty);
-      this.marks.dirty = null;
-    }
+    for (const rect of this.marks.dirty) this.sendPart(this.marksTex, this.marks, rect);
+    this.marks.dirty.length = 0;
   }
 
   /** Notes how all stands before a step, so frames can be drawn between. */
@@ -432,6 +430,7 @@ export class Renderer {
   common(world, cam, sun) {
     const s = world.sky, me = world.player, sight = world.mySight ?? { near: 12, range: 60 };
     return {
+      uLow: [world.vox.x0, world.vox.y0], uLimit: [world.vox.x1, world.vox.y1], uMask: [world.vox.mx, world.vox.my],
       uCam: [cam.x, cam.y], uHalf: [cam.hw, cam.hh], uOrigin: [cam.ox, cam.oy], uMid: [cam.mx, cam.my], uHigh: HIGH, uEye: this.eye,
       uSight: [me ? Math.atan2(me.aimY - me.y, me.aimX - me.x) : 0, 1.05, sight.near, Math.min(120, sight.range)], uSeeAll: this.seeAll || !me ? 1 : 0,
       uSun: sun.sun, uSky: sun.sky, uIndoor: sun.indoor, uFog: [sun.sky[0] * 0.95, sun.sky[1] * 0.97, sun.sky[2], s.fog * 0.16 + s.snow * 0.02],
@@ -511,7 +510,7 @@ export class Renderer {
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const { sky: s, vox } = world;
-    this.fill(this.voxels, { ...shared, uExtent: [world.w, world.h], uWet: s.rain, uSnow: s.snow, uTime: time % 1000, uSize: [vox.nx, vox.ny, vox.nz], uBase: vox.ground, uSunDir: sun.dir });
+    this.fill(this.voxels, { ...shared, uWet: s.rain, uSnow: s.snow, uTime: time % 1000, uHeight: vox.nz, uBase: vox.ground, uSunDir: sun.dir });
     this.solids.draw(this.boxes, shared);
     this.puffs.draw(puffs, shared);
 

@@ -22,7 +22,7 @@ export class Mirror {
 
   /** Comes to a ground: the one it opens on, or another. */
   open({ ground: g, news }) {
-    const w = new World({ w: g.w, h: g.h, seed: 0 }), { vox } = w;
+    const w = new World({ x: g.x, y: g.y, w: g.w, h: g.h, seed: 0 }), { vox } = w;
     Object.assign(w, { ground: g.ground, roof: g.roof, sky: g.sky, stains: g.stains });
     Object.assign(vox, g.vox);
     w.nav = new Nav(vox, g.nav);

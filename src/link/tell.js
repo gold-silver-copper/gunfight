@@ -37,7 +37,7 @@ export class Teller {
     const store = new Uint8Array(Math.ceil(v.used * 1.25 + 1024) * 512);
     store.set(v.store.subarray(0, v.used * 512));
     return {
-      w: w.w, h: w.h, ground: w.ground.slice(), roof: w.roof.slice(), sky: w.sky, stains: w.stains, stores: w.stores.map((i) => i.id),
+      x: w.x, y: w.y, w: w.w, h: w.h, ground: w.ground.slice(), roof: w.roof.slice(), sky: w.sky, stains: w.stains, stores: w.stores.map((i) => i.id),
       vox: { index: v.index.slice(), store, used: v.used, free: v.free }, nav: { fine: n.fine.slice(), level: n.level.slice(), way: n.way.slice() },
     };
   }
