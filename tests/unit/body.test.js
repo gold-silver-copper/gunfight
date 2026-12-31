@@ -39,6 +39,7 @@ test('one long rest leaves a body as many short ones do', () => {
 
 test('the player and anyone else get the same body from the same events', () => {
   const { w, me, run } = field(), other = w.add({ team: 'others', x: 10, y: 30 }), two = [me, other];
+  assert.deepEqual(stores(me), fresh());
   const mates = two.map((p) => w.add({ team: p.team, x: p.x + 3, y: p.y }));
   const moved = (what) => {
     near(me, other, what);

@@ -48,11 +48,10 @@ export function after(p, dt) {
 /** One step of a body, running or not. */
 export function live(p, dt, runs) {
   const now = after(p, dt);
-  if (runs) {
-    now.stamina = Math.max(0, p.stamina - dt / (SPRINT_S * lerp(0.35, 1, use(p, 'lung'))));
-    now.tired = Math.min(1, now.tired + (dt * (1 + p.load / 30)) / RUN_OUT_S);
-  }
-  Object.assign(p, now);
+  p.suppressed = now.suppressed;
+  p.shock = now.shock;
+  p.stamina = runs ? Math.max(0, p.stamina - dt / (SPRINT_S * lerp(0.35, 1, use(p, 'lung')))) : now.stamina;
+  p.tired = runs ? Math.min(1, now.tired + (dt * (1 + p.load / 30)) / RUN_OUT_S) : now.tired;
 }
 
 export function frighten(p, much) {

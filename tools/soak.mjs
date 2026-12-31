@@ -9,7 +9,6 @@ const [where = '.', seconds = '360', seeds = '1,2,3,7,9'] = process.argv.slice(2
 const tree = pathToFileURL(`${resolve(where)}/`), load = (path) => import(new URL(path, tree));
 const { QuickFight } = await load('src/modes/quick.js');
 const { adopt, lead } = await load('src/modes/auto.js');
-const { fresh } = await load('src/sim/body.js');
 const { fighting } = await load('src/sim/world.js');
 const WINDOW = 30 * 60;
 
@@ -19,8 +18,8 @@ for (const seed of seeds.split(',').map(Number)) {
   adopt(s);
   let theirs = 0, was = new Map();
   for (let k = 1; k <= seconds * 60; k++) {
-    // Whole again each step, and the holds never all taken, so it goes on.
-    Object.assign(me, { hp: 100, wounds: [], state: 'up', ...fresh() });
+    // Whole again each step, and the holds never all taken, so it goes on. Fear is left to them, so that they still duck.
+    Object.assign(me, { hp: 100, wounds: [], shock: 0, stamina: 1, tired: 0, state: 'up' });
     s.over = null;
     lead(s);
     w.view = { x: me.x, y: me.y, hw: 16, hh: 10 };

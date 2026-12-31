@@ -6,7 +6,7 @@ import { LOW, RADIUS, SHUT } from './nav.js';
 import { slideDoors } from './doors.js';
 import { STEP_DB } from './materials.js';
 import { jolt, pose } from './pose.js';
-import { fresh, legs, live, swiftness } from './body.js';
+import { legs, live, swiftness } from './body.js';
 
 export const PARTS = [
   'head', 'torso', 'pelvis', 'upperArmL', 'forearmL', 'handL', 'upperArmR', 'forearmR', 'handR',
@@ -30,7 +30,9 @@ export const DOWN_HP = 20;
 export function makePerson(world, { team, x, y, face = 0, name = '', look = {} }) {
   const p = {
     id: world.nextId++, team, name, look, x, y, z: 0, vx: 0, vy: 0, face, aimX: x + Math.cos(face), aimY: y + Math.sin(face), aimZ: null,
-    speed: 0, stride: 0, phase: 0, step: 0, crouch: 0, stance: 'stand', lean: 0, state: 'up', hp: 100, ...fresh(),
+    speed: 0, stride: 0, phase: 0, step: 0, crouch: 0, stance: 'stand', lean: 0, state: 'up', hp: 100,
+    // As `fresh` in body.js, by name: a spread here would make everyone slow to read.
+    suppressed: 0, stamina: 1, shock: 0, tired: 0,
     wounds: [], limbs: { armL: 0, armR: 0, legL: 0, legR: 0, lung: 0 }, deaf: 0, flinch: 0, rock: { x: 0, y: 0, vx: 0, vy: 0 }, stoop: 0, settled: 0,
     shoveX: 0, shoveY: 0, stagger: 0, kick: 0, kickHit: false, melee: 0, vault: null, aimP: 0, recoil: { p: 0, y: 0, vp: 0, vy: 0, back: 0 },
     swayT: 0, ready: 1, reachIn: 0, intent: idle(), hands: null, slots: [null, null, null], quick: [null, null, null, null, null, null, null],
