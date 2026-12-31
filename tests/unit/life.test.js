@@ -39,7 +39,7 @@ test('while one stands still the land goes on, and nobody is lost or in two plac
     const least = {};
     const falls = life.set.bind(life);
     life.set = (...a) => { if (a[3]) fell++; return falls(...a); };
-    for (let k = 0; k < 4 * 3600 * 2; k++) {
+    for (let k = 0; k < 12 * 3600 * 2; k++) {
       life.step(0.5);
       s.meet(Infinity);
       most = Math.max(most, life.away.length);
@@ -53,7 +53,7 @@ test('while one stands still the land goes on, and nobody is lost or in two plac
       assert.equal(new Set(now).size, now.length, `someone is in two places, seed ${seed}, ${k / 2} s`);
     }
     const after = census(s).filter(([, a]) => a).length, held = life.towns.map((q) => life.holder(q.n));
-    t.diagnostic(`LIFE ${seed}: four hours, ${alive} to ${after} alive, ${fell} fell out of sight, ${most} parties at once, ${[...kinds].join(' ')}; ${turned} towns changed hands, fewest held ${JSON.stringify(least)}; held by ${s.holds.slice(0, 6).join(' ')}, then ${held.join(' ')}`);
+    t.diagnostic(`LIFE ${seed}: twelve hours, ${alive} to ${after} alive, ${fell} fell out of sight, ${most} parties at once, ${[...kinds].join(' ')}; ${turned} towns changed hands, fewest held ${JSON.stringify(least)}; held by ${s.holds.slice(0, 6).join(' ')}, then ${held.join(' ')}`);
     changes += turned;
     assert.ok(most > 1 && fell > 0, 'nothing went on');
     // None of them were stepped in the window, so every loss was counted.

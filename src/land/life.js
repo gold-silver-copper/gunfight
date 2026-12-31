@@ -19,7 +19,7 @@ const SENDS = [60, 150], COMES = 240;
 /** How long the dead lie where nobody has seen them (s). */
 const LIE = 1800;
 /** What walls are worth to a garrison, how many go on a raid, and how many must stay behind. */
-const WALLS = 1.25, RAID = [8, 24], STAY = 8;
+const WALLS = 1.25, RAID = [8, 32], STAY = 8;
 /** Numbers for those of the places, and for those who come from elsewhere. */
 const PEOPLE = 1000, NEW = 100000;
 
@@ -124,7 +124,7 @@ export class Life {
   send(t) {
     const team = this.holder(t.n), { world, land } = this.walk;
     if (!team) return;
-    const what = this.rng.weighted(t.roads.flatMap((r) => (this.holder(r.to) === team ? [[['visit', r], 3], [['patrol', r], 1]] : [[['patrol', r], 3], [['raid', r], this.weaker(t.n, r.to) ? 3 : 0.2]])));
+    const what = this.rng.weighted(t.roads.flatMap((r) => (this.holder(r.to) === team ? [[['visit', r], 3], [['patrol', r], 1]] : [[['patrol', r], 3], [['raid', r], this.weaker(t.n, r.to) ? 9 : 0.2]])));
     const [kind, { to, line }] = what, trip = { id: this.names++, kind, n: t.n, to, d: 0, line: kind === 'patrol' ? this.beat(line) : line };
     if (this.open(land.places[t.n])) {
       const fit = (p) => p && able(p) && p !== world.player && p.team === team && p.home === t.n && !bleeding(p) && !this.trips.has(p.id);
