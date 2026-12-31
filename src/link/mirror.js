@@ -5,6 +5,7 @@
 import { put } from '../sim/items.js';
 import { Nav } from '../sim/nav.js';
 import { PARTS, idle } from '../sim/people.js';
+import { apply } from '../sim/window.js';
 import { World } from '../sim/world.js';
 
 export class Mirror {
@@ -26,6 +27,7 @@ export class Mirror {
     Object.assign(w, { ground: g.ground, roof: g.roof, sky: g.sky, stains: g.stains });
     Object.assign(vox, g.vox);
     w.nav = new Nav(vox, g.nav);
+    w.paint = [];
     this.world = w;
     this.doors = new Map();
     this.take(news);
@@ -42,6 +44,7 @@ export class Mirror {
     if (n.sky) w.sky = n.sky;
     w.notes.push(...notes);
     for (const e of events) if (e.kind === 'stain') w.stains.push({ ...e, kind: e.mark });
+    if (n.changes) for (const change of n.changes) apply(w, change);
     this.takeBricks(n.bricks);
     w.vox.edits = n.edits;
     for (const d of n.doors) {

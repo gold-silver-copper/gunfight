@@ -32,6 +32,7 @@ export class Teller {
   ground() {
     const w = this.world, v = w.vox, n = w.nav;
     v.dirty.clear();
+    if (w.source) w.changes = [];
     this.last.sky = w.sky;
     // With room for more, so the first hole does not make the page copy it all.
     const store = new Uint8Array(Math.ceil(v.used * 1.25 + 1024) * 512);
@@ -58,7 +59,7 @@ export class Teller {
     return {
       steps: w.steps, time: w.time, shots: w.shots, sightVersion: w.sightVersion, edits: w.vox.edits, mySight: w.mySight, notes: w.notes.splice(0), events: w.events, sounds: w.sounds,
       sky: this.news('sky', w.sky) ? w.sky : null,
-      bricks: this.tellBricks(), items: this.tellItems(), people: this.tellPeople(), doors: this.tellDoors(), lamps: this.tellLamps(), pieces: this.tellPieces(),
+      changes: w.changes?.splice(0), bricks: this.tellBricks(), items: this.tellItems(), people: this.tellPeople(), doors: this.tellDoors(), lamps: this.tellLamps(), pieces: this.tellPieces(),
       thrown: w.thrown.map((t) => ({ id: t.id, item: t.item.id, x: t.x, y: t.y, z: t.z, spin: t.spin })),
       smokes: this.news('smokes', w.smokes.length) | this.news('smoke', smoke) ? w.smokes : null, fuel: this.news('fuel', fuel) ? [...w.fuel.values()] : null,
     };

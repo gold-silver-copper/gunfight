@@ -11,7 +11,7 @@ import { ITEMS } from '../data/catalogue.js';
 /** Changes whenever an item is added, dropped or changed. */
 export const CONTENT = hash(...[...ITEMS.values()].map((d) => JSON.stringify(d)));
 
-const SKIP = new Set(['nav', 'onInteract', 'probe', 'vox', 'rng', 'events', 'sounds']);
+const SKIP = new Set(['source', 'changes', 'moving', 'paint', 'nav', 'onInteract', 'probe', 'vox', 'rng', 'events', 'sounds']);
 
 /** The moving part of a world, for grounds whose matter is kept separately. */
 export function packState(world) {

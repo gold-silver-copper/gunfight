@@ -112,6 +112,7 @@ export class Renderer {
     const { gl } = this;
     for (const t of ['roofTex', 'marksTex', 'floorTex', 'indexTex', 'brickTex']) if (this[t]) { gl.deleteTexture(this[t]); this[t] = null; }
     this.of = world;
+    world.paint = [];
     const v = world.vox;
     if (Math.max(v.bx, v.by) > gl.getParameter(gl.MAX_3D_TEXTURE_SIZE)) throw new RangeError('Ground exceeds the 3D texture limit');
     this.indexTex = texture(gl, gl.TEXTURE_3D);
@@ -179,6 +180,30 @@ export class Renderer {
     }
   }
 
+  /** A strip arrives in short boxes, each contiguous in the ring. */
+  sendBox(world, { x, y, w, h, slots }) {
+    const { gl } = this, v = world.vox;
+    x &= v.mx; y &= v.my;
+    gl.bindTexture(gl.TEXTURE_3D, this.indexTex);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, v.bx);
+    gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, v.by);
+    gl.texSubImage3D(gl.TEXTURE_3D, 0, x, y, 0, w, h, v.bz, gl.RED_INTEGER, gl.INT, v.index, x + y * v.bx);
+    gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, 0);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, world.gw);
+    for (const [tex, data] of [[this.floorTex, world.ground], [this.roofTex, world.roof]]) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x * 2, y * 2, w * 2, h * 2, gl.RED_INTEGER, gl.UNSIGNED_BYTE, data, (x + y * world.gw) * 2);
+    }
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+    gl.bindTexture(gl.TEXTURE_3D, this.brickTex);
+    for (const s of slots) gl.texSubImage3D(gl.TEXTURE_3D, 0, (s & 63) * 8, ((s >> 6) & 31) * 8, (s >> 11) * 8, 8, 8, 8, gl.RED_INTEGER, gl.UNSIGNED_BYTE, v.store, s * 512);
+    for (let j = y * 4; j < (y + h) * 4; j++) {
+      const at = (x * 4 + j * this.marks.w) * 4;
+      this.marks.data.fill(0, at, at + w * 16);
+    }
+    this.sendPart(this.marksTex, this.marks, [x * 4, y * 4, (x + w) * 4 - 1, (y + h) * 4 - 1]);
+  }
+
   /** Sends one rectangle of a picture kept in memory. */
   sendPart(tex, from, [x0, y0, x1, y1]) {
     const { gl } = this;
@@ -196,6 +221,11 @@ export class Renderer {
   follow(world) {
     const { dirty } = world.vox;
     this.stats.painted = dirty.size;
+    if (world.paint.length) {
+      if (world.vox.used > this.slabs * 2048) this.sendBricks(world.vox);
+      for (const box of world.paint) this.sendBox(world, box);
+      world.paint.length = 0;
+    }
     if (dirty.size > 0) {
       this.sendSome(world.vox);
       dirty.clear();

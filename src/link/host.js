@@ -164,6 +164,7 @@ function handed(out) {
   const g = out.ground, of = [g?.ground, g?.roof, g?.vox.index, g?.vox.store, g?.nav.fine, g?.nav.level, g?.nav.way];
   for (const n of [out.news, ...(Array.isArray(out.news) ? out.news : [])]) {
     const t = n?.news?.steps === undefined ? null : n.news;
+    if (t?.changes) for (const { box } of t.changes) if (box) of.push(box.cells, box.index, box.ground, box.roof);
     if (t) of.push(t.people.parts, t.bricks?.at, t.bricks?.is, t.bricks?.cells);
   }
   return of.filter(Boolean).map((a) => a.buffer);

@@ -5,6 +5,7 @@ import { apart, clamp } from '../core/math.js';
 import { Rng } from '../core/rng.js';
 import { BREAK, GROUND, MAT, MATERIALS, OPAQUE } from './materials.js';
 import { Voxels } from './voxels.js';
+import { load, slide } from './window.js';
 import { Nav } from './nav.js';
 import { makePerson, settleBody, walk } from './people.js';
 import { pose } from './pose.js';
@@ -79,6 +80,23 @@ export class World {
     this.onInteract = null;
     /** Called with each stage's name as it ends, when something measures. */
     this.probe = null;
+  }
+
+  /** Lay the first tiles before ready(). False while the source is fetching. */
+  load(source) {
+    return load(this, source);
+  }
+
+  /** Move one tile along either axis. Retire distant actors first. */
+  slide(dx, dy) {
+    return slide(this, dx, dy);
+  }
+
+  /** One slice per step. True when the whole new strip is open. */
+  advance() {
+    if (this.moving && !this.moving.next().done) return false;
+    this.moving = null;
+    return true;
   }
 
   /** Reads the walking grid once the matter is laid. */
