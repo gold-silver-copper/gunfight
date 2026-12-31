@@ -56,7 +56,7 @@ test('the words for given loads match weight and countable guns give numbers', (
 
   const brk = arm(w, me, 'gun.coot');
   brk.gun.rounds = [[brk.ammo.id, 1]];
-  assert.deepEqual(gunCheck(brk.gun), { countable: true, n: 1, max: 2, hasFeed: true, feel: 'nearly empty', chamber: null, belt: false });
+  assert.deepEqual(gunCheck(brk.gun), { countable: true, n: 1, max: 2, hasFeed: true, feel: 'about half', chamber: null, belt: false });
 });
 
 test('a check takes its time, is slower with a hurt arm, is broken off by firing, and is heard by someone near', () => {
