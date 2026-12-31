@@ -6,7 +6,9 @@ import { ARCHETYPES } from '../data/minds.js';
 import { CLASSES } from '../data/guns.js';
 import { spec } from '../data/catalogue.js';
 import { MATERIALS } from './materials.js';
-import { CELL, LOW, OPEN } from './nav.js';
+import { CELL, LOW, OPEN, SHUT } from './nav.js';
+import { RES } from './voxels.js';
+import { thingAt } from './things.js';
 import { use } from './body.js';
 import { eyeHeight, gunHeight } from './people.js';
 import { canReload, heldGun, loaded } from './weapon.js';
@@ -20,6 +22,10 @@ const EVERY = 4, STEP = EVERY / 60;
 /** Cells looked at for a way out of sight, and for any way across the ground. */
 const SLY = 9000, FAR = 60000;
 const NOTICE = 0.75, ALERT_NOTICE = 0.35, ACQUIRE = 0.5, SURPRISED = 1.5, FORGET = 25, LOOK_ROUND = 5, ALERT_FOR = 35;
+/** For how long a door found blocked is remembered (s), and how far round is gone sooner than through it: cells for each of its own. */
+const BLOCKED = 60, ROUND = 30;
+/** What a cell costs that has to be cleared first. */
+const THROUGH = 40;
 /** One with a shotgun who sees someone within so far (m) racks it first, which takes so long (s). */
 const RACKED = 14, RACKING = 0.35;
 
@@ -864,6 +870,52 @@ function grope(world, p, x, y) {
   i.vault = true;
 }
 
+/** The middles of the doors someone has found blocked. */
+const blockedDoors = (world, m) => world.doors.filter((d) => !d.gone && world.time - (m.blocked?.[d.id] ?? -Infinity) < BLOCKED).map((d) => along(d, 0.5));
+
+/** What has been shoved about that someone knows nothing of: not found in their way, nor seen from where they stand now. */
+function unknown(world, p, m) {
+  return (world.things ?? []).filter((t) => {
+    if (!t.moved || m.knows?.[t.id]) return false;
+    const x = (t.x0 + t.x1) / 2 / RES, y = (t.y0 + t.y1) / 2 / RES;
+    if (Math.hypot(x - p.x, y - p.y) > 10 || !world.clearLine(p.x, p.y, p.z + eyeHeight(p), x, y, (t.z1 - world.vox.ground) / RES + 0.1)) return true;
+    (m.knows ??= {})[t.id] = true;
+    return false;
+  });
+}
+
+/**
+ * At a door that will not open, or at what somebody put in the way. The first
+ * time they learn of the door and look for another way; there again, there is
+ * none, and it is kicked until it gives. Returns whether they are at that.
+ */
+function forces(world, p, m, dx, dy) {
+  const before = (q) => apart(q, p) < 1.1 && (q.x - p.x) * dx + (q.y - p.y) * dy > 0.1;
+  const d = world.doors.find((l) => !l.gone && l.held && before(along(l, 0.5)));
+  let at = d && along(d, 0.5);
+  if (d && !(world.time - (m.blocked?.[d.id] ?? -Infinity) < BLOCKED)) {
+    (m.blocked ??= {})[d.id] = world.time;
+    if (d.behind !== null) (m.knows ??= {})[d.behind] = true;
+    m.path = null;
+    return true;
+  }
+  if (!d) {
+    at = { x: p.x + dx * 0.6, y: p.y + dy * 0.6 };
+    const t = thingAt(world, at.x, at.y);
+    if (!t?.moved || world.nav.fineAt(at.x, at.y) !== SHUT) return false;
+    if (!m.knows?.[t.id]) {
+      (m.knows ??= {})[t.id] = true;
+      m.path = null;
+      return true;
+    }
+  }
+  m.went = null;
+  face(p, at.x, at.y);
+  p.intent.stance = 'stand';
+  if (p.kick === 0 && !p.intent.act && Math.abs(turn(p.face, Math.atan2(at.y - p.y, at.x - p.x))) < 0.5) p.intent.act = { do: 'kick' };
+  return true;
+}
+
 /** Walks a route to a place, looking where it goes if nothing else holds the eye. */
 function go(world, p, m, x, y, pace, shun = null) {
   const i = p.intent;
@@ -897,9 +949,12 @@ function go(world, p, m, x, y, pace, shun = null) {
         return world.vox.clear(cx, cy, 1.4, shun.x, shun.y, 1.4) ? 5 : 0;
       };
     }
-    const vault = use(p, 'legL') < 0.4 ? 60 : 5;
-    // Out of sight if there is such a way, by any way if not.
-    m.path = (price && world.nav.route(p.x, p.y, x, y, { price, most: SLY, vault })) || world.nav.route(p.x, p.y, x, y, { most: FAR, vault });
+    const vault = use(p, 'legL') < 0.4 ? 60 : 5, { nav } = world;
+    // What they know nothing of is not there.
+    const news = unknown(world, p, m), route = (more) => nav.route(p.x, p.y, x, y, { most: FAR, vault, soft: news.length > 0 ? (a, b) => (nav.openBut(a, b, news) ? 0 : null) : null, ...more });
+    const moved = world.things?.filter((t) => t.moved) ?? [], shut = blockedDoors(world, m), round = shut.length > 0 ? (a, b) => (shut.some((q) => Math.hypot((a + 0.5) / CELL - q.x, (b + 0.5) / CELL - q.y) < 0.7) ? ROUND : 0) : null;
+    // Out of sight if there is such a way, by any way if not, and at the last through what was put in it.
+    m.path = (price && route({ price: round ? (a, b) => price(a, b) + round(a, b) : price, most: SLY })) || route({ price: round }) || (moved.length > 0 ? route({ price: round, soft: (a, b) => (nav.openBut(a, b, moved) ? THROUGH : null) }) : null);
     m.leg = 0;
     if (!m.path) {
       m.pathAt = world.time + 1;
@@ -922,6 +977,7 @@ function go(world, p, m, x, y, pace, shun = null) {
   let dx = w[0] - p.x, dy = w[1] - p.y;
   const l = Math.hypot(dx, dy) || 1;
   dx /= l; dy /= l;
+  if (p.speed < 0.3 && forces(world, p, m, dx, dy)) return;
   if (p.speed < 0.3) m.stuck += STEP;
   else m.stuck = 0;
   if (world.time < m.backOff) {

@@ -7,6 +7,7 @@ import { Days } from '../modes/days.js';
 import { QuickFight, Sandbox } from '../modes/quick.js';
 import { Roam } from '../region/play.js';
 import { explode } from '../sim/blasts.js';
+import { grips } from '../sim/grip.js';
 import { split, unload } from '../sim/items.js';
 import { bindQuick } from '../sim/loadout.js';
 import { hidden } from '../sim/sight.js';
@@ -82,7 +83,7 @@ export class Host {
   /** What the page is told after a step, or after anything that may change something. */
   tell(whole = !this.session.begun) {
     const s = this.session, { over, begun, clock, floor, met, ending } = s;
-    const facts = { over, begun, clock, floor, met, ending, holds: s.g.holds?.map(({ title, hold: { role, x, y, taken } }) => ({ title, role, x, y, taken })), radio: !!s.world.radio?.on, dark: hidden(s.world, s.me) };
+    const facts = { over, begun, clock, floor, met, ending, holds: s.g.holds?.map(({ title, hold: { role, x, y, taken } }) => ({ title, role, x, y, taken })), radio: !!s.world.radio?.on, dark: hidden(s.world, s.me), grips: grips(s.world, s.me) };
     if (s.chart) Object.assign(facts, { chart: s.chart, canRest: s.canRest, hour: s.hour, bleeding: s.me.wounds.some((q) => q.open && !q.tied) });
     if (whole) Object.assign(facts, { kind: s.kind, options: s.options, short: s.short, day: s.day, practice: s.practice, seed: s.seed, today: s.today && { building: s.today.building }, g: places(s.g) });
     if (whole || over) Object.assign(facts, { log: s.log, posts: s.posts });

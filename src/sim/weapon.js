@@ -7,10 +7,12 @@ import { ITEMS, spec } from '../data/catalogue.js';
 import { addRound, canReach, chamberless, count, dropAt, giveRounds, has, hold, move, put, refresh, sling, stow, takeRound } from './items.js';
 import { apply, hurt, inspectBody, treats } from './health.js';
 import { arms, legs, slowness, tremble, unsteady } from './body.js';
-import { eyeHeight, gunHeight } from './people.js';
+import { eyeHeight, flat, gunHeight } from './people.js';
+import { letGo, take, within } from './grip.js';
 import { launch } from './rounds.js';
 import { release } from './blasts.js';
 import { strike } from './matter.js';
+import { boot, thingAt } from './things.js';
 import { doorTask, hitDoor, nearestDoor, sideOf, swing } from './doors.js';
 
 const HANDGUN = (d) => d.cls === 'pistol' || d.cls === 'revolver';
@@ -55,6 +57,9 @@ export function loaded(gun) {
 }
 const fouling = (gun) => 1 - gun.clean;
 
+/** Whether the gun is laid on the ground: flat, still, and of one's own will. */
+const grounded = (p) => p.state === 'up' && flat(p) && p.speed < 0.2 && !(p.toppled > 0);
+
 /** How far the muzzle wanders (rad), the player's crosshair and all. */
 export function wobble(p) {
   const gun = heldGun(p);
@@ -65,6 +70,7 @@ export function wobble(p) {
   a *= unsteady(p);
   const heft = !d ? 0 : HANDGUN(d) || d.cls === 'smg' ? 0.15 : d.cls === 'carbine' || d.cls === 'rifle' ? 0.55 : 1;
   a += arms(p) * (0.018 + 0.025 * heft) + tremble(p);
+  if (grounded(p)) a *= 0.4;
   if (p.state === 'down') a += 0.035 + 0.06 * Math.min(1, p.speed);
   return a;
 }
@@ -146,7 +152,8 @@ function trigger(world, p, dt) {
   if (!item) {
     if (pull && !p.pulled && !p.task) {
       p.pulled = true;
-      if (!p.hands) begin(world, p, { do: 'melee' });
+      if (p.grip) letGo(world, p);
+      else begin(world, p, { do: 'melee' });
     }
     return;
   }
@@ -236,7 +243,7 @@ function fire(world, p, gun, d, ammoId) {
   const crouched = p.crouch > 0.6;
   let c = (crouched ? 0.76 : 1) * (1 + 0.12 * Math.min(3.5, p.speed)) * f.recoil * (1 + 0.65 * arms(p));
   if (f.rest < 1 && crouched && p.speed < 0.2) c *= 0.6;
-  if (p.crouch > 1.2) c *= 1.3;
+  if (flat(p)) c *= grounded(p) ? 0.6 : 1.3;
   const climb = 1.9 * v * c * (HANDGUN(d) ? 0.55 : 1);
   p.recoil.vp += climb;
   p.recoil.vy += climb * 0.5 * world.rng.range(-1, 1);
@@ -247,6 +254,11 @@ function fire(world, p, gun, d, ammoId) {
 export function begin(world, p, a) {
   const gun = heldGun(p), item = p.hands;
   if (p.vault) return;
+  // Both hands are on what is held on to: anything else lets it go first.
+  if (p.grip && a.do !== 'torch') {
+    letGo(world, p);
+    if (a.do !== 'slot') return;
+  }
   if (p.task?.kind === 'check' || p.task?.kind === 'inspect') {
     if (a.do === p.task.kind) return;
     p.task = null;
@@ -282,18 +294,21 @@ export function begin(world, p, a) {
       world.interact(p);
       break;
     case 'kick':
-      if (p.kick > 0 || p.state !== 'up' || legs(p) < 0.3) return;
+      if (p.kick > 0 || p.state !== 'up' || flat(p) || legs(p) < 0.3) return;
       p.task = null;
       p.kick = 0.8;
       p.kickHit = false;
       break;
     case 'melee':
-      if (p.melee > 0 || p.state !== 'up' || p.stamina < 0.05) return;
+      if (p.melee > 0 || p.state !== 'up' || flat(p) || p.stamina < 0.05) return;
       p.task = null;
       p.melee = 0.45;
       p.meleeHit = false;
       p.stamina = Math.max(0, p.stamina - 0.07);
       world.sound(p, 'whoosh', 1.2);
+      break;
+    case 'grip':
+      if (within(world, p)) p.task = { kind: 'grip', t: 0, time: 0.5, slow: 0.4 };
       break;
     case 'throw':
       if (item) p.task = { kind: 'toss', item, t: 0, time: 0.12 };
@@ -450,6 +465,11 @@ function task(world, p, dt) {
       putAway(world, p);
       hold(world, p, it);
       break;
+    case 'grip':
+      if (heldGun(p)) p.lastGun = p.hands;
+      putAway(world, p);
+      take(world, p);
+      break;
     case 'rig':
       put(it, { at: 'door', in: door, side: sideOf(door, p), armed: world.time + 1.5, lost: door.lost, setter: p.id });
       rearm(world, p);
@@ -460,7 +480,7 @@ function task(world, p, dt) {
       hold(world, p, it);
       break;
     case 'cook':
-      release(world, p, it, { live: true, low: p.state === 'down' });
+      release(world, p, it, { live: true, low: flat(p) });
       rearm(world, p);
       break;
     case 'toss':
@@ -553,8 +573,8 @@ function draw(world, p, n) {
   world.sound(p, 'cloth', 1);
 }
 
-/** After a throw, the gun last held comes back to hand. */
-function rearm(world, p) {
+/** After a throw, or letting go of something, the gun last held comes back to hand. */
+export function rearm(world, p) {
   const n = p.slots.findIndex((i) => i && i === p.lastGun);
   const k = n >= 0 ? n : p.slots.findIndex(Boolean);
   if (k >= 0) p.task = { kind: 'draw', n: k, t: 0, time: 0.5 };
@@ -594,10 +614,13 @@ function kicking(world, p, dt) {
     const x = p.x + c * (still.t + 0.02), y = p.y + s * (still.t + 0.02);
     world.emit({ kind: 'kick', x, y, z, by: p.id, m: still.m, db: 100 });
     strike(world, x, y, z, 294, [c * 3, s * 3, 0], 0.2);
+    boot(world, thingAt(world, x, y), c, s);
   } else if (leaf) {
     const d = leaf.door;
     swing(world, d, -sideOf(d, p) * (d.kind === 'heavy' ? 3.4 : 6), p.id);
-    if (d.kind !== 'heavy') hitDoor(world, d, leaf.i, leaf.k, 200, p.id);
+    // A leaf that cannot swing takes all of the kick, and passes it on to what holds it.
+    if (d.kind !== 'heavy') hitDoor(world, d, leaf.i, leaf.k, d.held ? 800 : 200, p.id);
+    if (d.held && d.behind !== null) boot(world, world.things[d.behind], c, s);
     world.emit({ kind: 'kick', x: d.x, y: d.y, z, by: p.id, m: d.m, db: 105 });
     // Whoever stands behind the leaf is caught by it.
     for (const o of world.people) if (o !== p && o.state === 'up' && Math.hypot(o.x - p.x - c * 1.3, o.y - p.y - s * 1.3) < 0.8) o.stagger = 0.7;

@@ -6,7 +6,8 @@ import { LOW, RADIUS, SHUT } from './nav.js';
 import { slideDoors } from './doors.js';
 import { STEP_DB } from './materials.js';
 import { jolt, pose } from './pose.js';
-import { legs, live, swiftness } from './body.js';
+import { heave, legs, live, strive, swiftness } from './body.js';
+import { bring, haul } from './grip.js';
 
 export const PARTS = [
   'head', 'torso', 'pelvis', 'upperArmL', 'forearmL', 'handL', 'upperArmR', 'forearmR', 'handR',
@@ -26,6 +27,10 @@ export const ZONE_OF = [
 
 export const PACE = { creep: 1.3, walk: 3, run: 6 };
 export const DOWN_HP = 20;
+/** How far down flat on the ground is, a knee being 1. */
+const FLAT = 1.6;
+/** Whether someone is as good as flat, by choice or not. */
+export const flat = (p) => p.crouch > 1.3;
 
 export function makePerson(world, { team, x, y, face = 0, name = '', look = {} }) {
   const p = {
@@ -37,7 +42,7 @@ export function makePerson(world, { team, x, y, face = 0, name = '', look = {} }
     shoveX: 0, shoveY: 0, stagger: 0, kick: 0, kickHit: false, melee: 0, vault: null, aimP: 0, recoil: { p: 0, y: 0, vp: 0, vy: 0, back: 0 },
     swayT: 0, ready: 1, reachIn: 0, intent: idle(), hands: null, slots: [null, null, null], quick: [null, null, null, null, null, null, null],
     worn: {}, held: null, torch: false, load: 0, parts: PARTS.map(() => ({ a: [0, 0, 0], b: [0, 0, 0], r: 0 })), hold: null, task: null,
-    ragdoll: null, killedBy: null, surrendered: false, firedAt: -99, vis: 0,
+    ragdoll: null, killedBy: null, grip: null, surrendered: false, firedAt: -99, vis: 0,
   };
   p.z = world.nav.levelAt(x, y);
   pose(world, p);
@@ -61,8 +66,9 @@ export function topple(p, seconds, low) {
 export function topSpeed(p, pace) {
   if (p.state === 'down') return 0.45;
   let s = PACE[pace] ?? PACE.walk;
-  if (pace === 'run' && (p.stamina <= 0 || legs(p) < 0.55)) s = PACE.walk;
+  if (pace === 'run' && (p.grip || p.stamina <= 0 || legs(p) < 0.55)) s = PACE.walk;
   s *= swiftness(p);
+  if (p.grip) s *= heave(p, p.grip.kg);
   if (p.crouch > 0.3) s *= lerp(1, 0.5, p.crouch);
   if (p.flinch > 0) s *= 0.5;
   if (p.kick > 0) s *= 0.2;
@@ -79,24 +85,26 @@ export function walk(world, p, dt) {
   p.aimX = i.aimX;
   p.aimY = i.aimY;
   p.aimZ = i.aimZ;
-  const down = p.state === 'down', running = i.pace === 'run' && !down;
-  live(p, dt, running && (i.walkX !== 0 || i.walkY !== 0) && Math.hypot(p.vx, p.vy) > PACE.walk * swiftness(p) + 0.1);
+  const down = p.state === 'down', lies = down || i.stance === 'prone', running = i.pace === 'run' && !lies && !p.grip;
+  const goes = i.walkX !== 0 || i.walkY !== 0;
+  live(p, dt, p.grip ? (goes ? strive(p.grip.kg) : 0) : running && goes && Math.hypot(p.vx, p.vy) > PACE.walk * swiftness(p) + 0.1 ? 1 : 0);
   if (p.vault) return vaulting(world, p, dt);
 
   p.stance = i.stance;
   // To the ground and up from it goes by way of the knees, and takes longer.
   const falls = p.toppled > 0;
   if (falls) p.toppled -= dt;
-  p.crouch = toward(p.crouch, down ? 1.6 : Math.max(falls ? p.sinks : 0, i.stance === 'crouch' ? 1 : 0), dt * (falls ? 6 : p.crouch > 1 || down ? 2.4 : 4.5));
-  const want = Math.atan2(p.aimY - p.y, p.aimX - p.x);
+  p.crouch = toward(p.crouch, down ? FLAT : Math.max(falls ? p.sinks : 0, { crouch: 1, prone: FLAT }[i.stance] ?? 0), dt * (falls ? 6 : down ? 2.4 : p.crouch > 1 ? 1.2 : 4.5));
+  // With hands on a thing they face it, wherever they look.
+  const want = p.grip?.yaw ?? Math.atan2(p.aimY - p.y, p.aimX - p.x);
   // A heavy load and long guns turn slower.
-  const rate = (down ? 2.2 : 11 - p.load * 0.07) * (p.stagger > 0 ? 0.35 : 1);
+  const rate = (lies ? 2.2 : 11 - p.load * 0.07) * (p.stagger > 0 ? 0.35 : 1);
   p.face += clamp(turn(p.face, want), -rate * dt, rate * dt);
 
   let top = topSpeed(p, i.pace);
   const len = Math.min(1, Math.hypot(i.walkX, i.walkY));
   // A crawl goes in pulls: reach, drag, rest.
-  if (down) top *= 0.35 + 0.95 * Math.max(0, Math.sin(p.stride * 2.4 + world.time * 3.2));
+  if (lies) top *= 0.35 + 0.95 * Math.max(0, Math.sin(p.stride * 2.4 + world.time * 3.2));
   const gx = len > 0 ? (i.walkX / Math.max(1e-6, Math.hypot(i.walkX, i.walkY))) * top * len : 0;
   const gy = len > 0 ? (i.walkY / Math.max(1e-6, Math.hypot(i.walkX, i.walkY))) * top * len : 0;
   const acc = PACE.run / 0.16;
@@ -106,25 +114,28 @@ export function walk(world, p, dt) {
   p.vy += dvy * k;
 
   // A lean is held only as far as the shoulder has room.
-  const leanTo = down || running ? 0 : clamp(i.lean, -1, 1);
+  const leanTo = lies || running ? 0 : clamp(i.lean, -1, 1);
   const s = Math.sin(p.face), c = Math.cos(p.face);
   const room = world.vox.see(p.x, p.y, p.z + eyeHeight(p), s * leanTo, -c * leanTo, 0, 0.6) / 0.6;
   p.lean = toward(p.lean, leanTo === 0 ? 0 : leanTo * clamp(room - 0.2, 0, 1), dt * 5);
 
   const ox = p.x, oy = p.y;
-  if (i.vault && !down && !falls) startVault(world, p);
+  if (i.vault && !lies && !falls && !p.grip) startVault(world, p);
   if (p.vault) return;
-  move(world, p, (p.vx + p.shoveX) * dt, (p.vy + p.shoveY) * dt);
+  if (p.grip?.thing !== undefined) bring(world, p, dt);
+  else move(world, p, (p.vx + p.shoveX) * dt, (p.vy + p.shoveY) * dt);
   p.shoveX *= Math.exp(-6 * dt);
   p.shoveY *= Math.exp(-6 * dt);
   const went = Math.hypot(p.x - ox, p.y - oy);
   p.speed = went / dt;
   if (went < 1e-5) { p.vx *= 0.5; p.vy *= 0.5; }
   footfalls(world, p, went, down);
+  if (p.grip) haul(world, p);
   p.z += (world.nav.levelAt(p.x, p.y) - p.z) * Math.min(1, dt * 12);
 }
 
-function move(world, p, dx, dy) {
+/** Moves a body on its feet, or one that is towed, round what is in its way. */
+export function move(world, p, dx, dy) {
   // In halves of a body's half width, so nothing thin is stepped through.
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.06));
   for (let k = 0; k < n; k++) {
@@ -176,6 +187,8 @@ function startVault(world, p) {
     const x = p.x + dx * d, y = p.y + dy * d;
     if (world.nav.fineAt(x, y) === SHUT) return;
     if (world.nav.wayAt(x, y) === 0) {
+      // Not through a shut door.
+      if (world.doorBetween(p.x, p.y, x, y)) return;
       p.vault = { ax: p.x, ay: p.y, bx: x, by: y, t: 0, time: 0.45 + 0.25 * (d + p.load / 40) };
       world.emit({ kind: 'vault', x: p.x, y: p.y, z: 0.8, by: p.id, db: 58 });
       return;

@@ -9,6 +9,8 @@ const BODY = ['hp', ...STORES, 'wounds', 'limbs', 'state', 'quick', 'stance', 't
 /** Takes someone and everything on them off a ground. */
 export function depart(from, p, items = from.items.ownedBy(p)) {
   from.people.splice(from.people.indexOf(p), 1);
+  // Nobody takes along what they have hold of.
+  p.grip = null;
   for (const i of items) from.items.list.delete(i.id);
   if (!items.includes(p.lastGun)) p.lastGun = null;
   return items;

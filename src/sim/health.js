@@ -5,6 +5,7 @@ import { ARMOUR } from '../data/gear.js';
 import { spec } from '../data/catalogue.js';
 import { DOWN_HP, ZONES, ZONE_OF, PARTS, rock, topple } from './people.js';
 import { NEAR, ache, frighten } from './body.js';
+import { letGo } from './grip.js';
 import { dropAt } from './items.js';
 import { fallen } from './ragdoll.js';
 
@@ -100,6 +101,7 @@ export function die(world, p, hit = {}) {
   p.hp = 0;
   p.task = null;
   p.torch = false;
+  letGo(world, p);
   p.killedBy = p.lastHit ?? { cause: hit.cause ?? 'blood loss', part: null, at: world.time };
   p.diedAt = world.time;
   if (p.hands) dropAt(world, p.hands, p.x + Math.cos(p.face) * 0.4, p.y + Math.sin(p.face) * 0.4);

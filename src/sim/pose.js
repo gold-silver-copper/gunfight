@@ -128,7 +128,7 @@ function holding(p, d) {
   switch (p.task?.kind) {
     case 'reload': case 'rack': case 'mode': return d?.long ? OPENED : RAISED;
     case 'check': case 'shells': return d?.action === 'break' || d?.action === 'revolver' ? BROKEN : d?.long ? OPENED : RAISED;
-    case 'draw': case 'putAway': case 'take': return SLUNG;
+    case 'draw': case 'putAway': case 'take': case 'grip': return SLUNG;
     case 'treat': case 'load': case 'carry': case 'radio': case 'inspect': return LOWERED;
     default: return p.body.after?.kind === 'cycle' ? CYCLED : AIMED;
   }
@@ -300,7 +300,7 @@ export function pose(world, p, dt = 0) {
       else right = through(q, [[0, grip], [0.3, on(0.04, -0.03, 0.05)], [0.55, on(-0.07, -0.03, 0.05)], [0.75, on(0.04, -0.03, 0.05)], [1, grip]]);
     }
     // The free hand hauls a crawl along; between pulls it stays out.
-    b.pulls = dt === 0 ? 0 : toward(b.pulls, p.state === 'down' && down > 0.6 && p.speed > 0.05 && !does ? 1 : 0, dt * 3);
+    b.pulls = dt === 0 ? 0 : toward(b.pulls, down > 0.6 && p.speed > 0.05 && !does ? 1 : 0, dt * 3);
     if (b.pulls > 0) left = mix(left, at(0.4 + swing * 0.2, 0.22, 0.07 + Math.max(0, Math.cos(p.phase)) * 0.05), smooth(b.pulls));
     if (floor > 0 && !does) left = mix(left, at(0.32, 0.24, 0.07), floor);
     if (use(p, 'armL') < 0.2) left = at(0.02, 0.24, Math.max(0.08, shZ - 0.5));
@@ -312,6 +312,7 @@ export function pose(world, p, dt = 0) {
     b.gun.x = [...SLUNG];
     const hit = p.melee > 0 ? Math.sin((p.melee / 0.45) * Math.PI) * 0.4 : 0, arms = Math.cos(p.phase) * (0.06 + 0.2 * pace) * Math.min(1, p.speed / 1.5);
     const free = (side) => {
+      if (p.grip) return [0.44, side * 0.22, shZ - 0.55];
       if (p.surrendered) return [0.08, side * 0.27, shZ + 0.33];
       if (down > 0.5) return [0.42 + side * swing * 0.18, side * 0.22, 0.07];
       // Swung against the legs, and bent in a run.
@@ -322,6 +323,8 @@ export function pose(world, p, dt = 0) {
     left = real(follow(b.handL, off(lf, ll, Math.max(0.07, lz)), 220, 0.55, dt));
     if (floor > 0) { right = mix(right, at(0.32, -0.24, 0.07), floor); left = mix(left, at(0.32, 0.24, 0.07), floor); }
     if (t && !p.surrendered) left = mix(left, t.target ? [t.target.x, t.target.y, p.z + 1.15] : belt, busy);
+    const held = p.grip?.body !== undefined && world.person(p.grip.body);
+    if (held) left = right = held.ragdoll?.at[p.grip.joint] ?? [held.x, held.y, held.z + 0.6];
     if (b.after?.kind === 'throw') right = mix(at(0.5, 0, shZ + 0.05), right, smooth(b.after.t / AFTER.throw));
   }
   // The shoulders turn against the hips.

@@ -148,6 +148,57 @@ export class Voxels {
     this.fill(ax, ay, az + this.ground, Math.max(ax + 1, lo(x1)), Math.max(ay + 1, lo(y1)), Math.max(az + 1, lo(z1)) + this.ground, m);
   }
 
+  /** Whether there is any matter in a box given in voxels, high ends left out. */
+  any(x0, y0, z0, x1, y1, z1) {
+    for (let z = z0; z < z1; z++) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (this.raw(x, y, z) !== 0) return true;
+    return false;
+  }
+
+  /** The matter in a box within the grid, row by row along x, cracks and all. `into` has rows `wide` long, the first at `at`. */
+  read(x0, y0, z0, x1, y1, z1, into = new Uint8Array((x1 - x0) * (y1 - y0) * (z1 - z0)), wide = x1 - x0, deep = y1 - y0, at = 0) {
+    for (let z = z0; z < z1; z++) for (let y = y0; y < y1; y++) {
+      let o = at + wide * (y - y0 + deep * (z - z0));
+      for (let x = x0; x < x1;) {
+        const n = Math.min(8 - (x & 7), x1 - x), slot = this.index[(x >> 3) + this.bx * ((y >> 3) + this.by * (z >> 3))];
+        const row = slot * 512 + (x & 7) + 8 * ((y & 7) + 8 * (z & 7));
+        for (let k = 0; k < n; k++) into[o + k] = slot > 0 ? this.store[row + k] : -slot;
+        x += n;
+        o += n;
+      }
+    }
+    return into;
+  }
+
+  /** Moves all matter in a box along x or y onto free ground beside it. `cracked` is told where each cracked voxel was. */
+  shift(x0, y0, z0, x1, y1, z1, dx, dy, cracked) {
+    // The box and the strip it comes onto are written as one, the box in its new place.
+    const a = Math.min(x0, x0 + dx), b = Math.min(y0, y0 + dy), c = Math.max(x1, x1 + dx), d = Math.max(y1, y1 + dy), w = c - a, h = d - b;
+    const now = this.read(x0, y0, z0, x1, y1, z1, new Uint8Array(w * h * (z1 - z0)), w, h, x0 + dx - a + w * (y0 + dy - b));
+    for (let i = 0; i < now.length; i++) if (now[i] & CRACK) cracked(a + (i % w) - dx, b + (Math.floor(i / w) % h) - dy, z0 + Math.floor(i / (w * h)));
+    let o = 0;
+    for (let z = z0; z < z1; z++) for (let y = b; y < d; y++) for (let x = a; x < c;) {
+      const n = Math.min(8 - (x & 7), c - x), brick = (x >> 3) + this.bx * ((y >> 3) + this.by * (z >> 3));
+      let slot = this.index[brick], k = 0;
+      if (slot <= 0) while (k < n && now[o + k] === -slot) k++;
+      if (k < n) {
+        slot = this.slotFor(brick);
+        const row = slot * 512 + (x & 7) + 8 * ((y & 7) + 8 * (z & 7));
+        for (k = 0; k < n; k++) this.store[row + k] = now[o + k];
+      }
+      x += n;
+      o += n;
+    }
+    for (let bz = z0 >> 3; bz <= (z1 - 1) >> 3; bz++) for (let by = b >> 3; by <= (d - 1) >> 3; by++) for (let bx = a >> 3; bx <= (c - 1) >> 3; bx++) {
+      const brick = this.brickAt(bx, by, bz), slot = this.index[brick];
+      this.touch(bx, by, bz, 1);
+      // A brick left empty is given back, or a trail of them would lie behind.
+      if (slot > 0 && this.store.subarray(slot * 512, slot * 512 + 512).every((m) => m === 0)) {
+        this.free.push(slot);
+        this.index[brick] = 0;
+      }
+    }
+  }
+
   /** An upright cylinder in metres. */
   drum(cx, cy, r, z0, z1, m) {
     const g = this.ground;
