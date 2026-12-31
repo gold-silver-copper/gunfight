@@ -6,6 +6,7 @@ import { LOW, RADIUS, SHUT } from './nav.js';
 import { slideDoors } from './doors.js';
 import { STEP_DB } from './materials.js';
 import { jolt, pose } from './pose.js';
+import { fresh, legs, live, swiftness } from './body.js';
 
 export const PARTS = [
   'head', 'torso', 'pelvis', 'upperArmL', 'forearmL', 'handL', 'upperArmR', 'forearmR', 'handR',
@@ -24,14 +25,13 @@ export const ZONE_OF = [
 ];
 
 export const PACE = { creep: 1.3, walk: 3, run: 6 };
-const SPRINT_S = 12, WIND_S = 20;
 export const DOWN_HP = 20;
 
 export function makePerson(world, { team, x, y, face = 0, name = '', look = {} }) {
   const p = {
     id: world.nextId++, team, name, look, x, y, z: 0, vx: 0, vy: 0, face, aimX: x + Math.cos(face), aimY: y + Math.sin(face), aimZ: null,
-    speed: 0, stride: 0, phase: 0, step: 0, crouch: 0, stance: 'stand', lean: 0, stamina: 1, state: 'up', hp: 100, shock: 0,
-    wounds: [], limbs: { armL: 0, armR: 0, legL: 0, legR: 0, lung: 0 }, suppressed: 0, deaf: 0, flinch: 0, rock: { x: 0, y: 0, vx: 0, vy: 0 }, stoop: 0, settled: 0,
+    speed: 0, stride: 0, phase: 0, step: 0, crouch: 0, stance: 'stand', lean: 0, state: 'up', hp: 100, ...fresh(),
+    wounds: [], limbs: { armL: 0, armR: 0, legL: 0, legR: 0, lung: 0 }, deaf: 0, flinch: 0, rock: { x: 0, y: 0, vx: 0, vy: 0 }, stoop: 0, settled: 0,
     shoveX: 0, shoveY: 0, stagger: 0, kick: 0, kickHit: false, melee: 0, vault: null, aimP: 0, recoil: { p: 0, y: 0, vp: 0, vy: 0, back: 0 },
     swayT: 0, ready: 1, reachIn: 0, intent: idle(), hands: null, slots: [null, null, null], quick: [null, null, null, null, null, null, null],
     worn: {}, held: null, torch: false, load: 0, parts: PARTS.map(() => ({ a: [0, 0, 0], b: [0, 0, 0], r: 0 })), hold: null, task: null,
@@ -55,17 +55,12 @@ export function topple(p, seconds, low) {
   p.toppled = Math.max(p.toppled ?? 0, seconds);
 }
 
-/** How much of a leg's, an arm's or the lungs' use is left, 0 to 1. */
-export const use = (p, limb) => 1 - clamp(p.limbs[limb], 0, 1);
-
-/** The fastest this person can go at a pace (m/s), wounds and load counted. */
+/** The fastest this person can go at a pace (m/s). */
 export function topSpeed(p, pace) {
   if (p.state === 'down') return 0.45;
   let s = PACE[pace] ?? PACE.walk;
-  const legs = Math.min(use(p, 'legL'), use(p, 'legR'));
-  if (pace === 'run' && (p.stamina <= 0 || legs < 0.55)) s = PACE.walk;
-  s *= lerp(0.45, 1, legs);
-  s *= clamp(1.08 - p.load / 90, 0.45, 1);
+  if (pace === 'run' && (p.stamina <= 0 || legs(p) < 0.55)) s = PACE.walk;
+  s *= swiftness(p);
   if (p.crouch > 0.3) s *= lerp(1, 0.5, p.crouch);
   if (p.flinch > 0) s *= 0.5;
   if (p.kick > 0) s *= 0.2;
@@ -82,7 +77,8 @@ export function walk(world, p, dt) {
   p.aimX = i.aimX;
   p.aimY = i.aimY;
   p.aimZ = i.aimZ;
-  const down = p.state === 'down';
+  const down = p.state === 'down', running = i.pace === 'run' && !down;
+  live(p, dt, running && (i.walkX !== 0 || i.walkY !== 0) && Math.hypot(p.vx, p.vy) > PACE.walk * swiftness(p) + 0.1);
   if (p.vault) return vaulting(world, p, dt);
 
   p.stance = i.stance;
@@ -95,7 +91,6 @@ export function walk(world, p, dt) {
   const rate = (down ? 2.2 : 11 - p.load * 0.07) * (p.stagger > 0 ? 0.35 : 1);
   p.face += clamp(turn(p.face, want), -rate * dt, rate * dt);
 
-  const running = i.pace === 'run' && !down;
   let top = topSpeed(p, i.pace);
   const len = Math.min(1, Math.hypot(i.walkX, i.walkY));
   // A crawl goes in pulls: reach, drag, rest.
@@ -107,9 +102,6 @@ export function walk(world, p, dt) {
   const k = dv > 0 ? Math.min(1, (acc * dt) / dv) : 0;
   p.vx += dvx * k;
   p.vy += dvy * k;
-
-  if (running && len > 0 && Math.hypot(p.vx, p.vy) > PACE.walk) p.stamina = Math.max(0, p.stamina - dt / (SPRINT_S * lerp(0.35, 1, use(p, 'lung'))));
-  else p.stamina = Math.min(lerp(0.3, 1, use(p, 'lung')), p.stamina + dt / WIND_S);
 
   // A lean is held only as far as the shoulder has room.
   const leanTo = down || running ? 0 : clamp(i.lean, -1, 1);
@@ -170,7 +162,7 @@ function footfalls(world, p, went, down) {
 function startVault(world, p) {
   const l = Math.hypot(p.vx, p.vy);
   const dx = l > 0.2 ? p.vx / l : Math.cos(p.face), dy = l > 0.2 ? p.vy / l : Math.sin(p.face);
-  if (Math.min(use(p, 'legL'), use(p, 'legR')) < 0.35) return;
+  if (legs(p) < 0.35) return;
   let low = -1;
   for (let d = 0.15; d < 0.75; d += 0.05) {
     const f = world.nav.fineAt(p.x + dx * d, p.y + dy * d);
@@ -230,7 +222,6 @@ export function settleBody(world, p, dt) {
   p.flinch = Math.max(0, p.flinch - dt);
   p.stagger = Math.max(0, p.stagger - dt);
   p.melee = Math.max(0, p.melee - dt);
-  p.suppressed = Math.max(0, p.suppressed - dt * 0.45);
   p.deaf = Math.max(0, p.deaf - dt / 6);
   // Knocked off its balance and back again, in about a third of a second.
   const b = p.rock;

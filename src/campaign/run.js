@@ -8,6 +8,7 @@ import { GUN_ITEMS } from '../data/guns.js';
 import { addHostile, garrison, makeGround, share } from '../map/ground.js';
 import { fighting } from '../sim/world.js';
 import { dropAt, put, refresh } from '../sim/items.js';
+import { STORES, after } from '../sim/body.js';
 import { openWounds } from '../sim/health.js';
 import { sendAfter } from '../sim/bots.js';
 import { byTier, issue, makeGun, fullFeed } from '../sim/loadout.js';
@@ -17,7 +18,7 @@ import { DAYS, cap, journey, order, skyOf, thin } from './journey.js';
 import { storey } from './block.js';
 
 const PURSUIT_AFTER = 40, PURSUIT_FAR = 30, POST_HOLD = 5, WAKE_AFTER = 6;
-const NIGHT_COST = 4, REST_HP = 30, REST_USES = 40;
+const NIGHT_S = 8 * 3600, NIGHT_COST = 4, REST_HP = 30, REST_USES = 40;
 
 /** How many of those left standing come after the survivor. */
 export const pursuit = (column, left) => thin(column, Math.min(3, Math.ceil(left / 3)));
@@ -183,7 +184,7 @@ export class Journey {
     const old = from.player, items = from.items.ownedBy(old);
     from.people = from.people.filter((p) => p !== old);
     const me = to.add({ team: 'player', x: at.x, y: at.y, player: true, look: old.look });
-    for (const k of ['hp', 'shock', 'wounds', 'limbs', 'stamina', 'state', 'quick', 'stance', 'torch', 'crouch']) me[k] = old[k];
+    for (const k of ['hp', ...STORES, 'wounds', 'limbs', 'state', 'quick', 'stance', 'torch', 'crouch']) me[k] = old[k];
     me.lastGun = items.includes(old.lastGun) ? old.lastGun : null;
     for (const i of items) {
       from.items.list.delete(i.id);
@@ -332,7 +333,7 @@ export class Journey {
 
   get canRest() {
     const me = this.me;
-    const hurt = me.hp < 100 || me.shock > 0.02 || Object.values(me.limbs).some((v) => v > 0.02);
+    const hurt = me.hp < 100 || Object.values(me.limbs).some((v) => v > 0.02);
     return !this.begun && hurt && this.kitWith(REST_USES) !== null;
   }
 
@@ -341,7 +342,6 @@ export class Journey {
     const me = this.me;
     this.spend(this.kitWith(REST_USES), REST_USES);
     me.hp = Math.min(100, me.hp + REST_HP);
-    me.shock = Math.max(0, me.shock - 0.3);
     const worst = Object.keys(me.limbs).sort((a, b) => me.limbs[b] - me.limbs[a])[0];
     me.limbs[worst] *= 0.5;
     if (me.state === 'down' && me.hp > 20) me.state = 'up';
@@ -425,9 +425,8 @@ export class Journey {
     const now = this.me;
     now.hp -= cost;
     now.wounds = [];
-    now.shock = Math.max(0, now.shock - 0.2);
-    now.stamina = 1;
     for (const k of Object.keys(now.limbs)) now.limbs[k] = Math.max(0, now.limbs[k] - 0.12);
+    Object.assign(now, after(now, NIGHT_S));
     this.coming = saved || this.day === DAYS ? 0 : pursuit(this.column, left);
     this.news = this.morning({ left, cost, open, saved, down, thing: d.thing });
     return true;

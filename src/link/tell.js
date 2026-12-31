@@ -2,11 +2,12 @@
 // after each step only what has changed since it was last told.
 
 import { boxes } from '../sim/bodies.js';
+import { STORES } from '../sim/body.js';
 import { count } from '../sim/items.js';
 
 /** What the page knows of everyone, and besides that of the player. */
 const SHOWN = ['x', 'y', 'z', 'face', 'aimX', 'aimY', 'state', 'crouch', 'lean', 'vis', 'torch', 'surrendered', 'quarry', 'hold', 'held', 'carry', 'look', 'name', 'kind', 'team'];
-const MINE = ['hp', 'stamina', 'shock', 'deaf', 'load', 'stance', 'speed', 'ears', 'ready', 'quick', 'killedBy'];
+const MINE = ['hp', ...STORES, 'deaf', 'load', 'stance', 'speed', 'ears', 'ready', 'quick', 'killedBy'];
 /** The player's own that change in place, so are told every time. */
 const LIVE = ['wounds', 'limbs', 'recoil'];
 const FACTS = ['n', 'chamber', 'uses', 'wear', 'clean', 'mode', 'cocked', 'loose', 'place'];

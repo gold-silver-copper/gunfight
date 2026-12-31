@@ -117,7 +117,6 @@ export class Effects {
 
   blast(e) {
     const k = e.size;
-    this.flash = Math.max(this.flash, 0.35 * k);
     this.light(e.x, e.y, 1, [1, 0.66, 0.3], 14 * k, 0.16);
     for (let i = 0; i < 16; i++) this.puff(e.x + r(-0.4, 0.4), e.y + r(-0.4, 0.4), r(0.2, 1.4), r(0.25, 0.6) * k, 2.4, e.fuel ? [1, 0.55, 0.2] : [1, 0.75, 0.4], 0.85, r(0.08, e.fuel ? 0.6 : 0.22), 1, r(-3, 3) * k, r(-3, 3) * k);
     for (let i = 0; i < 30; i++) this.puff(e.x + r(-0.8, 0.8), e.y + r(-0.8, 0.8), r(0.2, 1.8), r(0.3, 0.8) * k, 0.5, e.fuel ? [0.14, 0.13, 0.12] : [0.42, 0.4, 0.37], 0.42, r(1.2, 3.6), 0, r(-1.6, 1.6), r(-1.6, 1.6));
@@ -157,11 +156,9 @@ export class Effects {
     this.puffs = keep(this.puffs);
     this.streaks = keep(this.streaks);
     this.lights = keep(this.lights);
-    this.flash = Math.max(0, this.flash - dt * 4);
   }
 
   clear() {
     for (const k of ['bits', 'puffs', 'streaks', 'lights', 'cases']) this[k] = [];
-    this.flash = 0;
   }
 }

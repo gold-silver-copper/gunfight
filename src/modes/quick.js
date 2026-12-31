@@ -9,6 +9,7 @@ import { addHostile, makeGround, quickFight } from '../map/ground.js';
 import { DT, fighting } from '../sim/world.js';
 import { suspect } from '../sim/bots.js';
 import { muster, patrolTo, rouse, silence } from '../sim/squads.js';
+import { ache } from '../sim/body.js';
 import { hurt } from '../sim/health.js';
 import { issue } from '../sim/loadout.js';
 import { refresh } from '../sim/items.js';
@@ -243,7 +244,7 @@ export class Sandbox extends Fight {
     if (!part) return;
     hurt(w, me, { damage: 35, part, cause: 'an old wound' });
     if (injury === 'critical') {
-      me.shock = Math.min(1, me.shock + (me.hp - 16) / 120);
+      ache(me, me.hp - 16);
       me.hp = 16;
       me.state = 'down';
     }

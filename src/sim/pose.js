@@ -4,7 +4,8 @@
 
 import { clamp, lerp, smooth, toward } from '../core/math.js';
 import { spec } from '../data/catalogue.js';
-import { PARTS, RADII, gunHeight, use } from './people.js';
+import { use } from './body.js';
+import { PARTS, RADII, gunHeight } from './people.js';
 
 /** By how far down a person is: how far ahead and how high are hips, shoulders and head (m). Upright, on a knee, on all fours, flat. */
 const CARRIAGE = [

@@ -1,13 +1,16 @@
-// Damage, armour, bleeding, shock, and the treatment of all three.
+// Damage, armour, bleeding, and the treatment of wounds.
 
-import { clamp } from '../core/math.js';
+import { apart } from '../core/math.js';
 import { ARMOUR } from '../data/gear.js';
 import { spec } from '../data/catalogue.js';
 import { DOWN_HP, ZONES, ZONE_OF, PARTS, rock, topple } from './people.js';
+import { NEAR, ache, frighten } from './body.js';
 import { dropAt } from './items.js';
 import { fallen } from './ragdoll.js';
 
 const WOUND_MOST = 2.5, DOWN_BLEED = 0.6;
+/** From how near (m) seeing a friend die frightens, and how much. */
+const FRIEND_NEAR = 9, FRIEND_LOST = 0.45;
 const LIMB = { upperArmL: 'armL', forearmL: 'armL', handL: 'armL', upperArmR: 'armR', forearmR: 'armR', handR: 'armR', thighL: 'legL', shinL: 'legL', footL: 'legL', thighR: 'legR', shinR: 'legR', footR: 'legR' };
 
 /** What a person wears over a part, outermost first, facing the way hit. */
@@ -64,7 +67,9 @@ export function hurt(world, p, hit) {
   const limb = LIMB[part];
   if (limb && !hit.stopped) p.limbs[limb] = Math.min(1, p.limbs[limb] + damage / 45);
   if (part === 'torso' && !hit.stopped && damage > 12) p.limbs.lung = Math.min(1, p.limbs.lung + damage / 90);
-  p.shock = Math.min(1, p.shock + damage / 260);
+  ache(p, damage);
+  // A round that hits has mostly frightened as it came, and does not twice.
+  frighten(p, Math.max(0, NEAR - p.suppressed));
   p.flinch = 0.3;
   rock(p, hit.dx ?? 0, hit.dy ?? 0, damage);
   // It drives them back a step, and a leg that is hit hard gives way.
@@ -99,13 +104,14 @@ export function die(world, p, hit = {}) {
   p.diedAt = world.time;
   if (p.hands) dropAt(world, p.hands, p.x + Math.cos(p.face) * 0.4, p.y + Math.sin(p.face) * 0.4);
   fallen(world, p, hit);
+  for (const o of world.people) if (o !== p && o.team === p.team && o.state !== 'dead' && apart(o, p) < FRIEND_NEAR && world.clearLine(o.x, o.y, 1.5, p.x, p.y, 0.4)) frighten(o, FRIEND_LOST);
   world.emit({ kind: 'died', x: p.x, y: p.y, z: 0.5, person: p.id, by: hit.by ?? p.lastHit?.by ?? null });
 }
 
 export const bleeding = (p) => p.wounds.reduce((s, w) => s + (w.open && !w.tied ? w.rate : 0), 0);
 export const openWounds = (p) => p.wounds.filter((w) => w.open && !w.tied).length;
 
-/** Bleeding, shock and recovery for one step. */
+/** Bleeding and getting up again for one step. */
 export function vitals(world, p, dt) {
   if (p.state === 'dead') return;
   const rate = bleeding(p);
@@ -115,7 +121,7 @@ export function vitals(world, p, dt) {
     if (rate > 0) loss = Math.max(DOWN_BLEED, rate);
   }
   p.hp -= loss * dt;
-  p.shock = clamp(p.shock + (rate > 0 ? rate * dt * 0.012 : -dt * 0.03), 0, 1);
+  ache(p, loss * dt);
   if (rate > 0) {
     p.dripped = (p.dripped ?? 0) + dt * (0.6 + rate * 1.6);
     if (p.dripped > 1) {

@@ -6,7 +6,8 @@ import { CARTRIDGES, CLASSES } from '../data/guns.js';
 import { ITEMS, spec } from '../data/catalogue.js';
 import { addRound, canReach, chamberless, count, dropAt, giveRounds, has, hold, move, put, refresh, sling, stow, takeRound } from './items.js';
 import { apply, hurt, treats } from './health.js';
-import { eyeHeight, gunHeight, use } from './people.js';
+import { arms, legs, slowness, tremble, unsteady } from './body.js';
+import { eyeHeight, gunHeight } from './people.js';
 import { launch } from './rounds.js';
 import { release } from './blasts.js';
 import { strike } from './matter.js';
@@ -24,7 +25,6 @@ export function loaded(gun) {
   return (f ? count(f) : 0) + (gun.chamber ? 1 : 0);
 }
 const fouling = (gun) => 1 - gun.clean;
-const arms = (p) => clamp(p.limbs.armL + p.limbs.armR, 0, 1);
 
 /** How far the muzzle wanders (rad), the player's crosshair and all. */
 export function wobble(p) {
@@ -33,10 +33,9 @@ export function wobble(p) {
   const still = p.speed < 0.2 && p.crouch > 0.6;
   let a = 0.004 * (1 + 0.9 * p.speed) * (p.crouch > 0.6 ? 0.6 : 1) * (d && HANDGUN(d) ? 1.6 : 1) * (f ? clamp(f.sway, 0.55, 1) : 1);
   if (f && f.rest < 1 && still) a *= f.rest + 0.28;
-  const bad = clamp(1.15 * (1 - p.hp / 100) + 0.16 * p.wounds.filter((w) => w.open && !w.tied).length, 0, 1);
-  a *= 1 + 0.45 * bad + 0.25 * (1 - p.stamina);
+  a *= unsteady(p);
   const heft = !d ? 0 : HANDGUN(d) || d.cls === 'smg' ? 0.15 : d.cls === 'carbine' || d.cls === 'rifle' ? 0.55 : 1;
-  a += arms(p) * (0.018 + 0.025 * heft) + p.shock * 0.012;
+  a += arms(p) * (0.018 + 0.025 * heft) + tremble(p);
   if (p.state === 'down') a += 0.035 + 0.06 * Math.min(1, p.speed);
   return a;
 }
@@ -240,7 +239,7 @@ export function begin(world, p, a) {
       world.interact(p);
       break;
     case 'kick':
-      if (p.kick > 0 || p.state !== 'up' || Math.min(use(p, 'legL'), use(p, 'legR')) < 0.3) return;
+      if (p.kick > 0 || p.state !== 'up' || legs(p) < 0.3) return;
       p.task = null;
       p.kick = 0.8;
       p.kickHit = false;
@@ -281,7 +280,7 @@ function slot(world, p, n) {
   if (d.kind === 'medical') {
     const wound = treats(p, d);
     if (!wound) return world.say(p, 'NOTHING TO TREAT WITH THAT');
-    p.task = { kind: 'treat', item: it, key: n, t: 0, time: d.seconds * (1 + 0.5 * arms(p)), slow: 0.45, wound };
+    p.task = { kind: 'treat', item: it, key: n, t: 0, time: d.seconds, slow: 0.45, wound };
     world.sound(p, 'cloth', 1);
   } else if (it !== p.hands) p.task = { kind: 'take', item: it, t: 0, time: 0.6 };
 }
@@ -311,7 +310,6 @@ export const canReload = (world, p, gun) => {
 
 function reload(world, p, gun, emergency) {
   const d = spec(gun);
-  const slow = 1 + 0.75 * arms(p);
   if (d.family) {
     const next = spareFeed(world, p, gun);
     if (!next) {
@@ -319,7 +317,7 @@ function reload(world, p, gun, emergency) {
       const { mag } = gun;
       if (loose && mag && count(mag) < spec(mag).rounds) {
         // No feed left: thumb loose rounds into the seated one.
-        p.task = { kind: 'load', item: mag, from: loose, left: spec(mag).rounds - count(mag), t: 0, time: 0.45 * slow, slow: 0.6 };
+        p.task = { kind: 'load', item: mag, from: loose, left: spec(mag).rounds - count(mag), t: 0, time: 0.45, slow: 0.6 };
         return;
       }
       return world.say(p, 'NO MORE FEEDS FOR THIS GUN');
@@ -327,21 +325,21 @@ function reload(world, p, gun, emergency) {
     const seated = gun.mag;
     if (seated && count(seated) >= spec(seated).rounds && count(next) <= count(seated)) return;
     const belt = d.action === 'belt', drum = spec(next).cells[0] > 1 && !belt;
-    p.task = { kind: 'reload', item: gun, next, emergency, out: false, t: 0, time: ((belt ? 6.5 : emergency ? 1.6 : 2.2) + (drum ? 1.2 : 0)) * slow, slow: belt ? 0.4 : 0.75 };
+    p.task = { kind: 'reload', item: gun, next, emergency, out: false, t: 0, time: (belt ? 6.5 : emergency ? 1.6 : 2.2) + (drum ? 1.2 : 0), slow: belt ? 0.4 : 0.75 };
     return;
   }
   if (count(gun) >= d.holds) return;
   const loose = looseFor(world, p, d.cartridge);
   if (!loose) return world.say(p, 'NO ROUNDS FOR THIS GUN');
   if (d.action === 'break' || d.action === 'revolver') world.sound(p, 'handled', 1.2, { what: 'magOut' });
-  p.task = { kind: 'shells', item: gun, t: 0, time: (d.cls === 'shotgun' ? 0.5 : 0.42) * slow, slow: 0.7 };
+  p.task = { kind: 'shells', item: gun, t: 0, time: d.cls === 'shotgun' ? 0.5 : 0.42, slow: 0.7 };
 }
 
 /** X: chambers a round; on a ready gun it cleans the action. */
 function rack(world, p, gun) {
   const d = spec(gun);
   const service = gun.cocked && (gun.chamber || chamberless(d.action)) && gun.clean < 0.98;
-  p.task = { kind: 'rack', item: gun, service, t: 0, time: 0.55 * (1 + 0.75 * arms(p)) + (service ? 2 * fouling(gun) : 0), slow: 0.8 };
+  p.task = { kind: 'rack', item: gun, service, t: 0, time: 0.55 + (service ? 2 * fouling(gun) : 0), slow: 0.8 };
 }
 
 function task(world, p, dt) {
@@ -356,7 +354,7 @@ function task(world, p, dt) {
     p.task = null;
     return;
   }
-  t.t += dt;
+  t.t += dt / slowness(p);
   if (t.kind === 'reload' && !t.out && t.t > t.time * 0.4) magOut(world, p, it, t);
   if (t.t < t.time) return;
   p.task = null;

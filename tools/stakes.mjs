@@ -9,6 +9,7 @@
 
 import { QuickFight } from '../src/modes/quick.js';
 import { adopt, lead } from '../src/modes/auto.js';
+import { fresh } from '../src/sim/body.js';
 import { addRound, count, hold } from '../src/sim/items.js';
 import { hurt } from '../src/sim/health.js';
 import { silence } from '../src/sim/squads.js';
@@ -24,7 +25,7 @@ function play(s, seconds, over = () => false, each = () => {}) {
   const row = { blood: 0, killed: 0, hurt: null, shots: 0, calls: 0, near: 0, first: seconds, quiet: 0, worst: 0 }, shooters = new Set();
   let k = 0;
   for (; k < seconds * 60 && !over(); k++) {
-    Object.assign(me, { hp: 100, wounds: [], shock: 0, stamina: 1, state: 'up' });
+    Object.assign(me, { hp: 100, wounds: [], state: 'up', ...fresh(), suppressed: me.suppressed });
     const gun = heldGun(me), feed = gun && feedOf(gun);
     if (feed && count(feed) < 5) addRound(feed, load, 20);
     lead(s);

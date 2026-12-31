@@ -5,6 +5,7 @@
 
 import { QuickFight } from '../src/modes/quick.js';
 import { adopt, lead } from '../src/modes/auto.js';
+import { fresh } from '../src/sim/body.js';
 const LONG = 25;
 const [seeds, way, weather = 'sun'] = process.argv.slice(2), sums = new Map(), shown = new Map();
 const statues = new Map();
@@ -13,7 +14,7 @@ for (const seed of seeds.split(',').map(Number)) {
   adopt(s);
   const mind = me.mind;
   for (let k = 1; k <= 300 * 60; k++) {
-    Object.assign(me, { hp: 100, wounds: [], shock: 0, stamina: 1, state: 'up' });
+    Object.assign(me, { hp: 100, wounds: [], state: 'up', ...fresh() });
     s.over = null;
     // One who holds a place: on for twenty seconds in every sixty, then stays, firing back or not.
     const stays = way !== 'moves' && k % 3600 > 1200;

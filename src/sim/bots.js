@@ -7,7 +7,8 @@ import { CLASSES } from '../data/guns.js';
 import { spec } from '../data/catalogue.js';
 import { MATERIALS } from './materials.js';
 import { CELL, LOW, OPEN } from './nav.js';
-import { eyeHeight, gunHeight, use } from './people.js';
+import { use } from './body.js';
+import { eyeHeight, gunHeight } from './people.js';
 import { canReload, heldGun, loaded } from './weapon.js';
 import { chamberless, dropAt } from './items.js';
 import { command } from './squads.js';
@@ -221,7 +222,7 @@ function nerves(world, p, m) {
   const pinned = p.suppressed > 0.1 || world.time < m.shakenUntil;
   const alone = world.time - m.sawFriend > 3;
   const bereaved = world.time < m.bereavedUntil;
-  if (pinned) m.nerve = Math.max(0, m.nerve - STEP * (0.17 + (alone ? 0.1 : 0) + (bereaved ? 0.28 : 0)));
+  if (pinned) m.nerve = Math.max(0, m.nerve - STEP * (0.17 + (alone ? 0.1 : 0) + (bereaved ? 0.12 : 0)));
   else m.nerve = Math.min(1, m.nerve + STEP * 0.14);
   const broken = m.nerve < 0.22 && (pinned || bereaved);
   const dry = !canFight(world, p);
