@@ -431,7 +431,13 @@ test('four hours on the map, or until somebody comes for the sleeper', () => {
   enemy.mind.grudges = new Set([p.id]);
   enemy.mind.foe = { id: p.id };
   assert.equal(s.canRest, false);
+  enemy.mind.foe = { id: null };
+  assert.equal(s.canRest, false);
   enemy.mind.foe = null;
+  enemy.mind.alertUntil = w.time + 1;
+  assert.equal(s.canRest, false);
+  enemy.mind.alertUntil = w.time;
+  assert.equal(s.canRest, true);
   enemy.mind.grudges.clear();
   const road = s.here.roads[0];
   r.queue = r.queue.filter((e) => e.what === 'weather');

@@ -65,20 +65,19 @@ export async function put(key, value, opens = () => true) {
 
 export const get = (key) => shelf('readonly', (s) => s.get(key));
 
-
-// The small title entry is also a fence against another tab writing over a
-// later life. Even if packing fails after death, the earlier life cannot open.
+// A death advances the fence against stale tabs but still points to the
+// last whole snapshot until the new one commits.
 const REGION = 'region', STATE = 'region.state';
 const groundKey = (n) => `region.ground.${n}`;
 export const regionTitle = () => get(REGION);
 
 export async function readRegion(stamp) {
   const state = await get(STATE);
-  if (!state || state.stamp !== stamp) throw new Error('the region save is incomplete or has changed');
+  if (!state) throw new Error('the region save is incomplete');
   const grounds = await Promise.all(state.region.places.filter((d) => d.kept).map((d) => get(groundKey(d.n))));
   const title = await regionTitle();
-  if (title?.stamp !== stamp || title.interrupted) throw new Error('the region changed while opening');
-  return { state, grounds };
+  if (!title || title.stamp !== stamp || state.stamp !== (title.snapshot ?? stamp)) throw new Error('the region changed while opening');
+  return { state, grounds, died: title.died };
 }
 
 /** All changed grounds and the roster commit together, or none does. */
@@ -92,7 +91,7 @@ export async function writeRegion(previous, stamp, snapshot = null) {
         return;
       }
       if (!snapshot) {
-        s.put({ stamp, interrupted: true }, REGION);
+        s.put({ ...check.result, stamp, snapshot: check.result.snapshot ?? previous, died: true, over: 'dead' }, REGION);
         return;
       }
       const { state, grounds } = snapshot;

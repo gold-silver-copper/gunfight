@@ -75,7 +75,7 @@ export class Pages {
         this.item('New journey', () => a.begin('days'), { first: true, id: 'new-journey', note: 'Ten maps, a different road each time' }),
         saved ? this.item('Continue journey', () => a.loadJourney(), { id: 'continue', note: `Day ${saved.day}, saved ${new Date(saved.at).toLocaleString()}` }) : null,
         this.item('Quick fight', () => this.show('quick'), { id: 'quick', note: 'A district, and three places that hold it' }),
-        a.region && !a.region.interrupted ? this.item('Continue region', () => a.loadRegion(), { id: 'continue-region', note: a.region.name + (a.region.over ? ', dead' : '') }) : null,
+        a.region ? this.item('Continue region', () => a.loadRegion(), { id: 'continue-region', note: a.region.name + (a.region.over ? ', dead' : '') }) : null,
         this.item('Region', () => a.begin('region'), { id: 'region', note: 'Six districts joined by roads' }),
         this.item('Sandbox', () => this.show('box'), { id: 'sandbox', note: 'Choose the place, the light and the trouble' }),
         this.item('Practise one day', () => this.show('practice'), { note: 'Any day of a journey, by itself' }),

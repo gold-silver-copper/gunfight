@@ -2,6 +2,7 @@
 // it wakes. Keep its people with the clock, where they can still take a road.
 
 import { Rng } from '../core/rng.js';
+import { die } from '../sim/health.js';
 import { CONTENT, packState, unpack } from '../sim/save.js';
 import { Region } from './clock.js';
 import { compress, restore } from './matter.js';
@@ -39,7 +40,7 @@ export function committed(s, state) {
   for (const d of s.region.places) if (d.kept || d === s.here) d.saved = state.region.places[d.n].saved;
 }
 
-export function openRegion(data, grounds) {
+export function openRegion(data, grounds, died = false) {
   if (data?.format !== FORMAT || data.content !== CONTENT) throw new Error('this region belongs to another version');
   const { options, chart, born, over, here, gates, region } = structuredClone(data);
   Object.setPrototypeOf(region, Region.prototype);
@@ -58,5 +59,9 @@ export function openRegion(data, grounds) {
   delete s.here.kept;
   s.here.people = w.people;
   s.attach(w, gates);
+  if (died) {
+    die(w, s.me);
+    s.over = 'dead';
+  }
   return s;
 }

@@ -98,3 +98,49 @@ test('a write interrupted between grounds rolls back the entire region', async (
   });
   expect(result).toEqual(['old', 'old']);
 });
+
+for (const failure of ['closed tab', 'no room']) {
+  test(`keep the region but not the life after a death with ${failure}`, async ({ page, context }) => {
+    test.setTimeout(160_000);
+    await page.goto('./?here');
+    await page.locator('#region').waitFor();
+    await page.evaluate(() => { globalThis.gunfight.app.freshSeed = () => 22; });
+    await page.locator('#region').click();
+    await expect(page.locator('.prompt')).toContainText('WALK TO ', { timeout: 60_000 });
+    const before = await page.evaluate(async (failure) => {
+      const { app } = globalThis.gunfight, { me } = app.far.host.session;
+      const { get, writeRegion } = await import(new URL('src/ui/store.js', document.baseURI).href);
+      const state = await get('region.state');
+      if (failure === 'closed tab') {
+        app.pause();
+        await writeRegion(state.stamp, 'marked');
+        // The closing page still holds the earlier stamp. It cannot undo the mark.
+        await app.saveRegion();
+        if (!app.regionError) throw new Error('stale write succeeded');
+      } else {
+        const transaction = IDBDatabase.prototype.transaction;
+        let writes = 0;
+        IDBDatabase.prototype.transaction = function (stores, mode, options) {
+          if (mode === 'readwrite' && ++writes > 1) throw new DOMException('Full', 'QuotaExceededError');
+          return transaction.call(this, stores, mode, options);
+        };
+        me.hp = 0;
+      }
+      return { id: me.id, gun: me.hands.id, time: state.region.time, chart: state.chart };
+    }, failure);
+    if (failure === 'no room') await expect(page.locator('.message')).toContainText('not enough room');
+    await page.close();
+    page = await context.newPage();
+    await page.goto('./?here');
+    await expect(page.locator('#continue-region')).toContainText('dead');
+    await page.locator('#continue-region').click();
+    await expect(page.locator('#another')).toBeVisible();
+    expect(await page.evaluate((gun) => {
+      const s = globalThis.gunfight.app.far.host.session;
+      return { id: s.me.id, state: s.me.state, gun: s.world.items.get(gun).place.at, time: s.region.time, chart: s.chart };
+    }, before.gun)).toEqual({ ...before, state: 'dead', gun: 'floor' });
+    await page.locator('#another').click();
+    await expect(page.locator('#pages')).toBeHidden();
+    expect(await page.evaluate(() => globalThis.gunfight.app.session.me.id)).not.toBe(before.id);
+  });
+}

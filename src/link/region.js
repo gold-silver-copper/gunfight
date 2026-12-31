@@ -7,13 +7,13 @@ import { readRegion, writeRegion } from '../ui/store.js';
 const stamp = () => crypto.getRandomValues(new Uint32Array(4)).join('.');
 
 export async function resumeRegion(key) {
-  const { state, grounds } = await readRegion(key);
-  return openRegion(state, grounds);
+  const { state, grounds, died } = await readRegion(key);
+  return openRegion(state, grounds, died);
 }
 
 export async function saveRegion(host, death) {
   try {
-    if (death) {
+    if (death && host.stamp) {
       const mark = stamp();
       await writeRegion(host.stamp, mark);
       host.stamp = mark;
@@ -24,6 +24,6 @@ export async function saveRegion(host, death) {
     committed(host.session, snapshot.state);
     return { stamp: key, pack: packed - start, write: performance.now() - packed, grounds: snapshot.grounds.length };
   } catch (e) {
-    return { error: e?.name === 'QuotaExceededError' ? 'not enough room for the region' : e?.message || 'the browser refused the save' };
+    return { stamp: host.stamp, error: e?.name === 'QuotaExceededError' ? 'not enough room for the region' : e?.message || 'the browser refused the save' };
   }
 }

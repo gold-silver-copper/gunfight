@@ -242,7 +242,6 @@ class App {
     }
     this.hasSave = !!saved;
     this.region = await regionTitle().catch(() => null);
-    if (this.region?.interrupted) message ||= 'The last life ended before the region could be saved.';
     this.pages.show('title', { message, saved });
   }
 
@@ -251,7 +250,7 @@ class App {
     this.lastRegionSave = save;
     this.regionError = save.error ? `Region not saved: ${save.error}` : '';
     if (save.error) this.hud.note(this.regionError.toUpperCase(), 10);
-    else this.region = { stamp: save.stamp };
+    if (save.stamp) this.region = { stamp: save.stamp };
   }
 
   saveRegion() {
