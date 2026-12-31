@@ -214,18 +214,18 @@ export class Nav {
     if (!this.heap) this.search();
     const { vox, way, cost, from, mark, done } = this;
     const turn = ++this.turn;
-    const s = vox.brickAt(Math.floor(start[0] * CELL), Math.floor(start[1] * CELL), 0);
+    const sx = Math.floor(start[0] * CELL), sy = Math.floor(start[1] * CELL);
     const gx = Math.floor(goal[0] * CELL), gy = Math.floor(goal[1] * CELL);
-    const g = vox.brickAt(gx, gy, 0);
-    const guess = (i) => {
-      const dx = Math.abs(vox.brickX(i) - gx), dy = Math.abs(vox.brickY(i) - gy);
+    const s = vox.brickAt(sx, sy, 0), g = vox.brickAt(gx, gy, 0);
+    const guess = (x, y) => {
+      const dx = Math.abs(x - gx), dy = Math.abs(y - gy);
       // Eager: far fewer cells looked at, for a way some 3% longer.
       return 1.8 * (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy));
     };
     const heap = this.heap;
     heap.size = 0;
     cost[s] = 0; from[s] = -1; mark[s] = turn;
-    heap.push(s, guess(s));
+    heap.push(s, guess(sx, sy));
     let looked = 0;
     while (heap.size > 0) {
       const i = heap.pop();
@@ -251,7 +251,7 @@ export class Nav {
         const total = cost[i] + step;
         if (mark[j] === turn && total >= cost[j]) continue;
         mark[j] = turn; cost[j] = total; from[j] = i;
-        heap.push(j, total + guess(j));
+        heap.push(j, total + guess(a, b));
       }
     }
     return null;
