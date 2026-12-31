@@ -28,10 +28,11 @@ test('the open land is walked, looked over from far off, and has a map', async (
   const x = await page.evaluate(() => { const { world: w } = globalThis.gunfight.app.far.host.session; return w.x; });
   await page.evaluate(() => {
     const s = globalThis.gunfight.app.far.host.session, way = s.me.x < s.land.w / 2 ? 1 : -1;
-    s.world.probe = (stage) => { if (stage === 'bodies') Object.assign(s.me, { x: s.me.x + way * 0.1, hp: 1e6, state: 'up' }); };
+    // At a run, and through whatever is in the way.
+    s.step = function () { Object.assign(s.me, { x: s.me.x + way * 0.1, hp: 1e6, state: 'up' }); return Object.getPrototypeOf(s).step.call(s); };
   });
   await expect.poll(() => page.evaluate(() => globalThis.gunfight.app.session.world.x), { timeout: 120_000 }).not.toBe(x);
-  await page.evaluate(() => { globalThis.gunfight.app.far.host.session.world.probe = null; globalThis.gunfight.app.renderer.seeAll = true; });
+  await page.evaluate(() => { delete globalThis.gunfight.app.far.host.session.step; globalThis.gunfight.app.renderer.seeAll = true; });
   await steps(20);
   await page.screenshot({ path: 'artifacts/land-road.png' });
   await page.keyboard.press('KeyM');
