@@ -60,6 +60,7 @@ export class Host {
   }
 
   take(session) {
+    this.session?.end?.();
     this.session = session;
     return this.arrive();
   }
@@ -130,6 +131,7 @@ export class Host {
   }
 
   leave() {
+    this.session?.end?.();
     this.fight = null;
     this.session = null;
     this.teller = null;

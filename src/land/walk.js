@@ -11,17 +11,16 @@ import { issue } from '../sim/loadout.js';
 import { muster } from '../sim/squads.js';
 import { RES } from '../sim/voxels.js';
 import { DT, World } from '../sim/world.js';
-import { layPlace, layTile } from './ground.js';
+import { Ahead, key } from './ahead.js';
 import { TILE, planLand } from './plan.js';
 
 /** How much of the land is there at once (m), and how far from its middle one may go before it follows. */
 const SPAN = 256, SLACK = TILE / 2;
 /** Numbers for what comes to be in play, clear of all that was laid. */
 const PEOPLE = 1000, MADE = 5e5, THINGS = 5e8;
-/** Places laid and kept at hand. */
-const AT_HAND = 4;
+/** How often what lies ahead is seen to (steps). */
+const LOOKS = 30;
 
-const key = ({ x, y }) => `${x},${y}`;
 const tileOf = (q) => key({ x: Math.floor(q.x / TILE) * TILE, y: Math.floor(q.y / TILE) * TILE });
 const LISTS = ['doors', 'lamps', 'things', 'stains'];
 
@@ -36,7 +35,7 @@ export class Walk {
     this.changed = new Map();
     this.left = new Map();
     this.asleep = new Map();
-    this.laid = new Map();
+    this.ahead = new Ahead(seed);
     this.sky = new Sky(seed);
     const home = land.places[this.holds.indexOf('others')], { strips } = land.roads.find((r) => r.a === home.n || r.b === home.n);
     const s = land.roads.find((r) => r.a === home.n) ? strips[0] : strips[2], from = { x: clamp(s.x + s.w / 2, home.x, home.x + home.w), y: clamp(s.y + s.h / 2, home.y, home.y + home.h) };
@@ -60,22 +59,29 @@ export class Walk {
 
   prompt() { return ''; }
 
-  /** A place as it was laid. The last few asked for are kept at hand. */
-  place(n) {
-    const had = this.laid.get(n) ?? layPlace(this.land.places[n]);
-    this.laid.delete(n);
-    this.laid.set(n, had);
-    if (this.laid.size > AT_HAND) this.laid.delete(this.laid.keys().next().value);
-    return had;
-  }
-
   /** A tile's matter: as it was left if it was changed, or as it was laid. */
   read(r) {
     const k = key(r), was = this.changed.get(k);
     if (was && this.left.has(k)) return was;
-    const tile = layTile(this.land, r, (n) => this.place(n));
+    const tile = this.ahead.take(r);
     if (!this.left.has(k)) this.left.set(k, fresh(tile.extras));
     return was ?? tile;
+  }
+
+  /** The tiles all round the window that nobody has been to, those nearest the player first. */
+  look() {
+    const { me, land, world: w } = this, out = [], x0 = w.x - TILE, y0 = w.y - TILE;
+    for (let y = y0; y <= y0 + SPAN + TILE; y += TILE) for (let x = x0; x <= x0 + SPAN + TILE; x += TILE) {
+      if (x > x0 && y > y0 && x < x0 + SPAN + TILE && y < y0 + SPAN + TILE) continue;
+      const r = { x, y, w: TILE, h: TILE };
+      if (x >= 0 && y >= 0 && x < land.w && y < land.h && !this.left.has(key(r))) out.push(r);
+    }
+    const far = (r) => Math.hypot(r.x + TILE / 2 - me.x, r.y + TILE / 2 - me.y);
+    this.ahead.want(out.sort((a, b) => far(a) - far(b)));
+  }
+
+  end() {
+    this.ahead.end();
   }
 
   /** Once changed, a tile is kept for good: `touched` tells only of this last visit. */
@@ -166,6 +172,7 @@ export class Walk {
     const w = this.world;
     w.step();
     this.follow();
+    if (w.steps % LOOKS === 1 && !w.sliding) this.look();
     if (w.steps % (SKY_STEP / DT) === 0) {
       w.sky = this.sky.read(w.time);
       const [near] = [...this.land.places].sort((a, b) => apart({ x: a.x + a.w / 2, y: a.y + a.h / 2 }, this.me) - apart({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, this.me));
