@@ -12,7 +12,7 @@ import { planLand } from './plan.js';
 import { SPAN, Walk } from './walk.js';
 
 const FORMAT = 1;
-const OF_WALK = ['left', 'asleep', 'holds', 'barred', 'over', 'born'], OF_LIFE = ['time', 'away', 'trips', 'gone', 'placed', 'lost', 'next', 'names', 'comes'];
+const OF_WALK = ['left', 'asleep', 'holds', 'barred', 'over', 'born'], OF_LIFE = ['time', 'away', 'trips', 'gone', 'placed', 'lost', 'gathered', 'next', 'names', 'comes'];
 const only = (o, names) => Object.fromEntries(names.map((k) => [k, o[k]]));
 
 /** Takes one snapshot. A window on its way is brought to rest first. */

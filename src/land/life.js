@@ -18,6 +18,8 @@ const MEET = 25;
 const SENDS = [60, 150], COMES = 240;
 /** How long the dead lie where nobody has seen them (s). */
 const LIE = 1800;
+/** How long a town gathers itself after a raid of its own (s), and against how much of another's strength it will try. */
+const GATHERS = [900, 2400], DARES = 0.5;
 /** What walls are worth to a garrison, how many go on a raid, and how many must stay behind. */
 const WALLS = 1.25, RAID = [8, 32], STAY = 8;
 /** Numbers for those of the places, and for those who come from elsewhere. */
@@ -66,6 +68,8 @@ export class Life {
     /** Whoever has been set down in a tile off the window: { ref, x, y, dead, since }. */
     this.placed = new Map();
     this.lost = {};
+    /** Until when each town keeps its people at home after a raid. */
+    this.gathered = {};
     this.next = NEW;
     this.names = 0;
     this.comes = COMES;
@@ -124,8 +128,9 @@ export class Life {
   send(t) {
     const team = this.holder(t.n), { world, land } = this.walk;
     if (!team) return;
-    const what = this.rng.weighted(t.roads.flatMap((r) => (this.holder(r.to) === team ? [[['visit', r], 3], [['patrol', r], 1]] : [[['patrol', r], 3], [['raid', r], this.weaker(t.n, r.to) ? 9 : 0.2]])));
+    const what = this.rng.weighted(t.roads.flatMap((r) => (this.holder(r.to) === team ? [[['visit', r], 3], [['patrol', r], 1]] : [[['patrol', r], 3], [['raid', r], this.dares(t.n, r.to) ? 6 : 0]])));
     const [kind, { to, line }] = what, trip = { id: this.names++, kind, n: t.n, to, d: 0, line: kind === 'patrol' ? this.beat(line) : line };
+    if (kind === 'raid') this.gathered[t.n] = this.time + this.rng.range(...GATHERS);
     if (this.open(land.places[t.n])) {
       const fit = (p) => p && able(p) && p !== world.player && p.team === team && p.home === t.n && !bleeding(p) && !this.trips.has(p.id);
       const ready = world.squads.filter((q) => (q.plan === 'calm' || q.plan === 'hold') && q.of.length > 2 && q.of.every((id) => fit(world.person(id))));
@@ -148,9 +153,9 @@ export class Life {
     return this.there(n).length + this.walk.world.people.filter((p) => p.home === n && able(p)).length;
   }
 
-  /** Whether what a town can spare is a match for another. */
-  weaker(from, to) {
-    return this.strength(from) - STAY > this.strength(to) * 0.8;
+  /** Whether a town goes against another. Many a raid fails, but it leaves less for the next to beat. */
+  dares(from, to) {
+    return this.time >= (this.gathered[from] ?? 0) && this.strength(from) - STAY > this.strength(to) * DARES;
   }
 
   /** Out along a road as far as its middle or so, and back. */
