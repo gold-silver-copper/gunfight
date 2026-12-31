@@ -100,7 +100,10 @@ export class Voxels {
   pattern(cells, slots) {
     const words = new Uint32Array(cells.buffer, cells.byteOffset, 128);
     let hash = 0;
-    for (const n of words) hash = Math.imul(hash ^ n, 16777619);
+    for (let i = 0; i < 128; i++) {
+      hash = Math.imul(hash ^ words[i], 16777619);
+      hash ^= hash >>> 16;
+    }
     let bucket = this.patterns.get(hash);
     if (!bucket) this.patterns.set(hash, (bucket = []));
     for (const old of bucket) {

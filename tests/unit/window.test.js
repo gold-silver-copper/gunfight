@@ -252,14 +252,14 @@ test('straight and diagonal runs at six metres a second keep up with both axes',
       const speed = 6 / 60 / (diagonal ? Math.SQRT2 : 1);
       p.x += speed;
       if (diagonal) p.y += speed;
-      if (!w.moving) {
+      if (!w.sliding) {
         const x = p.x - w.x - 128, y = p.y - w.y - 128;
         if (x >= 16 || y >= 16) {
           assert.ok(x >= y ? w.slide(32, 0) : w.slide(0, 32));
           advances = 0;
         }
       }
-      if (w.moving) {
+      if (w.sliding) {
         advances++;
         if (w.advance()) {
           assert.equal(advances, 114);
@@ -273,11 +273,9 @@ test('straight and diagonal runs at six metres a second keep up with both axes',
   }
 });
 
-test('cost of moving at a run over repeated district tiles', (t) => {
-  const district = wake({ seed: 30, n: 0, people: [] }, 0);
-  memory(t, district, 'district');
+function districtTiles(district) {
   const v = district.vox, cols = Math.floor(v.w / 32), rows = Math.floor(v.h / 32);
-  const tiles = Array.from({ length: cols * rows }, (_, k) => {
+  return Array.from({ length: cols * rows }, (_, k) => {
     const x = k % cols * 128, y = Math.floor(k / cols) * 128;
     const index = new Int32Array(128 * 128 * v.bz);
     for (let z = 0; z < v.bz; z++) for (let j = 0; j < 128; j++) {
@@ -294,16 +292,25 @@ test('cost of moving at a run over repeated district tiles', (t) => {
     };
     return { vox: shut({ index, store: v.store }), ground: layer(district.ground), roof: layer(district.roof) };
   });
+}
+
+test('cost of moving at a run over distinct districts', (t) => {
+  const tiles = [];
+  for (let n = 0; tiles.length < 72; n++) {
+    const district = wake({ seed: 30 + n, n, people: [] }, 0);
+    if (n === 0) memory(t, district, 'district');
+    tiles.push(...districtTiles(district));
+  }
   for (const size of [192, 256]) {
     const w = field(0, 0, size);
-    w.load({ read: ({ x, y }) => tiles[x / 32 % cols + cols * (y / 32 % rows)], write() {} }); w.ready();
+    w.load({ read: ({ x, y }) => tiles[(x / 32) * 8 + y / 32], write() {} }); w.ready();
     memory(t, w, size);
     const p = w.add({ x: size / 2 + 16, y: size / 2, player: true, team: 'player' });
     Object.assign(p.intent, { walkX: 1, pace: 'run', aimX: size, aimY: p.y });
     assert.ok(w.slide(32, 0));
     const teller = new Teller(w), news = () => ({ said: { facts: {} }, news: teller.tell() });
     const page = new Mirror(structuredClone({ ground: teller.ground(), news: news() }));
-    const times = [], steps = [], tell = [], take = [];
+    const times = [], steps = [], tell = [], take = [], phases = {};
     let done;
     do {
       const start = performance.now();
@@ -316,7 +323,11 @@ test('cost of moving at a run over repeated district tiles', (t) => {
       tell.push(received - told);
       page.take(update);
       take.push(performance.now() - received);
+      const [change] = update.news.changes;
+      const phase = !change ? 'keep' : change.row ? 'widen' : change.box ? 'install' : 'edge';
+      phases[phase] = Math.max(phases[phase] ?? 0, times.at(-1));
     } while (!done);
+    t.diagnostic(`${size} worst slide ms by phase: ${JSON.stringify(phases)}`);
     for (const [label, values] of [['advance', times], ['full step', steps], ['tell', tell], ['take', take]]) {
       values.sort((a, b) => a - b);
       t.diagnostic(`${size} ${label} ${values.length} steps, median p99 worst ms: ${[values[values.length >> 1], values[Math.floor(values.length * 0.99)], values.at(-1)].map((n) => n.toFixed(3))}`);

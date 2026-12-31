@@ -60,16 +60,24 @@ export class Nav {
   /** Reads one brick column's four fine cells from the matter. */
   column(i) {
     const v = this.vox;
-    const bx = v.brickX(i), by = v.brickY(i);
-    const g = v.ground;
+    // The fine grid wraps at exactly the same columns as the matter.
+    const layer = v.bx * v.by, g = v.ground;
+    const base = (i % v.bx) * 2 + ((i / v.bx) | 0) * this.fw * 2;
+    const top = v.index[i + layer * ((g >> 3) - 1)];
     let any = false;
-    for (let bz = g >> 3; bz < v.bz; bz++) if (v.index[v.brickAt(bx, by, bz)] !== 0) any = true;
-    const top = v.index[v.brickAt(bx, by, (g >> 3) - 1)];
+    for (let bz = (g + STEP_TOP) >> 3; bz <= (g + HEAD - 1) >> 3; bz++) {
+      if (v.index[i + layer * bz] !== 0) { any = true; break; }
+    }
+    if (!any && top < 0) {
+      const next = base + this.fw;
+      this.level[base] = this.level[base + 1] = this.level[next] = this.level[next + 1] = 0;
+      this.fine[base] = this.fine[base + 1] = this.fine[next] = this.fine[next + 1] = OPEN;
+      return;
+    }
     for (let cy = 0; cy < 2; cy++) {
       for (let cx = 0; cx < 2; cx++) {
-        const fi = v.fineAt(bx * 2 + cx, by * 2 + cy);
-        const x0 = bx * 8 + cx * 4, y0 = by * 8 + cy * 4;
-        this.level[fi] = top < 0 ? 0 : Math.round(this.vox.floor((x0 + 2) / RES, (y0 + 2) / RES) * 100);
+        const fi = base + cx + this.fw * cy;
+        this.level[fi] = top < 0 ? 0 : Math.round(v.floor((v.brickX(i) * 8 + cx * 4 + 2) / RES, (v.brickY(i) * 8 + cy * 4 + 2) / RES) * 100);
         if (!any) {
           this.fine[fi] = OPEN;
           continue;
@@ -77,12 +85,14 @@ export class Nav {
         let low = 0, high = 0;
         for (let z = g + STEP_TOP; z < g + HEAD; z++) {
           // Nothing in all the brick: on to the next.
-          const slot = v.index[v.brickAt(bx, by, z >> 3)];
-          if (slot === 0) { z |= 7; continue; }
-          let here = slot < 0 ? 16 : 0;
-          if (slot > 0) {
+          const slot = v.index[i + layer * (z >> 3)];
+          if (!slot) { z |= 7; continue; }
+          if (low >= 5 && z < g + VAULT_TOP) { z = g + VAULT_TOP - 1; continue; }
+          let here = 0;
+          if (slot < 0) here = 16;
+          else {
             const at = slot * 512 + cx * 4 + cy * 32 + (z & 7) * 64;
-            for (let k = 0; k < 16; k++) if (v.store[at + (k & 3) + (k >> 2) * 8] !== 0) here++;
+            for (let k = 0; k < 16 && here < 5; k++) if (v.store[at + (k & 3) + (k >> 2) * 8] !== 0) here++;
           }
           if (here === 0) continue;
           if (z < g + VAULT_TOP) low += here;
