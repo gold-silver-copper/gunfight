@@ -44,6 +44,8 @@ export class World {
     this.items = new Items();
     /** Lockers and crates that hold things. */
     this.stores = [];
+    /** Loose things, each the box of matter it is. A ground from an older save has none. */
+    this.things = [];
     this.doors = [];
     this.lamps = [];
     this.rounds = [];

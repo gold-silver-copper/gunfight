@@ -2,11 +2,18 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { World } from '../../src/sim/world.js';
 import { apart } from '../../src/core/math.js';
+import { Rng } from '../../src/core/rng.js';
+import { Lay } from '../../src/map/lay.js';
+import { World } from '../../src/sim/world.js';
 import { explode } from '../../src/sim/blasts.js';
+import { hang } from '../../src/sim/doors.js';
 import { hurt } from '../../src/sim/health.js';
-import { hold } from '../../src/sim/items.js';
+import { hold, put, room } from '../../src/sim/items.js';
+import { strike } from '../../src/sim/matter.js';
+import { Nav } from '../../src/sim/nav.js';
+import { shove } from '../../src/sim/things.js';
+import { RES, VOX } from '../../src/sim/voxels.js';
 import { launch } from '../../src/sim/rounds.js';
 import { MAT } from '../../src/sim/materials.js';
 import { shows } from '../../src/sim/sight.js';
@@ -158,4 +165,111 @@ test('a body on the ground stops a round meant for whoever lies behind it', () =
   launch(w, { id: 99, team: 'hostile' }, 'gun.maple_m4', 'ammo.9x19_fmj', [x, y - 4, z], [0, 1, 0], 380);
   run(w, 0.1, () => { struck ||= w.events.some((e) => e.kind === 'struckBody' && e.person === o.id); });
   assert.ok(struck);
+});
+
+/** Open ground with props laid on it: [name, x, y, turn]. */
+function furnished(props, more = () => {}, size = { w: 30, h: 20 }) {
+  const L = new Lay(size.w, size.h);
+  return field((q) => { L.world = q; more(q); for (const [name, x, y, turn = 0] of props) L.prop(name, x, y, turn, new Rng(1)); }, size);
+}
+/** How many voxels there are of each matter in all the world. */
+function matter(w) {
+  const n = new Float64Array(128), v = w.vox;
+  for (const slot of v.index) {
+    if (slot < 0) n[-slot] += 512;
+    else if (slot > 0) for (let i = 0; i < 512; i++) n[v.store[slot * 512 + i]]++;
+  }
+  return [...n].slice(1);
+}
+const shape = (w, t) => Buffer.from(w.vox.read(t.x0, t.y0, w.vox.ground, t.x1, t.y1, t.z1));
+
+test('what can be moved is known by its box, and what is built in is not', () => {
+  const { w } = furnished([['desk', 10, 10], ['chair', 14, 10, 1], ['drum', 18, 10], ['toilet', 22, 10], ['car', 14, 4]]);
+  assert.deepEqual(w.things.map((t) => t.name), ['desk', 'chair', 'drum']);
+  for (const t of w.things) {
+    const all = w.vox.read(t.x0 - 6, t.y0 - 6, w.vox.ground, t.x1 + 6, t.y1 + 6, t.z1 + 6).reduce((n, m) => n + (m > 0), 0), own = shape(w, t).reduce((n, m) => n + (m > 0), 0);
+    assert.equal(own, all, `${t.name} reaches out of its box`);
+  }
+});
+
+test('a hundred shoves keep every voxel, hole and crack of a desk, and lose none', (t) => {
+  const { w } = furnished([['desk', 14, 10]]), [d] = w.things, rng = new Rng(3), took = [];
+  strike(w, 13.5, 9.65, 0.4, 900);
+  strike(w, 14.2, 10, 0.75, 300);
+  run(w, 1);
+  const before = matter(w), looks = shape(w, d), used = w.vox.used - w.vox.free.length;
+  assert.ok(looks.some((m) => m > 127), 'nothing is cracked');
+  for (let k = 0; k < 100; k++) {
+    const [dx, dy] = rng.pick([[1, 0], [-1, 0], [0, 1], [0, -1]]), n = rng.int(1, 4), at = performance.now();
+    assert.ok(shove(w, d, dx * n, dy * n), `shove ${k}`);
+    w.nav.follow();
+    took.push(performance.now() - at);
+  }
+  assert.deepEqual(matter(w), before);
+  assert.ok(shape(w, d).equals(looks), 'it has another shape');
+  assert.ok(w.vox.used - w.vox.free.length <= used + 60, 'a trail of empty bricks');
+  took.sort((a, b) => a - b);
+  t.diagnostic(`SHOVE a desk, walking grid and all: half ${took[50].toFixed(2)} ms, p95 ${took[95].toFixed(2)}, worst ${took[99].toFixed(2)}`);
+  // The walking grid is what it would be, read afresh.
+  const fresh = new Nav(w.vox);
+  for (const k of ['fine', 'way']) assert.deepEqual(w.nav[k], fresh[k], k);
+});
+
+test('a desk is taken hold of, pushed and pulled, and is cover where it is left', (t) => {
+  const { w, me } = furnished([['desk', 7.2, 10, 1]]), [d] = w.things, took = [];
+  hold(w, me, w.items.make('gun.maple_m4'));
+  grip(w, me);
+  assert.equal(me.grip?.thing, 0);
+  assert.equal(me.hands, null);
+  const from = d.x0, gap = d.x0 / RES - me.x, foe = w.add({ team: 'hostile', x: 20, y: 10, face: Math.PI });
+  Object.assign(foe.intent, { aimX: 6, aimY: 10 });
+  me.intent.walkX = 1;
+  for (let k = 0; k < 180; k++) { const at = performance.now(); w.step(); took.push(performance.now() - at); }
+  const went = (d.x0 - from) / RES;
+  assert.ok(went > 1.5 && went < 4, `pushed ${went.toFixed(1)} m in 3 s`);
+  assert.ok(Math.abs(d.x0 / RES - me.x - gap) < 0.05, 'the hands came off it');
+  assert.ok(me.stamina < 0.95 && me.tired > 0);
+  me.intent.walkX = -1;
+  run(w, 1.5);
+  assert.ok(d.x0 < from + went * RES - 10, 'not pulled back');
+  Object.assign(me.intent, { walkX: 0, act: { do: 'grip' }, stance: 'prone' });
+  run(w, 3);
+  assert.equal(me.grip, null);
+  assert.ok(me.hands);
+  assert.equal(shows(w, foe, me), 0, 'they are seen over it');
+  assert.equal(w.pieces.length + w.falling.length, 0, 'it fell apart');
+  took.sort((a, b) => a - b);
+  t.diagnostic(`SHOVE steps of a world with one: half ${took[90].toFixed(2)} ms, p95 ${took[171].toFixed(2)}, worst ${took[179].toFixed(2)}`);
+});
+
+test('things in a crate go with it, and so do its place, a drum\'s fuel, and what lies on it', () => {
+  const { w } = furnished([['weapons_crate', 10, 10], ['drum', 14, 10]]), [store] = w.stores, thing = w.items.make('med.bandage');
+  put(thing, room(w.items, thing, store));
+  w.vox.box(9.9, 9.9, 0.55, 10.1, 10.1, 0.65, MAT.brick);
+  const before = matter(w), [crate, drum] = w.things, at = { ...store.place }, [tank] = w.fuel.values();
+  for (let k = 0; k < 20; k++) assert.ok(shove(w, crate, 0, 1) && shove(w, drum, 0, -1));
+  assert.ok(Math.abs(store.place.y - at.y - 20 * VOX) < 1e-9 && store.place.x === at.x);
+  assert.deepEqual(w.items.inGrid(store), [thing]);
+  assert.ok(Math.abs(tank.y - 10 + 20 * VOX) < 0.02);
+  assert.equal(w.vox.at(10, 10 + 20 * VOX, 0.6), MAT.brick);
+  assert.deepEqual(matter(w), before);
+});
+
+test('nothing is shoved through a wall, a person, a leaf, another thing or over a pit', () => {
+  const { w, me } = furnished([['desk', 10, 10], ['chair', 10, 12]], (q) => {
+    q.vox.box(11, 8, 0, 11.2, 12, 2.7, MAT.brick);
+    q.vox.box(8.4, 9.4, -0.4, 9, 10.6, 0, 0);
+  });
+  const [d] = w.things, most = (dx, dy) => { let n = 0; while (n < 200 && shove(w, d, dx, dy)) n++; for (let k = 0; k < n; k++) shove(w, d, -dx, -dy); return n; }, before = matter(w);
+  const [right, left, up, down] = [most(1, 0), most(-1, 0), most(0, 1), most(0, -1)];
+  assert.ok(right > 4 && right < 10, `${right} toward the wall`);
+  assert.ok(left > 2 && left < 14, `${left} toward the pit`);
+  assert.ok(up > 20 && up < 50, `${up} toward the chair`);
+  assert.equal(down, 200);
+  Object.assign(me, { x: 10, y: 9 });
+  assert.ok(most(0, -1) < 15, 'through someone');
+  Object.assign(me, { x: 3, y: 3 });
+  hang(w, { x: 9.5, y: 8.8, a: 0, length: 1 });
+  assert.ok(most(0, -1) < 28, 'through a leaf');
+  assert.deepEqual(matter(w), before);
 });

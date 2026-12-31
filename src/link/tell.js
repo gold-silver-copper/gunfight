@@ -52,7 +52,8 @@ export class Teller {
   tell() {
     const w = this.world, smoke = w.smokes[w.smokes.length - 1];
     let fuel = w.fuel.size * 1000;
-    for (const f of w.fuel.values()) if (f.gone) fuel++;
+    // A tank on the move is news as well.
+    for (const f of w.fuel.values()) fuel += (f.gone ? 1 : 0) + f.x / 7 + f.y / 11;
     return {
       steps: w.steps, time: w.time, shots: w.shots, sightVersion: w.sightVersion, edits: w.vox.edits, mySight: w.mySight, notes: w.notes.splice(0), events: w.events, sounds: w.sounds,
       bricks: this.tellBricks(), items: this.tellItems(), people: this.tellPeople(), doors: this.tellDoors(), lamps: this.tellLamps(), pieces: this.tellPieces(),

@@ -7,7 +7,7 @@ import { slideDoors } from './doors.js';
 import { STEP_DB } from './materials.js';
 import { jolt, pose } from './pose.js';
 import { heave, legs, live, strive, swiftness } from './body.js';
-import { haul } from './grip.js';
+import { bring, haul } from './grip.js';
 
 export const PARTS = [
   'head', 'torso', 'pelvis', 'upperArmL', 'forearmL', 'handL', 'upperArmR', 'forearmR', 'handR',
@@ -95,7 +95,8 @@ export function walk(world, p, dt) {
   const falls = p.toppled > 0;
   if (falls) p.toppled -= dt;
   p.crouch = toward(p.crouch, down ? FLAT : Math.max(falls ? p.sinks : 0, { crouch: 1, prone: FLAT }[i.stance] ?? 0), dt * (falls ? 6 : down ? 2.4 : p.crouch > 1 ? 1.2 : 4.5));
-  const want = Math.atan2(p.aimY - p.y, p.aimX - p.x);
+  // With hands on a thing they face it, wherever they look.
+  const want = p.grip?.yaw ?? Math.atan2(p.aimY - p.y, p.aimX - p.x);
   // A heavy load and long guns turn slower.
   const rate = (lies ? 2.2 : 11 - p.load * 0.07) * (p.stagger > 0 ? 0.35 : 1);
   p.face += clamp(turn(p.face, want), -rate * dt, rate * dt);
@@ -121,7 +122,8 @@ export function walk(world, p, dt) {
   const ox = p.x, oy = p.y;
   if (i.vault && !lies && !falls && !p.grip) startVault(world, p);
   if (p.vault) return;
-  move(world, p, (p.vx + p.shoveX) * dt, (p.vy + p.shoveY) * dt);
+  if (p.grip?.thing !== undefined) bring(world, p, dt);
+  else move(world, p, (p.vx + p.shoveX) * dt, (p.vy + p.shoveY) * dt);
   p.shoveX *= Math.exp(-6 * dt);
   p.shoveY *= Math.exp(-6 * dt);
   const went = Math.hypot(p.x - ox, p.y - oy);
