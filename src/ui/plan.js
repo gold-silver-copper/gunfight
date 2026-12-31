@@ -59,14 +59,17 @@ export function roads({ names, here, links }) {
 
 const COLOURS = { town: '#a9aca0', woods: '#3f5a38', open: '#75834f', farmhouse: '#a5825c', marsh: '#5d4e3e', roadblock: '#c98a3a' };
 
+/** How wide that map is drawn (pixels). */
+const WIDTH = 1075;
+
 /** The whole land as a map has it: towns, roads and what stands between, and where one is. */
 export function landscape({ options, me }) {
-  const land = planLand(options.seed), K = 1.6, c = h('canvas.ground', { width: land.w * K, height: land.h * K, role: 'img', 'aria-label': 'The land from above. You are marked on it.' });
+  const land = planLand(options.seed, options.size), K = WIDTH / land.w, c = h('canvas.ground', { width: land.w * K, height: land.h * K, role: 'img', 'aria-label': 'The land from above. You are marked on it.' });
   const x = c.getContext('2d'), box = (r, colour) => { x.fillStyle = colour; x.fillRect(r.x * K, (land.h - r.y - r.h) * K, r.w * K, r.h * K); };
   box({ x: 0, y: 0, w: land.w, h: land.h }, '#566240');
   for (const p of land.places) if (p.kind !== 'town') box(p, COLOURS[p.kind] ?? '#7b7b70');
   for (const r of land.roads) for (const s of r.strips) box(s, '#41464a');
-  x.font = '600 20px sans-serif'; x.textAlign = 'center';
+  x.font = `600 ${land.places[0].w * K > 150 ? 20 : 15}px sans-serif`; x.textAlign = 'center';
   for (const p of land.places) if (p.kind === 'town') {
     box({ x: p.x + 8, y: p.y + 14, w: p.w - 16, h: p.h - 28 }, COLOURS.town);
     x.fillStyle = '#14181a'; x.fillText(p.name, (p.x + p.w / 2) * K, (land.h - p.y - p.h / 2) * K + 7);

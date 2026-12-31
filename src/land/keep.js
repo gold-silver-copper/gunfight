@@ -8,7 +8,7 @@ import { CONTENT, packState, unpackState } from '../sim/save.js';
 import { World } from '../sim/world.js';
 import { Ahead, key } from './ahead.js';
 import { Life } from './life.js';
-import { planLand } from './plan.js';
+import { SMALL, planLand } from './plan.js';
 import { SPAN, Walk } from './walk.js';
 
 const FORMAT = 1;
@@ -22,14 +22,14 @@ export function keepLand(s) {
   for (const r of s.tiles()) if (w.touched(r) || tiles.has(key(r))) tiles.set(key(r), w.tile(r));
   return {
     world: packState(w),
-    ...structuredClone({ format: FORMAT, content: CONTENT, seed: s.options.seed, x: w.x, y: w.y, tiles, ...only(s, OF_WALK), sky: s.sky, life: { ...only(life, OF_LIFE), rng: life.rng.s }, towns: life.towns.map((t) => t.at) }),
+    ...structuredClone({ format: FORMAT, content: CONTENT, seed: s.options.seed, size: s.options.size, x: w.x, y: w.y, tiles, ...only(s, OF_WALK), sky: s.sky, life: { ...only(life, OF_LIFE), rng: life.rng.s }, towns: life.towns.map((t) => t.at) }),
   };
 }
 
 export function openLand(data, died = false) {
   if (data?.format !== FORMAT || data.content !== CONTENT) throw new Error('this land belongs to another version');
-  const { seed, x, y, tiles, sky, life, towns, world, ...own } = structuredClone(data);
-  const s = Object.assign(Object.create(Walk.prototype), { kind: 'land', options: { seed }, g: {}, land: planLand(seed), changed: tiles, coming: [], waiting: [], met: [], ahead: new Ahead(seed), ...own });
+  const { seed, size = SMALL, x, y, tiles, sky, life, towns, world, ...own } = structuredClone(data);
+  const s = Object.assign(Object.create(Walk.prototype), { kind: 'land', options: { seed, size }, g: {}, land: planLand(seed, size), changed: tiles, coming: [], waiting: [], met: [], ahead: new Ahead(seed, size), ...own });
   s.sky = Object.assign(Object.create(Sky.prototype), sky, { rng: new Rng(sky.rng.s) });
   s.life = Object.assign(new Life(s), life, { rng: new Rng(data.life.rng) });
   s.life.towns.forEach((t, n) => { t.at = towns[n]; });

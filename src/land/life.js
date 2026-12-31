@@ -331,7 +331,8 @@ export class Life {
         this.away.push({ trip: { id: this.names++, kind: 'raid', n: to, to: weak.n, d: lengthOf(line) / 2, line: [...line].reverse() }, of: Array.from({ length: size }, () => ({ id: this.next++, team })) });
         continue;
       }
-      const size = Math.min(4, this.lost[team]);
+      // More of them the more towns there are.
+      const size = Math.min(Math.round((4 * this.towns.length) / 6), this.lost[team]);
       this.lost[team] -= size;
       for (let k = 0; k < size; k++) this.set({ id: this.next++, team }, middle(places[t.n]), t.n);
     }
