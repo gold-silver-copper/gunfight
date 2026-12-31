@@ -97,15 +97,16 @@ export class Nav {
   /** What a body's width makes of a route cell. */
   widen(x, y) {
     let worst = OPEN;
-    const x0 = x * 2 - 1, y0 = y * 2 - 1;
+    const x0 = x * 2 - 1, y0 = y * 2 - 1, cell = this.vox.brickAt(x, y, 0);
+    if (this.off(x0, y0) || this.off(x0 + 3, y0 + 3)) return void (this.way[cell] = SHUT);
     for (let b = y0; b < y0 + 4; b++) {
       for (let a = x0; a < x0 + 4; a++) {
-        if (this.off(a, b)) return void (this.way[this.vox.brickAt(x, y, 0)] = SHUT);
         const f = this.fine[this.vox.fineAt(a, b)];
+        if (f === SHUT) return void (this.way[cell] = SHUT);
         if (f > worst) worst = f;
       }
     }
-    this.way[this.vox.brickAt(x, y, 0)] = worst;
+    this.way[cell] = worst;
   }
 
   /** Catches up with what changed in the matter. */

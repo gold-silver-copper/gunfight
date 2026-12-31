@@ -33,17 +33,14 @@ function* keep(world, rect) {
   const { vox: v } = world, x = rect.x * 4, y = rect.y * 4;
   const tile = { ground: new Uint8Array(AREA * 4), roof: new Uint8Array(AREA * 4) };
   surface(world, tile, x, y, SIDE, false);
-  const runs = [], codes = new Map(), patterns = [];
+  const runs = [], codes = new Map();
   for (let z = 0; z < v.bz; z++) {
     for (let j = 0; j < SIDE; j++) {
       const at = v.brickAt(x, y + j, z);
       for (let k = at; k < at + SIDE; k++) {
         let code = v.index[k];
         if (code > 0) {
-          if (!codes.has(code)) {
-            codes.set(code, codes.size + 1);
-            patterns.push(v.store.slice(code * 512, code * 512 + 512));
-          }
+          if (!codes.has(code)) codes.set(code, codes.size + 1);
           code = codes.get(code);
         }
         if (code === runs[runs.length - 1]) runs[runs.length - 2]++;
@@ -52,8 +49,8 @@ function* keep(world, rect) {
     }
     if ((z + 1) % LAYERS === 0) yield;
   }
-  const bytes = new Uint8Array(patterns.length * 512);
-  patterns.forEach((p, i) => bytes.set(p, i * 512));
+  const bytes = new Uint8Array(codes.size * 512);
+  for (const [slot, code] of codes) bytes.set(v.store.subarray(slot * 512, slot * 512 + 512), (code - 1) * 512);
   tile.vox = { index: Int32Array.from(runs), store: new Uint32Array(bytes.buffer) };
   return tile;
 }

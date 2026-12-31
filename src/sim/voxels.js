@@ -101,16 +101,17 @@ export class Voxels {
     const words = new Uint32Array(cells.buffer, cells.byteOffset, 128);
     let hash = 0;
     for (const n of words) hash = Math.imul(hash ^ n, 16777619);
-    const old = this.patterns.get(hash);
-    if (old) {
-      const had = new Uint32Array(this.store.buffer, old * 512, 128);
+    let bucket = this.patterns.get(hash);
+    if (!bucket) this.patterns.set(hash, (bucket = []));
+    for (const old of bucket) {
+      const had = new Uint32Array(this.store.buffer, this.store.byteOffset + old * 512, 128);
       let i = 0;
       while (i < 128 && had[i] === words[i]) i++;
       if (i === 128) return old;
     }
     const slot = this.allocate();
     this.store.set(cells, slot * 512);
-    if (!old) this.patterns.set(hash, slot);
+    bucket.push(slot);
     this.shared.set(slot, { hash, count: 0 });
     slots.push(slot);
     return slot;
@@ -120,7 +121,9 @@ export class Voxels {
     const p = this.shared.get(slot);
     if (p) {
       if (--p.count > 0) return;
-      if (this.patterns.get(p.hash) === slot) this.patterns.delete(p.hash);
+      const bucket = this.patterns.get(p.hash);
+      if (bucket.length === 1) this.patterns.delete(p.hash);
+      else bucket.splice(bucket.indexOf(slot), 1);
       this.shared.delete(slot);
     }
     this.free.push(slot);
