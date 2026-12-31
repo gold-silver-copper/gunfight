@@ -1,0 +1,97 @@
+// The land as ground. A place is laid by itself, once, and cut into tiles; a
+// tile is what grows wild there, the roads over it, and its share of places.
+
+import { Rng, hash } from '../core/rng.js';
+import { THEMES } from '../data/themes.js';
+import { townOf } from '../map/district.js';
+import { makeGround } from '../map/ground.js';
+import { Lay } from '../map/lay.js';
+import { scatter, site } from '../map/sites.js';
+import { stock } from '../map/stock.js';
+import { shut } from '../region/matter.js';
+import { GROUND } from '../sim/materials.js';
+import { RES } from '../sim/voxels.js';
+import { World } from '../sim/world.js';
+import { TILE, within } from './plan.js';
+
+/** Numbers for what lies in a place begin at its own; below the first of them are people's. */
+const EACH = 1e6;
+const BRICKS = 4, CELLS = 8;
+
+/** A place in the country: one site, with the field it stands in. */
+function countryOf({ kind, w, h, seed }) {
+  return makeGround({
+    seed, names: [kind], build: (rng) => {
+      const L = new Lay(w, h, rng.pick([0, 2]), rng.chance(0.5)), world = (L.world = new World({ w, h, seed })), s = { name: kind, x: 0, y: 0, w, h };
+      site(L, s, THEMES[kind], rng);
+      s.zones = L.zones;
+      return { world, L, start: { x: 1, y: h / 2 }, exit: { x: w - 1, y: h / 2 }, sites: [s] };
+    },
+  });
+}
+
+/** Lays a place out: { world, rooms, x, y }, its world's corner being at (x, y) in the land. Everything in it has the number it keeps for good. */
+export function layPlace(place) {
+  const { world, rooms } = place.kind === 'town' ? townOf(place.seed) : countryOf(place), base = (place.n + 1) * EACH;
+  stock(world, new Rng(hash(place.seed, 'stock')));
+  for (const list of [world.doors, world.lamps, world.things, [...world.items.list.values()]]) for (const o of list) o.id += base;
+  // A town is seldom as big as its plot, and stands in the middle of it.
+  const off = (size, own) => Math.round(((size - own) / 2) * BRICKS) / BRICKS;
+  return { world, rooms, x: place.x + off(place.w, world.w), y: place.y + off(place.h, world.h) };
+}
+
+/** What grows and lies about by itself, clear of roads and places. */
+function wild(L, rng, tile, { places, strips }) {
+  const taken = [...places, ...strips.map((s) => ({ x: s.x - 1, y: s.y - 1, w: s.w + 2, h: s.h + 2 }))];
+  // Thicker in some parts than in others, over more than one tile.
+  const thick = 0.5 + 0.5 * Math.sin(tile.x / 71 + 1.3) * Math.cos(tile.y / 53);
+  for (const [name, most, room] of [['tree', 2 + thick * 7, 2.5], ['hay_bale', 1.6 * (1 - thick), 1.4], ['wreck', 0.4, 2.8]]) {
+    for (let k = Math.floor(most * rng.next() + rng.next()); k > 0; k--) {
+      const x = rng.range(room, TILE - room), y = rng.range(room, TILE - room), r = [x - room, y - room, x + room, y + room];
+      if (taken.some((q) => tile.x + r[0] < q.x + q.w && tile.x + r[2] > q.x && tile.y + r[1] < q.y + q.h && tile.y + r[3] > q.y)) continue;
+      scatter(L, rng, r, name, 1, 0.3);
+    }
+  }
+}
+
+/** Copies what of a laid place lies in a tile into it, and gives what stands there and is not matter. */
+function set(w, tile, { world: from, x, y }) {
+  const a0 = Math.max(0, (tile.x - x) * BRICKS), b0 = Math.max(0, (tile.y - y) * BRICKS), v = from.vox, to = w.vox;
+  const a1 = Math.min(v.bx, (tile.x + TILE - x) * BRICKS), b1 = Math.min(v.by, (tile.y + TILE - y) * BRICKS), dx = (x - tile.x) * BRICKS, dy = (y - tile.y) * BRICKS;
+  for (let z = 0; z < v.bz; z++) for (let b = b0; b < b1; b++) for (let a = a0; a < a1; a++) {
+    const slot = v.index[v.brickAt(a, b, z)];
+    to.brick(to.brickAt(a + dx, b + dy, z), slot, slot > 0 ? v.store.subarray(slot * 512, slot * 512 + 512) : null);
+  }
+  const cells = CELLS / BRICKS;
+  for (let b = b0 * cells; b < b1 * cells; b++) for (let a = a0 * cells; a < a1 * cells; a++) {
+    const o = a + dx * cells + w.gw * (b + dy * cells), i = a + from.gw * b;
+    w.ground[o] = from.ground[i];
+    w.roof[o] = from.roof[i];
+  }
+}
+
+/** Lists of what is no matter, by the tile each stands in, moved to where it is in the land. */
+function extras({ world: w, x, y }, tile) {
+  const here = (q) => q.x + x >= tile.x && q.x + x < tile.x + TILE && q.y + y >= tile.y && q.y + y < tile.y + TILE, moved = (q) => ({ ...q, x: q.x + x, y: q.y + y });
+  const things = w.things.filter((t) => here({ x: (t.x0 + t.x1) / 2 / RES, y: (t.y0 + t.y1) / 2 / RES })).map((t) => ({ ...t, x0: t.x0 + x * RES, x1: t.x1 + x * RES, y0: t.y0 + y * RES, y1: t.y1 + y * RES }));
+  const lying = w.items.where((p) => (p.at === 'fixture' || p.at === 'floor') && here(p)), items = lying.flatMap((i) => [i, ...w.items.ownedBy(i)]);
+  return { doors: w.doors.filter(here).map(moved), lamps: w.lamps.filter(here).map(moved), things, fuel: [...w.fuel.values()].filter(here).map(moved), items, stores: w.stores.filter((s) => lying.includes(s)), by: { x, y } };
+}
+
+/**
+ * One tile as laid, before anybody has been there: { vox, ground, roof }, with
+ * the bricks as `shut` packs them, and `extras`, a list for each place in it.
+ * An item's place is still its own ground's, to be moved on by `by`.
+ * `laid(n)` gives place n as `layPlace` made it.
+ */
+export function layTile(land, tile, laid) {
+  const w = new World({ w: TILE, h: TILE, seed: hash(land.seed, tile.x, tile.y) }), L = new Lay(TILE, TILE), rng = new Rng(hash(land.seed, 'wild', tile.x, tile.y)), here = within(land, tile);
+  L.world = w;
+  for (const s of here.strips) w.surface(s.x - tile.x, s.y - tile.y, s.x + s.w - tile.x, s.y + s.h - tile.y, GROUND.asphalt);
+  wild(L, rng, tile, here);
+  const base = (land.places.length + 1 + tile.x / TILE + (land.w / TILE) * (tile.y / TILE)) * EACH;
+  for (const t of w.things) t.id += base;
+  const places = here.places.map((p) => laid(p.n)), out = [extras({ world: w, x: tile.x, y: tile.y }, tile), ...places.map((p) => extras(p, tile))];
+  for (const p of places) set(w, tile, p);
+  return { vox: shut(w.vox), ground: w.ground, roof: w.roof, extras: out };
+}

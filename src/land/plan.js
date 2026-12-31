@@ -9,6 +9,9 @@ export const TILE = 32;
 /** Towns stand in a grid of so many, each somewhere in a square of its own (m), on a plot of its own. */
 const COLS = 3, ROWS = 2, SQUARE = TILE * 7, PLOT = 144;
 const NAMES = ['Ford', 'Mill', 'Heath', 'Quay', 'Vale', 'Ridge'];
+/** Places stand on a grid this fine (m), a brick, and so are set into the land without cutting one. */
+const BRICK = 0.25;
+const snap = (v) => Math.round(v / BRICK) * BRICK;
 /** How wide a road is, how near it anything may stand, and how near each other (m). */
 const ROAD = 6, VERGE = 2, APART = 5, EDGE = 8;
 /** What may stand in the country, and how likely. */
@@ -33,7 +36,7 @@ function road(rng, towns, a, b) {
 /** { w, h, places, roads }: all in metres from the land's corner. The first places are the towns. */
 export function planLand(seed) {
   const rng = new Rng(hash(seed, 'land')), w = COLS * SQUARE, h = ROWS * SQUARE, places = [];
-  const add = (kind, r, more = {}) => places.push({ n: places.length, kind, ...r, seed: hash(seed, 'place', places.length), ...more });
+  const add = (kind, r, more = {}) => places.push({ n: places.length, kind, x: snap(r.x), y: snap(r.y), w: snap(r.w), h: snap(r.h), seed: hash(seed, 'place', places.length), ...more });
   for (let n = 0; n < COLS * ROWS; n++) {
     const free = SQUARE - PLOT - EDGE * 2, at = (i) => Math.round(i * SQUARE + EDGE + rng.range(0, free));
     add('town', { x: at(n % COLS), y: at(Math.floor(n / COLS)), w: PLOT, h: PLOT }, { name: NAMES[n] });
