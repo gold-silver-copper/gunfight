@@ -53,6 +53,34 @@ async function shelf(mode, work) {
 
 export const get = (key) => shelf('readonly', (s) => s.get(key));
 
+// The land is one record and its title, written together.
+const LAND = 'land', LAND_STATE = 'land.state';
+export const landTitle = () => get(LAND);
+
+export async function readLand(stamp) {
+  const kept = await get(LAND_STATE);
+  if (!kept) throw new Error('the land save is incomplete');
+  if (kept.stamp !== stamp) throw new Error('another tab changed the land');
+  return kept.state;
+}
+
+export async function writeLand(previous, stamp, state) {
+  let stale = false;
+  await shelf('readwrite', (s) => {
+    const check = s.get(LAND);
+    check.onsuccess = () => {
+      stale = check.result?.stamp !== previous;
+      if (stale) return;
+      s.put({ stamp, state }, LAND_STATE);
+      s.put({ stamp, over: state.over, time: state.world.time }, LAND);
+    };
+  });
+  if (stale) throw new Error('another tab changed the land');
+}
+
+/** What is kept of a session, by kind. */
+export const KEPT = { region: 'region', land: 'land' };
+
 // A death advances the fence against stale tabs but still points to the
 // last whole snapshot until the new one commits.
 const REGION = 'region', STATE = 'region.state';

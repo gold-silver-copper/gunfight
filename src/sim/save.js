@@ -31,11 +31,17 @@ export function pack(world) {
 }
 
 export function unpack(data) {
-  const kept = unnumber(structuredClone(data));
-  const world = Object.create(World.prototype);
-  Object.assign(world, kept);
-  const { x, y, w, h, ...vox } = kept.vox;
-  world.vox = Object.assign(new Voxels(w, h, 1, x, y), vox, { dirty: new Set(), columns: new Set() });
+  const kept = unnumber(structuredClone(data)), { x, y, w, h, ...vox } = kept.vox;
+  return revive(kept, Object.assign(new Voxels(w, h, 1, x, y), vox, { dirty: new Set(), columns: new Set() }));
+}
+
+/** The moving part of a world, set on ground that is there already. */
+export function unpackState(data, { vox, ground, roof }) {
+  return revive({ ...unnumber({ ...structuredClone(data), vox: { w: vox.w, h: vox.h } }), ground, roof }, vox);
+}
+
+function revive(kept, vox) {
+  const world = Object.assign(Object.create(World.prototype), kept, { vox });
   world.items = Object.assign(new Items(), kept.items);
   world.rng = new Rng(kept.rng);
   world.events = [];

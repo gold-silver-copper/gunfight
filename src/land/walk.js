@@ -9,6 +9,7 @@ import { SKY_STEP, Sky } from '../region/sky.js';
 import { bring, depart } from '../sim/carry.js';
 import { bleeding } from '../sim/health.js';
 import { issue } from '../sim/loadout.js';
+import { idle } from '../sim/people.js';
 import { muster } from '../sim/squads.js';
 import { RES } from '../sim/voxels.js';
 import { DT, World } from '../sim/world.js';
@@ -17,7 +18,8 @@ import { Life, numberOf, tileOf } from './life.js';
 import { TILE, planLand } from './plan.js';
 
 /** How much of the land is there at once (m), and how far from its middle one may go before it follows. */
-const SPAN = 256, SLACK = TILE / 2;
+export const SPAN = 256;
+const SLACK = TILE / 2;
 /** Numbers for what comes to be in play, clear of all that was laid. */
 const MADE = 5e5, THINGS = 5e8;
 /** How often what lies ahead is seen to (steps). */
@@ -45,6 +47,8 @@ export class Walk {
     this.waiting = [];
     this.met = [];
     this.barred = 0;
+    /** When whoever is played came to be. */
+    this.born = 0;
     const home = land.places[this.holds.indexOf('others')], { strips } = land.roads.find((r) => r.a === home.n || r.b === home.n);
     const s = land.roads.find((r) => r.a === home.n) ? strips[0] : strips[2], from = { x: clamp(s.x + s.w / 2, home.x, home.x + home.w), y: clamp(s.y + s.h / 2, home.y, home.y + home.h) };
     const corner = (v, most) => clamp(Math.round((v - SPAN / 2) / TILE) * TILE, 0, most - SPAN);
@@ -53,7 +57,7 @@ export class Walk {
     w.items.next = THINGS;
     w.peace = ['player', 'others'];
     this.coming = [];
-    w.load({ read: (r) => this.read(r), write: (r, tile, touched) => this.write(r, tile, touched), enter: (r) => this.coming.push(r), leave: (r) => this.leave(r) });
+    w.load(this.source());
     w.ready();
     this.enter();
     this.meet(Infinity);
@@ -64,7 +68,49 @@ export class Walk {
   }
 
   get me() { return this.world.player; }
-  get clock() { return this.world.time; }
+  get clock() { return this.world.time - this.born; }
+
+  /** Where the window gets its ground, and gives it back. */
+  source() {
+    return { read: (r) => this.read(r), write: (r, tile, touched) => this.write(r, tile, touched), enter: (r) => this.coming.push(r), leave: (r) => this.leave(r) };
+  }
+
+  /** The tiles of the window. */
+  tiles() {
+    const w = this.world, out = [];
+    for (let y = w.y; y < w.top; y += TILE) for (let x = w.x; x < w.right; x += TILE) out.push({ x, y, w: TILE, h: TILE });
+    return out;
+  }
+
+  /** Brings a window on its way to rest, with everyone up who is in it. */
+  rest() {
+    if (this.world.sliding) this.world.finishSlide();
+    if (this.coming.length > 0) this.enter();
+    this.meet(Infinity);
+    this.stir();
+  }
+
+  /** Another of those one belongs to, near by, or else one who has just come. */
+  another() {
+    const w = this.world, was = this.me;
+    this.rest();
+    const near = w.people.filter((p) => p !== was && p.team === 'others' && able(p) && !bleeding(p)).sort((a, b) => apart(a, was) - apart(b, was))[0];
+    let p = near;
+    if (p) {
+      this.life.trips.delete(p.id);
+      for (const q of w.squads) q.of = q.of.filter((id) => id !== p.id);
+      p.grudges = p.mind.grudges;
+      delete p.mind;
+      p.intent = idle();
+    } else {
+      const [x, y] = w.nav.near(clamp(was.x + (was.x < w.x + SPAN / 2 ? 60 : -60), w.x + 5, w.right - 5), was.y, 20) ?? [was.x, was.y];
+      p = w.add({ team: 'player', x, y });
+      issue(w, p, 'survivor', { rng: new Rng(hash(this.land.seed, 'who', p.id)), band: 'armband.blue', marked: true });
+    }
+    w.player = p;
+    this.over = null;
+    this.born = w.time;
+  }
 
   prompt() { return ''; }
 
@@ -118,6 +164,11 @@ export class Walk {
       this.left.delete(k);
     }
     this.gather(woken);
+  }
+
+  /** All asleep in the window get up, where it stayed after all. */
+  stir() {
+    this.gather(this.tiles().flatMap((r) => this.rouse(key(r))));
   }
 
   /** Those asleep in a tile get up. */
@@ -233,7 +284,7 @@ export class Walk {
     if (w.slide(across ? dx : 0, across ? 0 : dy)) return;
     // Something is still in flight there. All get up again, and it is tried a little later.
     this.barred = w.steps + LOOKS * 2;
-    this.gather([...this.asleep.keys()].filter((k) => { const [x, y] = k.split(',').map(Number); return x >= w.x && y >= w.y && x < w.right && y < w.top; }).flatMap((k) => this.rouse(k)));
+    this.stir();
   }
 
   step() {

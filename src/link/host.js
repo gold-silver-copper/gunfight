@@ -11,12 +11,16 @@ import { split, unload } from '../sim/items.js';
 import { bindQuick } from '../sim/loadout.js';
 import { hidden } from '../sim/sight.js';
 import { LastFight } from './death.js';
+import { resumeLand, saveLand } from './land.js';
 import { resumeRegion, saveRegion } from './region.js';
 import { Teller } from './tell.js';
+import { KEPT } from '../ui/store.js';
 
 const SESSIONS = { land: (o) => new Walk(o), region: (o) => new Roam(o), quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o) };
 /** Steps of the fight played to nobody. */
 const REHEARSAL = 900;
+/** The land is kept every so often (steps), as nothing else ends there. */
+const KEEPS = 60 * 60;
 
 export class Host {
   /** `answer` is called with every answer and what of it may be handed over. */
@@ -36,18 +40,21 @@ export class Host {
     const answer = (out) => this.answer({ id, out }, handed(out));
     const fail = (e) => this.answer({ id, error: e.message });
     try {
-      if (ask === 'resumeRegion') {
+      if (ask === 'resumeRegion' || ask === 'resumeLand') {
         this.look = null;
         this.stamp = rest.stamp;
-        this.busy = resumeRegion(this.stamp).then((s) => answer(this.take(s))).catch(fail).finally(() => { this.busy = null; });
+        this.busy = (ask === 'resumeLand' ? resumeLand : resumeRegion)(this.stamp).then((s) => answer(this.take(s))).catch(fail).finally(() => { this.busy = null; });
         return;
       }
       const before = this.session, world = before?.world, dead = before?.over;
-      const out = ask === 'saveRegion' ? {} : this[ask](rest) ?? {};
+      const out = ask === 'saveRegion' || ask === 'saveLand' ? {} : this[ask](rest) ?? {};
       const s = this.session;
       if (s?.kind === 'region' && (ask === 'saveRegion' || ask === 'another' || ask === 'waitHere' || world !== s.world || (!dead && s.over))) {
         if (ask === 'begin') this.stamp = rest.previous;
         this.busy = saveRegion(this, !dead && !!s.over).then((save) => answer({ ...out, save })).catch(fail).finally(() => { this.busy = null; });
+      } else if (s?.kind === 'land' && (ask === 'saveLand' || ask === 'begin' || ask === 'another' || (!dead && s.over) || (ask === 'go' && !s.over && !s.world.sliding && s.world.steps - this.savedAt >= KEEPS))) {
+        if (ask === 'begin') this.stamp = rest.previous;
+        this.busy = saveLand(this).then((save) => answer({ ...out, save })).catch(fail).finally(() => { this.busy = null; });
       } else answer(out);
     } catch (e) {
       fail(e);
@@ -62,13 +69,14 @@ export class Host {
   take(session) {
     this.session?.end?.();
     this.session = session;
+    this.savedAt = session.world.steps;
     return this.arrive();
   }
 
   /** The ground the session is on, whole. */
   arrive() {
     if (this.look) this.session.me.look = this.look;
-    if (this.session.kind === 'region') this.look = null;
+    if (KEPT[this.session.kind]) this.look = null;
     this.teller = new Teller(this.session.world);
     this.fight = new LastFight();
     const ground = this.teller.ground();
