@@ -5,7 +5,7 @@ import { apart, clamp } from '../core/math.js';
 import { Rng } from '../core/rng.js';
 import { BREAK, GROUND, MAT, MATERIALS, OPAQUE } from './materials.js';
 import { Voxels } from './voxels.js';
-import { load, slide } from './strips.js';
+import { load, slide, tile } from './strips.js';
 import { Nav } from './nav.js';
 import { makePerson, settleBody, walk } from './people.js';
 import { pose } from './pose.js';
@@ -90,6 +90,23 @@ export class World {
   /** Move one tile along either axis. Retire distant actors first. */
   slide(dx, dy) {
     return slide(this, dx, dy);
+  }
+
+  get sliding() { return !!this.moving; }
+
+  /** Before a save: cancel a request still waiting, or finish with the tiles in hand. */
+  finishSlide() {
+    if (this.right - this.x === this.w && this.top - this.y === this.h) this.moving = null;
+    else while (!this.advance()) continue;
+  }
+
+  tile(rect) {
+    return tile(this, rect);
+  }
+
+  /** Whether matter in this tile was written since it came in. */
+  touched({ x, y }) {
+    return this.vox.tiles?.has(this.vox.tileAt(x * 4, y * 4)) ?? false;
   }
 
   /** One slice per step. True when the whole new strip is open. */
@@ -180,8 +197,10 @@ export class World {
   surface(x0, y0, x1, y1, ground, roof = null) {
     for (let b = Math.max(this.y * CELL, Math.round(y0 * CELL)); b < Math.min(this.top * CELL, Math.round(y1 * CELL)); b++) {
       for (let a = Math.max(this.x * CELL, Math.round(x0 * CELL)); a < Math.min(this.right * CELL, Math.round(x1 * CELL)); a++) {
-        if (ground !== null) this.ground[this.vox.fineAt(a, b)] = ground;
-        if (roof !== null) this.roof[this.vox.fineAt(a, b)] = roof;
+        const i = this.vox.fineAt(a, b);
+        if ((ground !== null && ground !== this.ground[i]) || (roof !== null && roof !== this.roof[i])) this.vox.tiles?.add(this.vox.tileAt(a >> 1, b >> 1));
+        if (ground !== null) this.ground[i] = ground;
+        if (roof !== null) this.roof[i] = roof;
       }
     }
   }

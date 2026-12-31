@@ -6,6 +6,8 @@
 import { OPAQUE } from './materials.js';
 
 export const RES = 32;
+/** Side of one land tile in metres. */
+export const TILE = 32;
 export const VOX = 1 / RES;
 const BRICK = 8;
 /** Earth below the ground's surface (m); craters and ditches are cut in it. */
@@ -156,15 +158,20 @@ export class Voxels {
     const cell = slot * 512 + (x & 7) + 8 * ((y & 7) + 8 * (z & 7));
     if (this.store[cell] === m) return;
     this.store[cell] = m;
-    this.edits++;
-    this.dirty.add(brick);
-    this.columns.add(this.brickAt(x >> 3, y >> 3, 0));
+    this.touch(x >> 3, y >> 3, z >> 3, 1);
+  }
+
+  /** Physical column of the first brick of a tile. */
+  tileAt(bx, by) {
+    const mask = ~(TILE * 4 - 1);
+    return this.brickAt(bx & mask, by & mask, 0);
   }
 
   /** Notes that a brick written to directly has changed. */
   touch(bx, by, bz, count) {
     this.edits += count;
     this.dirty.add(this.brickAt(bx, by, bz));
+    this.tiles?.add(this.tileAt(bx, by));
     if (count > 0) this.columns.add(this.brickAt(bx, by, 0));
   }
 
@@ -179,6 +186,7 @@ export class Voxels {
       this.index[b] = is;
     }
     this.dirty.add(b);
+    this.tiles?.add(this.tileAt(this.brickX(b), this.brickY(b)));
     this.columns.add(b % (this.bx * this.by));
   }
 
@@ -207,6 +215,7 @@ export class Voxels {
             }
           }
           this.dirty.add(brick);
+          this.tiles?.add(this.tileAt(bx, by));
           this.columns.add(this.brickAt(bx, by, 0));
         }
       }

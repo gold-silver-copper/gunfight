@@ -139,6 +139,44 @@ test('a tile brings and takes its doors, lamps, stains, furniture, fuel, stores 
   }
 });
 
+test('saving cancels a wait or completes a slide and only changed tiles need keeping', () => {
+  const w = field(0, 0, 64), land = source(), write = land.write, read = land.read;
+  const flags = [], rect = { x: 0, y: 0, w: 32, h: 32 };
+  land.write = (r, data, touched) => {
+    flags.push([r.x, r.y, touched]);
+    if (touched) write(r, data);
+  };
+  w.load(land); w.ready();
+  assert.ok(!w.touched(rect));
+  w.vox.box(1, 8, 0.5, 2, 8.1, 1, 0);
+  w.surface(1, 1, 2, 2, 3, 1);
+  assert.ok(w.touched(rect));
+  const snapshot = w.tile(rect);
+  land.read = () => null;
+  assert.ok(w.slide(32, 0) && w.sliding);
+  assert.equal(w.advance(), false);
+  w.finishSlide();
+  assert.ok(!w.sliding);
+  assert.equal(w.x, 0);
+  assert.deepEqual(flags, []);
+  land.read = read;
+  assert.ok(w.slide(32, 0));
+  w.advance();
+  w.finishSlide();
+  assert.ok(!w.sliding);
+  assert.equal(w.x, 32);
+  assert.deepEqual(flags, [[0, 0, true], [0, 32, false]]);
+  assert.deepEqual(read(rect), snapshot);
+  assert.ok(!w.touched({ x: 64, y: 0 }));
+  assert.throws(() => w.tile(rect), RangeError);
+  assert.ok(w.slide(-32, 0));
+  w.advance();
+  w.finishSlide();
+  assert.ok(!w.touched(rect));
+  assert.equal(w.vox.at(1.5, 8.05, 0.75), 0);
+  assert.ok(w.roofed(1.5, 1.5));
+});
+
 test('a strip waits intact for its source and will not retire live actors', () => {
   const w = field(-32, -32, 64), land = source(), events = [];
   w.load(land); w.ready();

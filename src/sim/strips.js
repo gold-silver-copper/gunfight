@@ -4,8 +4,9 @@
 
 import { thingById } from './things.js';
 import { letGo } from './grip.js';
+import { TILE } from './voxels.js';
 
-const TILE = 32, SIDE = TILE * 4, AREA = SIDE * SIDE, ROWS = 16;
+const SIDE = TILE * 4, AREA = SIDE * SIDE, ROWS = 16;
 /** Layers kept or rows widened per step, independent of machine speed. */
 const LAYERS = 5, WIDE = 48;
 
@@ -54,7 +55,17 @@ function* keep(world, rect) {
   const bytes = new Uint8Array(patterns.length * 512);
   patterns.forEach((p, i) => bytes.set(p, i * 512));
   tile.vox = { index: Int32Array.from(runs), store: new Uint32Array(bytes.buffer) };
-  world.source.write(rect, tile);
+  return tile;
+}
+
+/** Snapshot an active tile without retiring it. */
+export function tile(world, rect) {
+  const { x, y, w, h } = rect;
+  if (x % TILE || y % TILE || w !== TILE || h !== TILE || x < world.x || y < world.y || x + w > world.right || y + h > world.top) throw new RangeError('Not an active tile');
+  const parts = keep(world, rect);
+  let result;
+  do result = parts.next(); while (!result.done);
+  return result.value;
 }
 
 /** Read one short box at a time with a run cursor for each height. */
@@ -127,6 +138,7 @@ export function load(world, source) {
   const rects = tiles(x, y, right, top), data = rects.map((r) => source.read(r));
   if (data.includes(null)) return false;
   world.source = source;
+  vox.tiles = new Set();
   rects.forEach((r, i) => {
     for (const box of boxes(r, data[i], vox.bz)) install(world, box);
   });
@@ -228,7 +240,9 @@ function* move(world, overlap, bounds, leaving, coming) {
   retire(world);
   yield;
   for (let i = 0; i < coming.length; i++) {
-    yield* keep(world, leaving[i]);
+    const r = leaving[i], old = yield* keep(world, r);
+    world.source.write(r, old, world.touched(r));
+    world.vox.tiles.delete(world.vox.tileAt(r.x * 4, r.y * 4));
     for (const box of boxes(coming[i], data[i], world.vox.bz)) {
       send({ bounds, box });
       yield;
