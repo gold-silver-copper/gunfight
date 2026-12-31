@@ -4,6 +4,7 @@
 import { apart } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
 import { ache, after, fresh } from '../sim/body.js';
+import { against } from '../sim/bots.js';
 import { bleeding } from '../sim/health.js';
 import { muster } from '../sim/squads.js';
 import { DOWN_HP } from '../sim/people.js';
@@ -80,7 +81,7 @@ export class Region {
     return [...this.burials, ...this.places.flatMap((d) => d.people), ...this.queue.flatMap((e) => e.party)];
   }
 
-  advance(until, here = null, world = null) {
+  advance(until, here = null, world = null, resting = false) {
     const was = this.time;
     while (this.queue[0]?.at <= until) {
       const { at, what, n, party, supplies } = this.queue.shift(), d = this.places[n], w = d === here ? world : null;
@@ -94,18 +95,23 @@ export class Region {
         this.day(here);
         continue;
       }
-      account(d, at, w);
-      if (what === 'gate') this.atGate(d, w);
-      if (what === 'march') this.march(d, w);
+      account(d, at, w && !resting);
+      if (what === 'gate') this.atGate(d, w, resting);
+      if (what === 'march') this.march(d, w, resting);
       if (party.length && (what === 'come' || this.enters(d, party))) {
         if (d.people.filter(alive).length + party.length > 68) this.after(120, 'come', n, party, supplies);
         else {
           d.stores = Math.min(DAY * d.fields, d.stores + supplies);
-          if (w) join(d, w, party);
-          else d.people.push(...party);
+          if (w) {
+            join(d, w, party);
+            if (resting && party.some((p) => against(w, p, w.player))) until = at;
+          } else d.people.push(...party);
         }
       }
-      if (w) continue;
+      if (w) {
+        if (resting && !able(w.player)) until = at;
+        continue;
+      }
       if (what === 'fight') this.fight(d);
       if (what === 'care') {
         for (const p of d.people.filter(wounded)) {
@@ -121,7 +127,7 @@ export class Region {
     }
     this.time = until;
     if (here) {
-      account(here, until, true);
+      account(here, until, !resting);
       world.holder = holder(here);
       if (Math.floor(was / SKY_STEP) !== Math.floor(until / SKY_STEP)) world.sky = this.sky.read(until);
     }
@@ -166,7 +172,7 @@ export class Region {
     }
   }
 
-  march(d, w) {
+  march(d, w, resting = false) {
     const hungry = !d.stores;
     this.after(this.rng.int(16, 36) * (hungry ? 30 : 60), 'march', d.n);
     const team = holder(d);
@@ -183,7 +189,7 @@ export class Region {
       d.gathered = this.time + this.rng.int(2, 4) * DAY;
     }
     const party = this.rng.shuffle(ready).slice(0, size);
-    if (!w) return this.send(d, road, party);
+    if (!w || resting) return this.send(d, road, party, w);
     const ids = party.map((p) => p.id);
     for (const q of w.squads) q.of = q.of.filter((id) => !ids.includes(id));
     muster(w, party);
@@ -192,8 +198,8 @@ export class Region {
   }
 
   /** They can be stopped on their way out. Only those reaching the gate go. */
-  atGate(d, w) {
-    const { ids, road } = d.moving, at = w && gate(w, road);
+  atGate(d, w, resting = false) {
+    const { ids, road } = d.moving, at = w && !resting && gate(w, road);
     const group = d.people.filter((p) => ids.includes(p.id) && able(p) && !wounded(p) && p !== w?.player);
     const off = group.filter((p) => !at || apart(p, at) < 3);
     if (off.length) this.send(d, road, off, w);

@@ -14,6 +14,14 @@ export const CONTENT = hash(...[...ITEMS.values()].map((d) => JSON.stringify(d))
 
 const SKIP = new Set(['nav', 'onInteract', 'probe', 'vox', 'rng', 'events', 'sounds']);
 
+/** The moving part of a world, for grounds whose matter is kept separately. */
+export function packState(world) {
+  const out = {};
+  for (const [k, v] of Object.entries(world)) if (!SKIP.has(k) && k !== 'ground' && k !== 'roof') out[k] = v;
+  out.rng = world.rng.s;
+  return number(structuredClone(out), world.vox);
+}
+
 export function pack(world) {
   const out = {};
   for (const [k, v] of Object.entries(world)) if (!SKIP.has(k)) out[k] = v;
@@ -63,7 +71,7 @@ export function* links(world) {
 const bricksOf = ({ w, h }) => ({ bx: Math.round((w * RES) / 8), by: Math.round((h * RES) / 8) });
 
 /** Turns what a world's copy points at into numbers. */
-function number(world) {
+function number(world, vox = world.vox) {
   for (const i of world.items.list.values()) {
     const { in: on, ...rest } = i.place ?? {};
     if (on) i.place = { ...rest, [on.worn ? 'by' : 'in']: on.id };
@@ -73,7 +81,7 @@ function number(world) {
   for (const [o, k] of links(world)) o[k] = o[k]?.id ?? null;
   const { player, asking, loosened, squads, ...rest } = world;
   // Kept as voxels, every one of the bricks still to be asked about.
-  const { bx, by } = bricksOf(world.vox), cells = [];
+  const { bx, by } = bricksOf(vox), cells = [];
   for (const b of new Set([...loosened, ...(asking ? [...asking.bricks, ...[...asking.starts, ...asking.seen.keys()].map((n) => Math.floor(n / 256))] : [])])) {
     for (let i = 0; i < 512; i++) cells.push([(b % bx) * 8 + (i & 7), (Math.floor(b / bx) % by) * 8 + ((i >> 3) & 7), Math.floor(b / (bx * by)) * 8 + (i >> 6)]);
   }

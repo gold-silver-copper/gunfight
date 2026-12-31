@@ -28,6 +28,7 @@ const TIPS = [
   (k) => `Take hold of what is in front of you with ${k('grip')}: a desk goes against a door, a dead man out of sight. Both hands are on it until you press it again.`,
   (k) => `Hold ${k('look')} to look further the way you point.`,
   (k) => `${k('dropReload')} drops the old magazine and reloads faster. You leave its rounds behind.`,
+  (k) => `Press ${k('check')} to feel what is left in your gun, and ${k('inspect')} to look over your wounds.`,
   () => 'A leg shot brings anyone to a knee. A near blast puts them flat.',
   () => 'After the last building is taken there are a few quiet seconds. Dress your wounds, open the crates, pick your corner.',
 ];

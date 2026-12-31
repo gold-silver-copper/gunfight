@@ -4,9 +4,9 @@ import { apart } from '../core/math.js';
 import { spec } from '../data/catalogue.js';
 import { doorTask } from '../sim/doors.js';
 import { PARTS } from '../sim/people.js';
-import { bleeding, openWounds } from '../sim/health.js';
-import { chamberless, count } from '../sim/items.js';
-import { feedOf, heldGun, loaded, spareFeed, looseFor, spreadOf, wobble, canReload } from '../sim/weapon.js';
+import { felt } from '../sim/body.js';
+import { bleeding } from '../sim/health.js';
+import { heldGun, spreadOf, wobble } from '../sim/weapon.js';
 import { h, fill, text } from './dom.js';
 import { icon } from './icons.js';
 import { keyName } from './input.js';
@@ -15,6 +15,22 @@ const FIGURE = {
   head: [27, 2, 14, 14], torso: [21, 18, 26, 24], pelvis: [22, 43, 24, 11], upperArmL: [11, 19, 8, 17], forearmL: [9, 37, 8, 17], handL: [8, 55, 8, 7], upperArmR: [49, 19, 8, 17], forearmR: [51, 37, 8, 17], handR: [52, 55, 8, 7],
   thighL: [21, 55, 11, 20], shinL: [21, 76, 10, 20], footL: [18, 97, 13, 6], thighR: [36, 55, 11, 20], shinR: [37, 76, 10, 20], footR: [37, 97, 13, 6],
 };
+
+const PART_NAME = {
+  head: 'HEAD', torso: 'CHEST', pelvis: 'HIP',
+  upperArmL: 'LEFT ARM', forearmL: 'LEFT FOREARM', handL: 'LEFT HAND',
+  upperArmR: 'RIGHT ARM', forearmR: 'RIGHT FOREARM', handR: 'RIGHT HAND',
+  thighL: 'LEFT THIGH', shinL: 'LEFT SHIN', footL: 'LEFT FOOT',
+  thighR: 'RIGHT THIGH', shinR: 'RIGHT SHIN', footR: 'RIGHT FOOT',
+};
+
+function gunWords(e) {
+  if (e.reload) return { text: e.feel.toUpperCase(), low: e.feel === 'empty' || e.feel === 'nearly empty' };
+  if (e.countable) return { text: e.n === 0 ? 'EMPTY' : `${e.n} OF ${e.max}`, low: e.n <= 1 };
+  const base = e.hasFeed ? e.feel.toUpperCase() : e.belt ? 'NO BELT' : 'NO MAG';
+  const words = e.chamber === null ? base : `${base}, ${e.chamber ? 'CHAMBERED' : 'CHAMBER EMPTY'}`;
+  return { text: words, low: !e.hasFeed || e.feel === 'empty' || e.feel === 'nearly empty' || e.chamber === false };
+}
 
 export class Hud {
   constructor(root, input) {
@@ -34,12 +50,10 @@ export class Hud {
     }
     this.left = h('div.line.line-left', { id: 'order' });
     this.right = h('div.line.line-right', { id: 'where' });
-    this.hp = h('b.hp', '100');
+    this.wounds = h('div.wounds', { role: 'status' });
     this.state = h('div.state');
-    this.wind = h('i');
     this.gun = h('div.gun-name');
-    this.rounds = h('div.rounds', { 'aria-hidden': 'true' });
-    this.ammo = h('b.ammo');
+    this.gunSaid = h('div.gun-said', { role: 'status' });
     this.more = h('div.gun-more');
     this.slots = h('div.slots');
     this.prompt = h('div.prompt', { role: 'status' });
@@ -47,9 +61,29 @@ export class Hud {
     this.shouts = h('div.shouts', { 'aria-hidden': 'true' });
     this.task = h('div.task', h('i'));
     this.cursor = h('div.cursor', { 'aria-hidden': 'true' }, h('i.n'), h('i.e'), h('i.s'), h('i.w'), h('u'));
-    fill(root, this.left, this.right, h('div.body', this.figure, h('div.vitals', this.hp, h('div.wind', this.wind), this.state)), h('div.arms', this.gun, h('div.count', this.rounds, this.ammo), this.more), this.slots, this.prompt, this.notes, this.shouts, this.task, this.cursor);
+    fill(root, this.left, this.right, h('div.body', this.figure, h('div.vitals', this.wounds, this.state)), h('div.arms', this.gun, this.gunSaid, this.more), this.slots, this.prompt, this.notes, this.shouts, this.task, this.cursor);
+    this.clear();
+  }
+
+  clear() {
     this.said = [];
     this.voices = [];
+    this.gunMemory = null;
+    this.bodyMemory = null;
+    this.hitUntil = 0;
+  }
+
+  /** Keeps for a few seconds what the player just learned on this step. */
+  take(world) {
+    const me = world.player;
+    if (!me) return;
+    const now = performance.now();
+    for (const e of world.events) {
+      if (e.kind === 'checked' && e.person === me.id) this.gunMemory = { gun: e.gun, ...gunWords(e), until: now + 3200 };
+      else if (e.kind === 'handled' && e.what === 'dry' && e.by === me.id) this.gunMemory = { gun: me.hands?.id ?? null, text: 'CLICK', low: true, until: now + 2500 };
+      else if (e.kind === 'inspected' && e.person === me.id) this.bodyMemory = { wounds: e.wounds, until: now + 5000 };
+      else if (e.kind === 'wounded' && e.person === me.id) this.hitUntil = now + 1500;
+    }
   }
 
   note(message, time = 3.2) {
@@ -58,36 +92,37 @@ export class Hud {
   }
 
   update(session, camera, menu) {
-    const w = session.world, me = session.me, lines = session.lines();
+    const w = session.world, me = session.me, lines = session.lines(), now = performance.now();
     text(this.left, lines.left);
     text(this.right, lines.right);
+    const looked = this.bodyMemory && this.bodyMemory.until > now ? this.bodyMemory.wounds : null;
     const wounded = {};
-    for (const q of me.wounds) wounded[q.part] = Math.max(wounded[q.part] ?? 0, q.open && !q.tied ? 1 : 0.35);
+    // Pain is masked by fear right after a hit; as that drains, the hurt limb comes up.
+    const feel = looked ? 1 : Math.min(1, felt(me) * 3);
+    if (looked) for (const q of looked) wounded[q.part] = Math.max(wounded[q.part] ?? 0, q.open ? 1 : 0.35);
+    else for (const q of me.wounds) wounded[q.part] = Math.max(wounded[q.part] ?? 0, (q.open && !q.tied ? 1 : 0.35) * feel);
     const limb = { upperArmL: 'armL', forearmL: 'armL', upperArmR: 'armR', forearmR: 'armR', thighL: 'legL', shinL: 'legL', thighR: 'legR', shinR: 'legR', torso: 'lung' };
     for (const part of PARTS) {
-      const k = Math.min(1, Math.max(wounded[part] ?? 0, (limb[part] ? me.limbs[limb[part]] : 0) * 0.8));
+      const k = Math.min(1, Math.max(wounded[part] ?? 0, (limb[part] ? me.limbs[limb[part]] : 0) * 0.8 * feel));
       const colour = k > 0.75 ? '#d5402f' : k > 0.3 ? '#c98a3a' : k > 0.05 ? '#a9a45c' : '#7e8a84';
       if (this.limbs[part].getAttribute('fill') !== colour) this.limbs[part].setAttribute('fill', colour);
     }
-    text(this.hp, String(Math.max(0, Math.ceil(me.hp))));
-    this.hp.classList.toggle('low', me.hp < 40);
-    this.wind.style.width = `${Math.round(me.stamina * 100)}%`;
+    text(this.wounds, looked ? (looked.length === 0 ? 'NO WOUNDS' : looked.map((q) => `${PART_NAME[q.part] ?? q.part.toUpperCase()}: ${q.state.toUpperCase()}`).join('\n')) : '');
     const bleed = bleeding(me), bits = [];
+    if (now < this.hitUntil) bits.push('HIT');
     if (me.state === 'down') bits.push('CRAWLING');
-    if (bleed > 0.02) bits.push(`BLEEDING ${bleed.toFixed(1)}/S${openWounds(me) > 1 ? ` x${openWounds(me)}` : ''}`);
-    if (me.shock > 0.15) bits.push(`SHOCK ${Math.round(me.shock * 100)}%`);
-    if (me.limbs.lung > 0.15) bits.push('SHORT OF BREATH');
+    if (bleed > 0 && (bleed >= 0.25 || me.hp < 70)) bits.push('BLEEDING');
+    if (me.limbs.lung > 0.15 || me.stamina < 0.25) bits.push('SHORT OF BREATH');
     if (Math.max(me.limbs.legL, me.limbs.legR) > 0.4) bits.push('LIMPING');
     if (me.deaf > 0.3) bits.push('EARS RINGING');
-    if (me.load > 32) bits.push(`LOAD ${me.load.toFixed(0)} KG`);
+    if (me.load > 32) bits.push('HEAVY LOAD');
     if (me.stance === 'crouch' && me.state === 'up') bits.push('CROUCHED');
     if (session.dark) bits.push('IN THE DARK');
     text(this.state, bits.join('\n'));
-    this.arms(w, me);
+    this.arms(w, me, now);
     this.quick(w, me);
     this.pointer(w, me, camera, menu);
     text(this.prompt, this.prompting(session, w, me));
-    const now = performance.now();
     for (const n of w.notes) this.note(n.text);
     w.notes = [];
     this.said = this.said.filter((n) => n.until > now);
@@ -98,38 +133,30 @@ export class Hud {
     if (t) this.task.firstChild.style.width = `${Math.min(100, (t.t / t.time) * 100)}%`;
   }
 
-  arms(w, me) {
+  arms(w, me, now) {
     const gun = heldGun(me), item = me.hands;
     if (!gun) {
       text(this.gun, item ? spec(item).name.toUpperCase() : 'EMPTY HANDS');
-      text(this.ammo, '');
-      this.rounds.hidden = true;
+      text(this.gunSaid, '');
+      this.gunSaid.classList.remove('low');
       text(this.more, item && spec(item).kind === 'grenade' ? 'CLICK TO THROW' : '');
       return;
     }
-    const d = spec(gun), feed = feedOf(gun), n = feed ? count(feed) : 0, f = me.held.f;
+    const d = spec(gun), f = me.held.f;
     text(this.gun, `${d.name.toUpperCase()}   ${d.modes[gun.mode].toUpperCase()}`);
-    text(this.ammo, gun.chamber ? `${n}+1` : String(n));
-    this.ammo.classList.toggle('low', loaded(gun) === 0);
-    this.rounds.hidden = false;
-    const size = d.family ? (feed ? spec(feed).rounds : 0) : d.holds;
-    const shown = Math.min(30, size), full = size > 0 ? Math.round((n / size) * shown) : 0;
-    if (this.rounds.dataset.key !== `${shown}/${full}`) {
-      this.rounds.dataset.key = `${shown}/${full}`;
-      fill(this.rounds, Array.from({ length: shown }, (_, i) => h(i < full ? 'i.on' : 'i')));
-    }
+    const mem = this.gunMemory && this.gunMemory.until > now && this.gunMemory.gun === gun.id ? this.gunMemory : null;
+    text(this.gunSaid, mem ? mem.text : '');
+    this.gunSaid.classList.toggle('low', !!mem?.low);
     const bits = [];
     if (d.family) {
-      const spares = w.items.ownedBy(me).filter((i) => spec(i).family === d.family && i.place.at !== 'mag' && count(i) > 0 && spec(i).cartridge === d.cartridge);
-      bits.push(spares.length > 0 ? `${spares.length} ${d.action === 'belt' ? 'BELT' : 'MAG'}${spares.length === 1 ? '' : 'S'}` : spareFeed(w, me, gun) ? '' : 'NO SPARES');
+      const spares = w.items.ownedBy(me).filter((i) => spec(i).family === d.family && i.place.at !== 'mag' && spec(i).cartridge === d.cartridge);
+      bits.push(spares.length > 0 ? `${spares.length} ${d.action === 'belt' ? 'BELT' : 'MAG'}${spares.length === 1 ? '' : 'S'}` : 'NO SPARES');
     } else bits.push(`${w.items.ownedBy(me).filter((i) => spec(i).cartridge === d.cartridge && spec(i).kind === 'ammo').reduce((s, i) => s + i.n, 0)} LOOSE`);
     if (f.quiet) bits.push('QUIET');
     if (f.laser) bits.push('LASER');
     if (me.torch) bits.push('TORCH');
     if (me.ears > 0.5) bits.push('EAR PRO');
     if (gun.clean < 0.7) bits.push('FOULED');
-    if (loaded(gun) === 0) bits.push(canReload(w, me, gun) || looseFor(w, me, d.cartridge) ? `RELOAD ${keyName(this.input.keys.reload)}` : 'EMPTY');
-    else if (!gun.chamber && !chamberless(d.action) && gun.cocked) bits.push(`NOT CHAMBERED ${keyName(this.input.keys.rack)}`);
     text(this.more, bits.filter(Boolean).join('   '));
   }
 
