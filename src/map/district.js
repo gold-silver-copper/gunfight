@@ -133,12 +133,18 @@ function holds(g) {
   return out;
 }
 
-/** Quick play's own ground: the player at its edge and everyone who holds it. */
-export function district({ seed, kit = 'operator', weather = null, others = true }) {
+/** A district before anyone comes to it. */
+export function streetsOf(seed, weather = null) {
   const rng = new Rng(hash(seed, 'district'));
   const g = makeGround({ seed, names: ['district'], quarter: rng.int(0, 3), mirrored: rng.chance(0.5), build: lay }), { world } = g;
   world.sky = skyFor(seed, weather);
   g.holds = holds(g);
+  return { g, rng };
+}
+
+/** Quick play's own ground: the player at its edge and everyone who holds it. */
+export function district({ seed, kit = 'operator', weather = null, others = true }) {
+  const { g, rng } = streetsOf(seed, weather), { world } = g;
   const me = world.add({ team: 'player', x: g.start.x, y: g.start.y, player: true, face: Math.atan2(g.exit.y - g.start.y, g.exit.x - g.start.x) });
   issue(world, me, kit, { rng, band: 'armband.blue' });
   let left = MOST_PEOPLE - PATROLS * PATROL - g.holds.length * IN_HOLD;
