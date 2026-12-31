@@ -8,12 +8,13 @@ import { STORES } from '../sim/body.js';
 import { giveMind } from '../sim/bots.js';
 import { pose } from '../sim/pose.js';
 import { die } from '../sim/health.js';
+import { dropAt, put } from '../sim/items.js';
 import { idle } from '../sim/people.js';
 import { pack, unpack } from '../sim/save.js';
 import { muster } from '../sim/squads.js';
 import { DT } from '../sim/world.js';
 import { compress, restore } from './matter.js';
-import { arrive, crossing } from './road.js';
+import { arrive, crossing, gate } from './road.js';
 
 export const bands = { hostile: 'armband.red', others: 'armband.white', yellow: 'armband.yellow' };
 export const able = (p) => p.state === 'up' && !p.surrendered;
@@ -59,7 +60,7 @@ export function join(d, w, party) {
     const road = d.roads?.find((r) => r.to === p.from), at = road && crossing(w, road);
     const o = p.kit ? arrive(w, p, at) : resident(w, p, at);
     if (o === p) calm(w, o);
-    if (p.state === 'dead') bury(w, o);
+    if (p.state === 'dead') bury(w, o, p.diedAt);
     else {
       const key = `${o.team}:${o.room}`;
       if (!squads.has(key)) squads.set(key, []);
@@ -72,9 +73,34 @@ export function join(d, w, party) {
 }
 
 /** The clock knows the loss. The ground knows where the body and gun fall. */
-export function bury(w, p) {
+export function bury(w, p, at = p.diedAt) {
   p.state = 'down';
   die(w, p);
+  if (at !== undefined) p.diedAt = at;
+}
+
+/** The dead are carried away. Only the outer items move, not the contents. */
+export function clearBodies(d, before) {
+  const taken = d.people.filter((p) => p.state === 'dead' && p.diedAt <= before);
+  if (!taken.length) return taken;
+  const gone = new Map(taken.map((p) => [p.id, p])), kept = d.kept;
+  d.people = d.people.filter((p) => !gone.has(p.id));
+  if (kept) {
+    kept.people = kept.people.filter((p) => !gone.has(p.id));
+    if (gone.has(kept.playerId)) kept.playerId = null;
+    for (const q of kept.squads ?? []) q.of = q.of.filter((id) => !gone.has(id));
+    for (const i of kept.items.list.values()) {
+      const p = gone.get(i.place?.by);
+      if (p) i.place = { at: 'floor', x: p.x, y: p.y, a: p.face };
+    }
+  }
+  // A traveller may have fallen here before the first visit, so the gate
+  // where the kit lies has no coordinates yet.
+  for (const p of taken) if (p.kit) {
+    for (const i of p.kit) if (i.place?.in === p) put(i, null);
+    (d.left ??= []).push({ from: p.from, kit: p.kit });
+  }
+  return taken;
 }
 
 export function sleep(d, w) {
@@ -110,6 +136,14 @@ export function wake(d, seconds) {
   }
   for (const p of w.people) if (p.state === 'dead' && !p.ragdoll) bury(w, p);
   join(d, w, d.people.filter((p) => !w.person(p.id)));
+  for (const { from, kit } of d.left ?? []) {
+    const { x, y } = gate(w, d.roads.find((r) => r.to === from));
+    for (const i of kit) {
+      w.items.list.set(i.id, i);
+      if (!i.place) dropAt(w, i, x, y);
+    }
+  }
+  delete d.left;
   delete d.kept;
   d.people = w.people;
   w.holder = holder(d);

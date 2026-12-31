@@ -29,6 +29,7 @@ export class Roam {
     const d = this.here = this.region.places[n];
     this.region.catchUp(d);
     const world = wake(d, this.region.time);
+    world.sky = this.region.sky.read(this.region.time);
     world.onInteract = (p) => { if (p === this.me) this.leaving = this.at(); };
     this.g = { world, gates: d.roads.map((r) => ({ ...r, ...gate(world, r) })) };
   }

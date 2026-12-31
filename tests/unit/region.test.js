@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { serialize } from 'node:v8';
-import { Region } from '../../src/region/clock.js';
+import { Mirror } from '../../src/link/mirror.js';
+import { Teller } from '../../src/link/tell.js';
+import { begin } from '../../src/sim/weapon.js';
+import { after, STORES } from '../../src/sim/body.js';
+import { Region, rest } from '../../src/region/clock.js';
 import { Roam } from '../../src/region/play.js';
 import { leave } from '../../src/region/road.js';
 import { bands, holder, sleep, wake } from '../../src/region/district.js';
@@ -120,6 +124,7 @@ test('same seed and walks, same people and ground, including what was left behin
       s.walk(road);
       assert.equal(s.me, me);
       assert.equal(s.world.time, time);
+      assert.deepEqual(s.world.sky, s.region.sky.read(time));
       assert.deepEqual(ids(s.region), before);
       assert.deepEqual(s.world.items.ownedBy(me).map((i) => i.id), kit);
     }
@@ -134,11 +139,15 @@ test('the next life is someone already here, with the last body still on the gro
   const s = new Roam({ seed: 8 }), old = s.me, before = ids(s.region), next = s.here.people[1];
   s.here.people[0].wounds.push({ open: true, rate: 0.1, part: 'torso' });
   next.mind.grudges = new Set([old.id]);
+  s.world.sky = s.region.sky.read(14 * 3600);
   die(s.world, old);
   s.step();
   assert.equal(s.over, 'dead');
   s.another();
   assert.equal(s.me, next);
+  const was = next.torch;
+  begin(s.world, next, { do: 'torch' });
+  assert.notEqual(next.torch, was);
   assert.equal(s.me.team, 'others');
   assert.deepEqual(s.me.grudges, new Set([old.id]));
   assert.equal(s.world.person(old.id), old);
@@ -334,4 +343,79 @@ test('a small friendly party brings stores and news home without changing either
   assert.equal(a.people.length, 5);
   assert.ok(a.stores >= 7200);
   assert.deepEqual(ids(r), before);
+});
+
+test('the first deals of bands and strengths over a thousand seeds', (t) => {
+  const counts = new Region(0).places.map(({ name }) => ({ name, teams: { hostile: 0, others: 0, yellow: 0 }, sizes: { 5: 0, 22: 0, 28: 0, 34: 0, 42: 0, 50: 0 } }));
+  for (let seed = 0; seed < 1000; seed++) {
+    for (const d of new Region(seed).places) {
+      counts[d.n].teams[holder(d)]++;
+      counts[d.n].sizes[d.people.length]++;
+    }
+  }
+  for (const row of counts) t.diagnostic(`first deals ${JSON.stringify(row)}`);
+  for (const { name, teams, sizes } of counts) {
+    for (const bins of [teams, sizes]) {
+      const p = 1 / Object.keys(bins).length;
+      for (const [key, n] of Object.entries(bins)) assert.ok(Math.abs(n - 1000 * p) < 4 * Math.sqrt(1000 * p * (1 - p)), `${name} ${key}: ${n}`);
+    }
+  }
+});
+
+test('the same sun moves while standing still and a front takes half an hour', () => {
+  const s = new Roam({ seed: 15 }), r = s.region, w = s.world, teller = new Teller(w);
+  const news = () => ({ said: { facts: {} }, news: teller.tell() });
+  const page = new Mirror({ ground: teller.ground(), news: news() });
+  const morning = w.sky;
+  assert.ok(morning.daylight > 0.2);
+  r.advance(4, s.here, w);
+  assert.equal(news().news.sky, null);
+  r.advance(5, s.here, w);
+  page.take(news());
+  assert.ok(w.sky.daylight > morning.daylight);
+  assert.deepEqual(page.world.sky, w.sky);
+  assert.equal(news().news.sky, null);
+  r.queue = r.queue.filter((e) => e.what === 'weather');
+  const at = r.queue[0].at;
+  r.advance(at, s.here, w);
+  const { sky } = r;
+  assert.notEqual(sky.from, sky.to);
+  assert.equal(sky.read(at).name, sky.from.name);
+  assert.equal(sky.read(at + 1800).name, sky.to.name);
+  assert.equal(sky.read(14 * 3600).daylight, 0.05);
+  assert.equal(sky.read(24 * 3600).angle, morning.angle);
+});
+
+test('rest on the road uses the same body stores and bleeding hurts', () => {
+  const p = { state: 'up', hp: 90, suppressed: 1, tired: 0.8, shock: 0.3, stamina: 0.2, limbs: { lung: 0.1 }, wounds: [] };
+  const expected = after(p, 120);
+  rest(p, 120);
+  for (const k of STORES) assert.equal(p[k], expected[k]);
+  const quiet = after(p, 10);
+  p.wounds.push({ open: true, rate: 0.5 });
+  rest(p, 10);
+  assert.equal(p.hp, 85);
+  assert.ok(p.shock > quiet.shock && p.tired > quiet.tired);
+});
+
+test('the holder removes old bodies only out of sight and leaves their kit', () => {
+  const s = new Roam({ seed: 8 }), r = s.region, d = s.here, w = s.world;
+  const p = w.people.find((q) => q !== s.me && q.hands?.mag), gun = p.hands, mag = gun.mag;
+  const items = w.items.ownedBy(p).map((i) => i.id);
+  const worn = Object.values(p.worn).find(Boolean);
+  die(w, p);
+  r.queue = [];
+  r.after(86400, 'day');
+  r.advance(3 * 86400, d, w);
+  assert.equal(w.person(p.id), p);
+  assert.equal(r.burials.length, 0);
+  sleep(d, w);
+  r.advance(4 * 86400);
+  assert.deepEqual(r.burials, [{ id: p.id, team: p.team, diedAt: 0, state: 'dead', by: 'others', at: 4 * 86400, n: d.n }]);
+  const back = wake(d, r.time);
+  assert.equal(back.person(p.id), null);
+  for (const id of items) assert.ok(back.items.get(id));
+  assert.equal(back.items.get(worn.id).place.at, 'floor');
+  assert.equal(back.items.get(gun.id).mag, back.items.get(mag.id));
+  assert.ok([...back.items.list.values()].every((i) => i.place?.in?.id !== p.id));
 });

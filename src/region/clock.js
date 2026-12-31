@@ -7,8 +7,9 @@ import { ache, after, fresh } from '../sim/body.js';
 import { bleeding } from '../sim/health.js';
 import { muster } from '../sim/squads.js';
 import { DOWN_HP } from '../sim/people.js';
-import { able, bands, holder, join } from './district.js';
+import { able, bands, clearBodies, holder, join } from './district.js';
 import { gate, leave } from './road.js';
+import { SKY_STEP, Sky } from './sky.js';
 
 const HOUR = 3600, DAY = 24 * HOUR;
 const names = ['Ford', 'Mill', 'Heath', 'Quay', 'Vale', 'Ridge'];
@@ -50,7 +51,10 @@ export class Region {
     this.time = 0;
     this.next = 10000;
     this.queue = [];
+    this.sky = new Sky(seed);
+    this.after(this.sky.rng.int(3, 7) * HOUR, 'weather');
     this.outsiders = [];
+    this.burials = [];
     const strength = this.rng.shuffle([5, 22, 28, 34, 42, 50]);
     const teams = this.rng.shuffle([...Object.keys(bands), ...Object.keys(bands)]);
     this.places = names.map((name, n) => {
@@ -59,7 +63,7 @@ export class Region {
       this.after(this.rng.int(40, 160), 'march', n);
       return { name, n, fields: this.rng.int(18, 36), seed: hash(seed, name), at: 0, stores: this.rng.int(4, 18) * 3600 * people.length, people, roads: [] };
     });
-    this.after(DAY, 'relief');
+    this.after(DAY, 'day');
     for (const [a, b] of [[0, 1], [1, 2], [3, 4], [4, 5], [0, 3], [1, 4], [2, 5], [0, 4], [1, 5]]) {
       const seconds = this.rng.int(2, 8) * 60;
       for (const [n, to] of [[a, b], [b, a]]) this.places[n].roads.push({ to, seconds, dx: to % 3 - n % 3, dy: Math.floor(to / 3) - Math.floor(n / 3) });
@@ -71,17 +75,23 @@ export class Region {
     this.queue.sort((a, b) => a.at - b.at);
   }
 
-  /** The only people not on a district roster are walking a road. */
+  /** Everyone accounted for, including those on the roads and those buried. */
   get everyone() {
-    return [...this.places.flatMap((d) => d.people), ...this.queue.flatMap((e) => e.party)];
+    return [...this.burials, ...this.places.flatMap((d) => d.people), ...this.queue.flatMap((e) => e.party)];
   }
 
   advance(until, here = null, world = null) {
+    const was = this.time;
     while (this.queue[0]?.at <= until) {
       const { at, what, n, party, supplies } = this.queue.shift(), d = this.places[n], w = d === here ? world : null;
       this.time = at;
-      if (what === 'relief') {
-        this.relief();
+      if (what === 'weather') {
+        this.sky.change(at);
+        this.after(this.sky.rng.int(3, 7) * HOUR, 'weather');
+        continue;
+      }
+      if (what === 'day') {
+        this.day(here);
         continue;
       }
       account(d, at, w);
@@ -113,6 +123,7 @@ export class Region {
     if (here) {
       account(here, until, true);
       world.holder = holder(here);
+      if (Math.floor(was / SKY_STEP) !== Math.floor(until / SKY_STEP)) world.sky = this.sky.read(until);
     }
   }
 
@@ -122,6 +133,7 @@ export class Region {
   }
 
   due(d) {
+    for (const p of d.people) if (!alive(p)) p.diedAt ??= this.time;
     const once = (what, delay) => {
       if (!this.queue.some((e) => e.what === what && e.n === d.n)) this.after(delay, what, d.n);
     };
@@ -130,8 +142,15 @@ export class Region {
   }
 
   /** Once a day replacements come in by road, up to each band's losses. */
-  relief() {
-    this.after(DAY, 'relief');
+  day(here) {
+    this.after(DAY, 'day');
+    for (const d of this.places) {
+      const by = holder(d);
+      if (d === here || !by) continue;
+      for (const { id, team, diedAt } of clearBodies(d, this.time - 3 * DAY)) {
+        this.burials.push({ id, team, diedAt, state: 'dead', by, at: this.time, n: d.n });
+      }
+    }
     for (const team of Object.keys(bands)) {
       const lost = this.everyone.filter((p) => p.team === team && !alive(p)).length;
       const need = lost - this.outsiders.filter((o) => o.team === team).length;
