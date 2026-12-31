@@ -5,7 +5,7 @@
 import { put } from '../sim/items.js';
 import { Nav } from '../sim/nav.js';
 import { PARTS, idle } from '../sim/people.js';
-import { apply } from '../sim/window.js';
+import { apply } from '../sim/strips.js';
 import { World } from '../sim/world.js';
 
 export class Mirror {

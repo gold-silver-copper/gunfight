@@ -5,7 +5,7 @@ import { apart, clamp } from '../core/math.js';
 import { Rng } from '../core/rng.js';
 import { BREAK, GROUND, MAT, MATERIALS, OPAQUE } from './materials.js';
 import { Voxels } from './voxels.js';
-import { load, slide } from './window.js';
+import { load, slide } from './strips.js';
 import { Nav } from './nav.js';
 import { makePerson, settleBody, walk } from './people.js';
 import { pose } from './pose.js';

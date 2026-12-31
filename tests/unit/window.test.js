@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Rng } from '../../src/core/rng.js';
+import { Mirror } from '../../src/link/mirror.js';
+import { Teller } from '../../src/link/tell.js';
+import { wake } from '../../src/region/district.js';
+import { shut } from '../../src/region/matter.js';
+import { Marks } from '../../src/render/marks.js';
+import { MAT } from '../../src/sim/materials.js';
+import { burst, inReach } from '../../src/sim/matter.js';
+import { SHUT } from '../../src/sim/nav.js';
+import { launch } from '../../src/sim/rounds.js';
+import { shove } from '../../src/sim/things.js';
+import { World } from '../../src/sim/world.js';
+
+const field = (x, y, size) => new World({ x, y, w: size, h: size, seed: 1 });
+
+function lay(w) {
+  for (let x = w.x; x < w.right; x += 32) for (let y = w.y; y < w.top; y += 32) {
+    w.surface(x, y, x + 32, y + 32, 1 + ((x + y) / 32 & 3));
+    w.surface(x + 2, y + 1, x + 12, y + 9, 4, 1);
+    w.vox.box(x, y + 8, 0, x + 32, y + 8.1, 1.9, MAT.wood);
+    w.vox.box(x + 4, y, 0, x + 4.1, y + 32, 0.8, MAT.brick);
+    w.vox.box(x + 2, y + 2, -0.4, x + 3, y + 3, 0, 0);
+  }
+}
+
+function source() {
+  const kept = new Map(), key = ({ x, y }) => `${x},${y}`;
+  return {
+    read(r) {
+      if (!kept.has(key(r))) {
+        const w = field(r.x, r.y, 32);
+        lay(w);
+        kept.set(key(r), { vox: shut(w.vox), ground: w.ground, roof: w.roof });
+      }
+      return kept.get(key(r));
+    },
+    write(r, data) { kept.set(key(r), data); },
+  };
+}
+
+function compare(w, big) {
+  const v = w.vox, other = big.vox;
+  for (let y = w.y * 4; y < w.top * 4; y++) for (let x = w.x * 4; x < w.right * 4; x++) {
+    for (let z = 0; z < v.bz; z++) {
+      const a = v.index[v.brickAt(x, y, z)], b = other.index[other.brickAt(x, y, z)];
+      if (a <= 0 || b <= 0) assert.equal(a, b);
+      else assert.equal(Buffer.compare(v.store.subarray(a * 512, a * 512 + 512), other.store.subarray(b * 512, b * 512 + 512)), 0);
+    }
+    const edge = x === w.x * 4 || y === w.y * 4 || x === w.right * 4 - 1 || y === w.top * 4 - 1;
+    assert.equal(w.nav.wayAt(x / 4, y / 4), edge ? SHUT : big.nav.wayAt(x / 4, y / 4));
+    for (let j = 0; j < 4; j++) {
+      const a = x / 4 + (j & 1) / 8, b = y / 4 + (j >> 1) / 8;
+      assert.equal(w.groundAt(a, b), big.groundAt(a, b));
+      assert.equal(w.roofed(a, b), big.roofed(a, b));
+      assert.equal(w.nav.fineAt(a, b), big.nav.fineAt(a, b));
+      assert.equal(w.nav.levelAt(a, b), big.nav.levelAt(a, b));
+    }
+  }
+}
+
+test('walking back over the same land brings back its holes, on the page too', () => {
+  const w = field(32, 32, 64), big = field(0, 0, 160), land = source(), rng = new Rng(47);
+  lay(big); big.ready();
+  assert.ok(w.load(land)); w.ready();
+  const t = new Teller(w), news = () => ({ said: { facts: {} }, news: t.tell() });
+  const page = new Mirror(structuredClone({ ground: t.ground(), news: news() }));
+  const back = [];
+  for (let i = 0; i < 20; i++) {
+    const [dx, dy] = i < 10 ? rng.pick([[32, 0], [-32, 0], [0, 32], [0, -32]].filter(([a, b]) => w.x + a >= 0 && w.y + b >= 0 && w.right + a <= big.w && w.top + b <= big.h)) : back.pop();
+    if (i < 10) back.push([-dx, -dy]);
+    const x = w.x + (dx > 0 ? 1 : 33) + i, y = w.y + (dy > 0 ? 8 : 40);
+    for (const q of [w, big]) {
+      q.vox.box(x, y, 0, x + 0.6, y + 0.2, 2, 0);
+      q.nav.follow();
+    }
+    page.take(structuredClone(news()));
+    assert.ok(w.slide(dx, dy));
+    let n = 0, done;
+    do {
+      done = w.advance();
+      page.take(structuredClone(news()));
+      assert.equal(page.world.x, w.x);
+      assert.equal(page.world.top, w.top);
+      assert.ok(++n < 200);
+    } while (!done);
+    compare(w, big);
+    compare(page.world, big);
+  }
+});
+
+test('a strip waits intact for its source and will not retire live actors', () => {
+  const w = field(-32, -32, 64), land = source(), events = [];
+  w.load(land); w.ready();
+  const p = w.add({ x: -4, y: 1, player: true, team: 'player' });
+  assert.equal(w.slide(32, 0), false);
+  p.x = 2;
+  const read = land.read;
+  land.read = () => null;
+  land.leave = (r) => events.push(['leave', r.x, w.x]);
+  land.enter = (r) => events.push(['enter', r.x, w.x]);
+  assert.ok(w.slide(32, 0));
+  assert.equal(w.advance(), false);
+  assert.equal(w.x, -32);
+  assert.deepEqual(events, []);
+  land.read = read;
+  w.advance();
+  assert.equal(w.nav.fineAt(-1, 1), SHUT);
+  assert.equal(w.nav.wayAt(33, 1), SHUT);
+  assert.ok(w.vox.see(1, 1, 2, -1, 0, 0, 10) < 1.01);
+  while (!w.advance()) continue;
+  assert.deepEqual(events, [['leave', -32, -32], ['leave', -32, -32], ['enter', 32, 0], ['enter', 32, 0]]);
+});
+
+test('feet, routes, rounds, blasts, falling wood and a shove straddle the wrap', () => {
+  function fight(w) {
+    const v = w.vox;
+    v.box(64, 61, 0, 64.04, 63, 2, MAT.drywall);
+    v.box(63.8, 64, 1.2, 64.3, 64.2, 1.3, MAT.wood);
+    v.box(63.75, 65, 0, 64, 65.25, 0.5, MAT.wood);
+    w.ready();
+    w.loosen(2048, 2048, v.ground + 38);
+    const route = w.nav.route(60, 62, 66, 62);
+    assert.ok(route);
+    const t = { x0: 2040, x1: 2048, y0: 2080, y1: 2088, z1: v.ground + 16 };
+    assert.ok(shove(w, t, 4, 0));
+    const p = w.add({ player: true, x: 63.8, y: 67, team: 'player' });
+    Object.assign(p.intent, { walkX: 1, aimX: 70, aimY: 67 });
+    launch(w, p, 'gun.maple_m4', 'ammo.556_fmj', [60, 62, 1.4], [1, 0, 0], 900);
+    for (let i = 0; i < 24; i++) w.step();
+    assert.ok(p.x > 64 && w.pieces.length);
+    const at = { x: 63.9, y: 62, z: 1.3 };
+    burst(w, { ...at, todo: inReach(w, at, 1) }, 1e6, 200);
+    return { route, x: p.x, y: p.y, pieces: w.pieces, t, events: w.events, matter: v.read(2032, 1952, v.ground, 2064, 2096, v.ground + 64) };
+  }
+  assert.deepEqual(fight(field(32, 32, 64)), fight(field(0, 0, 128)));
+});
+
+function memory(t, w, label) {
+  const v = w.vox, marks = new Marks(w).data.byteLength;
+  const nav = w.nav.way.byteLength + w.nav.level.byteLength + w.nav.fine.byteLength;
+  const terrain = w.ground.byteLength + w.roof.byteLength, index = v.index.byteLength;
+  const stores = [v.store.length, Math.ceil(v.used * 1.25 + 1024) * 512, Math.ceil((v.used * 1.25 + 2048) / 2048) * 1048576];
+  const search = w.nav.way.length * 24, total = (terrain + index) * 3 + (marks + nav) * 2 + search + stores.reduce((a, b) => a + b);
+  let mixed = 0;
+  for (const slot of v.index) if (slot > 0) mixed++;
+  t.diagnostic(`${label} grid bytes ${JSON.stringify({ index, terrain, nav, search, marks, stores, total, uniqueStore: v.used * 512, withoutSharing: mixed * 512 })}`);
+}
+
+test('cost of moving at a run over a repeated district tile', (t) => {
+  const district = wake({ seed: 30, n: 0, people: [] }, 0);
+  memory(t, district, 'district');
+  const v = district.vox, index = new Int32Array(128 * 128 * v.bz);
+  for (let z = 0; z < v.bz; z++) for (let j = 0; j < 128; j++) {
+    const at = v.brickAt(128, 128 + j, z);
+    index.set(v.index.subarray(at, at + 128), 128 * (j + z * 128));
+  }
+  const tile = { vox: shut({ index, store: v.store }), ground: new Uint8Array(65536), roof: new Uint8Array(65536) };
+  for (const size of [192, 256]) {
+    const w = field(0, 0, size);
+    w.load({ read: () => tile, write() {} }); w.ready();
+    memory(t, w, size);
+    const p = w.add({ x: size / 2 + 16, y: size / 2, player: true, team: 'player' });
+    Object.assign(p.intent, { walkX: 1, pace: 'run', aimX: size, aimY: p.y });
+    assert.ok(w.slide(32, 0));
+    const times = [], steps = [];
+    let done;
+    do {
+      const start = performance.now();
+      done = w.advance();
+      times.push(performance.now() - start);
+      w.step();
+      steps.push(performance.now() - start);
+    } while (!done);
+    for (const [label, values] of [['advance', times], ['full step', steps]]) {
+      values.sort((a, b) => a - b);
+      t.diagnostic(`${size} ${label} ${values.length} steps, median p99 worst ms: ${[values[values.length >> 1], values[Math.floor(values.length * 0.99)], values.at(-1)].map((n) => n.toFixed(3))}`);
+    }
+  }
+});
