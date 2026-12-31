@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { serialize } from 'node:v8';
+import { Region } from '../../src/region/clock.js';
+import { Roam } from '../../src/region/play.js';
+import { leave } from '../../src/region/road.js';
 import { holder, sleep, wake } from '../../src/region/district.js';
+import { open, shut } from '../../src/region/matter.js';
+import { settle } from '../../src/region/settle.js';
+import { CRACK, Voxels } from '../../src/sim/voxels.js';
+import { explode } from '../../src/sim/blasts.js';
+import { pack, unpack } from '../../src/sim/save.js';
 import { die } from '../../src/sim/health.js';
 import { dropAt } from '../../src/sim/items.js';
 import { MAT } from '../../src/sim/materials.js';
 
-const district = (n) => ({ n, seed: 30 + n, people: Array.from({ length: 18 }, (_, k) => ({ id: 10000 + 100 * n + k, team: 'others', state: 'up' })) });
+const district = (n) => ({ n, seed: 30 + n, people: Array.from({ length: 60 }, (_, k) => ({ id: 10000 + 100 * n + k, team: 'others', state: 'up' })) });
 const census = (d) => [holder(d), ...d.people.map((p) => [p.id, p.team, p.state])];
 
 test('a district wakes as it slept, with the dead, their things and a breach', (t) => {
@@ -36,4 +44,141 @@ test('a district wakes as it slept, with the dead, their things and a breach', (
   assert.deepEqual(later.items.get(bag.id).place, bag.place);
   assert.equal(later.vox.at(3.1, 3.5, 1), 0);
   assert.equal(later.vox.at(3.1, 3.5, 1.8), MAT.concrete);
+});
+
+const week = 7 * 24 * 3600;
+const ids = (r) => r.everyone.map((p) => p.id).sort((a, b) => a - b);
+
+test('one week by events is the same in one go as in short visits', () => {
+  const a = new Region(44), b = new Region(44);
+  a.advance(week);
+  for (let t = 1; t < week; t += 13) b.advance(t);
+  b.advance(week);
+  assert.deepEqual(a, b);
+  assert.ok(a.everyone.some((p) => p.state === 'dead'));
+  assert.ok(a.places.some((d) => d.stores === 0));
+});
+
+test('the living and dead, on roads and in districts, account for everyone', () => {
+  for (let seed = 0; seed < 50; seed++) {
+    const r = new Region(seed), before = ids(r);
+    for (const at of [120, 360, 3600, week]) {
+      r.advance(at);
+      assert.deepEqual(ids(r), before);
+      assert.ok(r.places.every((d) => d.people.length <= 68));
+    }
+  }
+});
+
+test('a packed traveller keeps every nested item and every grudge across grounds', () => {
+  const r = new Region(51), [a, b] = r.places, from = wake(a, 0), to = wake(b, 0);
+  const items = (...worlds) => worlds.flatMap((w) => [...w.items.list.keys()]).sort((x, y) => x - y);
+  const p = from.people.find((q) => q.hands?.mag), before = items(from, to);
+  assert.equal(new Set(before).size, before.length);
+  const kit = from.items.ownedBy(p).map((i) => i.id);
+  p.mind.grudges = new Set([to.people[0].id]);
+  sleep(a, from);
+  sleep(b, to);
+  b.people.push(leave(a, a.people.find((q) => q.id === p.id)));
+  const w = wake(b, 120), met = w.person(p.id);
+  assert.deepEqual(items(a.kept, w), before);
+  assert.deepEqual(w.items.ownedBy(met).map((i) => i.id), kit);
+  assert.equal(met.hands.mag.place.in, met.hands);
+  assert.equal(met.hands.mag.id, p.hands.mag.id);
+  assert.deepEqual(met.mind.grudges, p.mind.grudges);
+  assert.equal(wake(a, 120).person(p.id), null);
+});
+
+test('same seed and walks, same people and ground, including what was left behind', () => {
+  const loop = () => {
+    const s = new Roam({ seed: 22 }), me = s.me, before = ids(s.region);
+    const kit = s.world.items.ownedBy(me).map((i) => i.id);
+    const bag = s.world.items.make('pack.small');
+    dropAt(s.world, bag, 2, 3);
+    let time = 0;
+    for (const n of [1, 4, 0]) {
+      const road = s.g.gates.find((q) => q.to === n);
+      time += road.seconds;
+      s.walk(road);
+      assert.equal(s.me, me);
+      assert.equal(s.world.time, time);
+      assert.deepEqual(ids(s.region), before);
+      assert.deepEqual(s.world.items.ownedBy(me).map((i) => i.id), kit);
+    }
+    assert.ok(s.region.places[3].at > 0);
+    assert.deepEqual(s.world.items.get(bag.id).place, bag.place);
+    return [s.world.digest(), ...s.region.places.map(census)];
+  };
+  assert.deepEqual(loop(), loop());
+});
+
+test('the next life is someone already here, with the last body still on the ground', () => {
+  const s = new Roam({ seed: 8 }), old = s.me, before = ids(s.region), next = s.here.people[0];
+  die(s.world, old);
+  s.step();
+  assert.equal(s.over, 'dead');
+  s.another();
+  assert.equal(s.me, next);
+  assert.equal(s.me.team, 'others');
+  assert.equal(s.world.person(old.id), old);
+  assert.equal(old.state, 'dead');
+  assert.deepEqual(ids(s.region), before);
+});
+
+/** Compare content, not slot allocation. A change of sign changes the rules for a blast. */
+function sameMatter(a, b) {
+  assert.equal(a.index.length, b.index.length);
+  for (let n = 0; n < a.index.length; n++) {
+    const i = a.index[n], j = b.index[n];
+    if (i <= 0 || j <= 0) {
+      if (i !== j) assert.fail(`brick ${n}: ${i} to ${j}`);
+    } else for (let k = 0; k < 512; k++) {
+      if (a.store[i * 512 + k] !== b.store[j * 512 + k]) assert.fail(`brick ${n}, cell ${k}`);
+    }
+  }
+}
+
+test('an empty index, uniform bricks, cracks, repeated patterns and freed slots', () => {
+  const v = new Voxels(2, 2, MAT.earth);
+  v.index.fill(0);
+  sameMatter(v, open(shut(v)));
+  v.set(0, 0, 0, MAT.wood);
+  v.set(8, 0, 0, CRACK | MAT.wood);
+  v.set(16, 0, 0, CRACK | MAT.wood);
+  v.fill(0, 0, 0, 8, 8, 8, MAT.concrete);
+  assert.ok(v.free.length);
+  const back = open(shut(v));
+  sameMatter(v, back);
+  assert.notEqual(back.index[1], back.index[2]);
+});
+
+function measure(t, d, w, label) {
+  const raw = pack(w), bytes = serialize(raw).length;
+  const parts = [raw.vox.store.byteLength, raw.vox.index.byteLength, raw.ground.byteLength + raw.roof.byteLength, serialize(raw.doors).length];
+  t.diagnostic(`${label} raw bytes ${bytes}: store, index, ground+roof, doors, rest: ${parts.join(', ')}, ${bytes - parts.reduce((a, b) => a + b)}`);
+  const start = performance.now();
+  const digest = unpack(raw).digest();
+  const plain = performance.now() - start;
+  const before = performance.now();
+  sleep(d, w);
+  const slept = performance.now() - before, size = serialize(d).length;
+  const { vox, ground, roof } = d.kept, then = performance.now();
+  const back = wake(d, w.time);
+  t.diagnostic(`${label}: ${w.people.length} people, ${w.vox.edits} edits, sleep ${slept.toFixed(1)} ms, wake ${(performance.now() - then).toFixed(1)} ms (raw ${plain.toFixed(1)}), packed ${size} bytes (patterns ${vox.store.byteLength}, index ${vox.index.byteLength}, surfaces ${ground.byteLength + roof.byteLength})`);
+  assert.equal(back.digest(), digest);
+  assert.deepEqual(back.ground, w.ground);
+  assert.deepEqual(back.roof, w.roof);
+  sameMatter(w.vox, back.vox);
+  return back;
+}
+
+test('a full district before fighting and after the walls fall', (t) => {
+  const d = district(0), w = measure(t, d, wake(d, 0), 'untouched');
+  for (const r of w.rooms) {
+    const at = r.open.find((q) => q.inside) ?? r.open[0];
+    explode(w, { x: at.x, y: at.y, z: 1, charge: 2, fragments: 800 });
+  }
+  settle(w);
+  assert.equal(w.pieces.length + w.falling.length + w.waves.length, 0);
+  measure(t, d, w, 'breached');
 });

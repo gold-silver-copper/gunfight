@@ -7,7 +7,8 @@ import { spec } from '../data/catalogue.js';
 import { GUN_ITEMS } from '../data/guns.js';
 import { addHostile, garrison, makeGround, share } from '../map/ground.js';
 import { fighting } from '../sim/world.js';
-import { dropAt, put, refresh } from '../sim/items.js';
+import { carry } from '../sim/carry.js';
+import { dropAt, refresh } from '../sim/items.js';
 import { openWounds } from '../sim/health.js';
 import { sendAfter } from '../sim/bots.js';
 import { byTier, issue, makeGun, fullFeed } from '../sim/loadout.js';
@@ -88,7 +89,7 @@ export class Journey {
       const inside = g.rooms[0].open.filter((q) => q.inside);
       if (inside.length > 0) start = inside.sort((a, b) => apart(a, g.start) - apart(b, g.start))[Math.min(6, inside.length - 1)];
     }
-    if (body) this.carry(body, w, start);
+    if (body) carry(body, w, start);
     else {
       const me = w.add({ team: 'player', x: start.x, y: start.y, face: 0, player: true });
       issue(w, me, 'survivor', { rng: new Rng(hash(this.seed, 'survivor')), band: 'armband.blue' });
@@ -176,24 +177,6 @@ export class Journey {
       const at = [...g.rooms[0].open].filter((q) => far(q, 1.5)).sort((a, b) => Math.abs(apart(a, g.start) - 16) - Math.abs(apart(b, g.start) - 16))[0];
       if (at) g.post = { x: at.x, y: at.y };
     }
-  }
-
-  /** Moves the survivor and all they have onto another ground. */
-  carry(from, to, at) {
-    const old = from.player, items = from.items.ownedBy(old);
-    from.people = from.people.filter((p) => p !== old);
-    const me = to.add({ team: 'player', x: at.x, y: at.y, player: true, look: old.look });
-    for (const k of ['hp', 'shock', 'wounds', 'limbs', 'stamina', 'state', 'quick', 'stance', 'torch', 'crouch']) me[k] = old[k];
-    me.lastGun = items.includes(old.lastGun) ? old.lastGun : null;
-    for (const i of items) {
-      from.items.list.delete(i.id);
-      to.items.admit(i);
-      if (i.next) i.next = 0;
-      if (i.place.in === old) put(i, { ...i.place, in: me });
-    }
-    for (const w of me.wounds) w.at = 0;
-    refresh(to, me);
-    return me;
   }
 
   enter(body) {
@@ -374,7 +357,7 @@ export class Journey {
     this.floor = to;
     if (!old) this.enter(from);
     else {
-      this.carry(from, old.world, back ? old.on : old.back);
+      carry(from, old.world, back ? old.on : old.back);
       old.world.player.face = Math.atan2(old.world.h / 2 - old.world.player.y, old.world.w / 2 - old.world.player.x);
     }
     // The building answers once, when what was wanted reaches the street.

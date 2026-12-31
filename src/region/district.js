@@ -9,9 +9,11 @@ import { idle } from '../sim/people.js';
 import { pack, unpack } from '../sim/save.js';
 import { muster } from '../sim/squads.js';
 import { DT } from '../sim/world.js';
+import { compress, restore } from './matter.js';
+import { arrive, crossing } from './road.js';
 
 export const bands = { hostile: 'armband.red', others: 'armband.white', yellow: 'armband.yellow' };
-export const able = (p) => p.state === 'up' && !p.surrendered && !p.lost;
+export const able = (p) => p.state === 'up' && !p.surrendered;
 
 /** The strongest band holds the district. A tie leaves it contested. */
 export function holder(d) {
@@ -33,21 +35,45 @@ function build(d) {
 }
 
 /** First sight of a resident. Neither their post nor their kit depends on the visitor. */
-function resident(w, p) {
-  const rng = new Rng(hash(w.seed, p.id)), r = rng.pick(w.rooms), at = rng.pick(r.open);
-  const o = addHostile(w, rng, { ...at, team: p.team, band: bands[p.team], room: r.n, kind: rng.pick(['rifleman', 'militia', 'guard']), beat: [at, rng.pick(r.open)].map((q) => [q.x, q.y]) });
+function resident(w, p, at) {
+  const rng = new Rng(hash(w.seed, p.id)), r = rng.pick(w.rooms), post = at ?? rng.pick(r.open);
+  const o = addHostile(w, rng, { ...post, team: p.team, band: bands[p.team], room: at ? -1 : r.n, kind: rng.pick(['rifleman', 'militia', 'guard']), beat: [post, rng.pick(r.open)].map((q) => [q.x, q.y]) });
   o.id = p.id;
-  muster(w, [o]);
+  if (p.wounds) Object.assign(o, { hp: p.hp, wounds: p.wounds, shock: p.shock, state: p.state });
   return o;
 }
 
+/** Newly arrived or never seen. Those already on the ground keep their squads. */
+export function join(d, w, party) {
+  const squads = new Map();
+  for (const p of party) {
+    const road = d.roads?.find((r) => r.to === p.from), at = road && crossing(w, road);
+    const o = p.kit ? arrive(w, p, at) : resident(w, p, at);
+    if (p.state === 'dead') bury(w, o);
+    else {
+      const key = `${o.team}:${o.room}`;
+      if (!squads.has(key)) squads.set(key, []);
+      squads.get(key).push(o);
+    }
+  }
+  for (const squad of squads.values()) {
+    for (let k = 0; k < squad.length; k += 4) muster(w, squad.slice(k, k + 4), { walks: true });
+  }
+}
+
+/** The clock knows the loss. The ground knows where the body and gun fall. */
+export function bury(w, p) {
+  p.state = 'down';
+  die(w, p);
+}
+
 export function sleep(d, w) {
-  d.kept = pack(w);
-  d.people = d.kept.people;
+  d.kept = compress(pack(w));
+  d.people = [...d.kept.people];
 }
 
 export function wake(d, seconds) {
-  const w = d.kept ? unpack(d.kept) : build(d);
+  const w = d.kept ? unpack(restore(d.kept)) : build(d);
   const gap = seconds - w.time;
   w.steps = Math.round(seconds / DT);
   w.time = w.steps * DT;
@@ -55,10 +81,8 @@ export function wake(d, seconds) {
     w.smokes = w.smokes.filter((s) => seconds - s.born < s.life);
     for (const p of w.people) p.intent = idle();
   }
-  for (const p of d.people) {
-    const o = w.person(p.id) ?? resident(w, p);
-    if (p.lost) die(w, o);
-  }
+  for (const p of w.people) if (p.state === 'dead' && !p.ragdoll) bury(w, p);
+  join(d, w, d.people.filter((p) => !w.person(p.id)));
   delete d.kept;
   d.people = w.people;
   return w;

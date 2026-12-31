@@ -40,7 +40,7 @@ export function unpack(data) {
 }
 
 /** Everything in a world that points at an item, bar where items are: [object, key]. */
-function* links(world) {
+export function* links(world) {
   const all = function* (o, keys = Object.keys(o ?? {})) { for (const k of keys) if (o?.[k] !== undefined) yield [o, k]; };
   for (const i of world.items.list.values()) {
     yield* all(i, ['mag']);

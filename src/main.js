@@ -25,7 +25,7 @@ const JOURNEY = 'journey';
 const CATCH_UP = 3;
 
 /** What each kind of session is called while it is made. */
-const MAKING = { quick: 'Laying the ground', sandbox: 'Laying the ground', days: 'Day one' };
+const MAKING = { region: 'Laying the roads', quick: 'Laying the ground', sandbox: 'Laying the ground', days: 'Day one' };
 
 class App {
   constructor() {
@@ -145,7 +145,7 @@ class App {
     this.take(s);
     if (s.begun) this.play();
     else this.pages.show('day', s.card());
-    if (s.holds) this.hud.note(`${keyName(this.input.keys.map)} SHOWS THE MAP`, 6);
+    if (s.holds || s.chart) this.hud.note(`${keyName(this.input.keys.map)} SHOWS THE MAP`, 6);
   }
 
   play() {
@@ -162,6 +162,13 @@ class App {
   async have(ask) {
     const s = this.session, { news } = await this.far.ask(ask);
     for (const n of news) s.take(n);
+  }
+
+  async another() {
+    const opening = await this.make('Another life', 'another');
+    if (!opening) return;
+    this.take(new Mirror(opening));
+    this.play();
   }
 
   async beginDay() {
@@ -320,8 +327,13 @@ class App {
     const watched = !!this.watch;
     this.asked = true;
     try {
-      const { news } = await this.far.ask('go', { intents: Array.from({ length: n }, () => this.intent()), watched });
-      if (this.session === s) this.told.push(...news);
+      const intents = Array.from({ length: n }, () => this.intent());
+      const walking = s.chart && s.prompt() && intents.some((i) => i?.act?.do === 'interact');
+      if (walking) this.pages.show('wait', 'On the road');
+      const { news } = await this.far.ask('go', { intents, watched });
+      if (this.session !== s) return;
+      if (walking) this.pages.hide();
+      this.told.push(...news);
     } catch (e) {
       console.error(e);
       if (this.session === s) this.toTitle(`The fight could not go on: ${e.message}`);
@@ -340,6 +352,7 @@ class App {
     if (w !== was) {
       this.fx.clear();
       this.camera.moveTo(s.me);
+      if (s.over && this.endedOf !== s) this.ended();
       if (!s.begun && !s.over) this.pages.show('day', s.card());
       return;
     }
