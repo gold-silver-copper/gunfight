@@ -5,7 +5,7 @@ import { ITEMS, spec } from '../data/catalogue.js';
 import { ARMOUR } from '../data/gear.js';
 import { CARTRIDGES, LOADS } from '../data/guns.js';
 import { canReach, cellsOf, count, figures, fits, has, near } from '../sim/items.js';
-import { loaded } from '../sim/weapon.js';
+import { countable, magFeel } from '../sim/weapon.js';
 import { h, fill } from './dom.js';
 import { icon } from './icons.js';
 
@@ -122,15 +122,18 @@ export class Inventory {
 
   tile(item, small = false) {
     const d = spec(item);
-    const n = d.kind === 'magazine' ? count(item) : d.kind === 'gun' ? loaded(item) : d.heap ? item.n : d.uses > 9 ? `${Math.round((item.uses / d.uses) * 100)}%` : d.uses > 1 ? item.uses : null;
+    const feel = d.kind === 'magazine' ? magFeel(count(item), d.rounds) : null;
+    const gunNote = d.kind === 'gun' ? (countable(d) ? `${count(item)} of ${d.holds}` : d.family ? (item.mag ? magFeel(count(item.mag), spec(item.mag).rounds) : 'no magazine') : magFeel(count(item), d.holds)) : null;
+    const n = feel ?? (d.kind === 'gun' ? (countable(d) ? count(item) : null) : d.heap ? item.n : d.uses > 9 ? `${Math.round((item.uses / d.uses) * 100)}%` : d.uses > 1 ? item.uses : null);
+    const label = gunNote ?? n;
     const worn = d.armour && item.wear >= ARMOUR[d.armour].hits;
     const [w, hh] = d.cells;
     return h(`button.tile.k-${d.kind}${worn ? '.spent' : ''}`, {
-      type: 'button', 'data-item': item.id, 'aria-label': `${d.name}${n !== null ? `, ${n}` : ''}`, title: d.name,
+      type: 'button', 'data-item': item.id, 'aria-label': `${d.name}${label !== null ? `, ${label}` : ''}`, title: d.name,
       style: small ? { width: '64px', height: '40px' } : { width: `${w * CELL - 2}px`, height: `${hh * CELL - 2}px` },
       onpointerdown: (e) => this.grab(e, item), onpointerenter: () => this.tell(item), onfocus: () => this.tell(item),
       onkeydown: (e) => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); this.swap(item); } },
-    }, h('img', { src: icon(item), alt: '', draggable: false }), n !== null ? h('span.n', n) : null);
+    }, h('img', { src: icon(item), alt: '', draggable: false }), n !== null ? h(feel ? 'span.n.feel' : 'span.n', n) : null);
   }
 
   /** What an item is, in a line or two of plain figures. */
@@ -139,13 +142,14 @@ export class Inventory {
     const d = spec(item), w = this.world, bits = [];
     if (d.kind === 'gun') {
       const f = figures(item);
-      bits.push(d.cls, d.cartridge, d.modes.join('/'), `${loaded(item)} loaded`, `${Math.round(60 / d.every)} rpm`, `${(f.moa).toFixed(1)} MOA`, `${(f.length * 100).toFixed(0)} cm`);
+      const load = countable(d) ? `${count(item)} of ${d.holds}` : d.family ? (item.mag ? magFeel(count(item.mag), spec(item.mag).rounds) : 'no magazine') : magFeel(count(item), d.holds);
+      bits.push(d.cls, d.cartridge, d.modes.join('/'), load, `${Math.round(60 / d.every)} rpm`, `${(f.moa).toFixed(1)} MOA`, `${(f.length * 100).toFixed(0)} cm`);
       if (item.clean < 0.7) bits.push('fouled: service it with X');
       for (const part of Object.values(item.parts)) bits.push(spec(part).name);
     } else if (d.kind === 'ammo') {
       const c = CARTRIDGES[d.cartridge], l = LOADS[d.load];
       bits.push(d.cartridge, d.load, `${Math.round(c.damage * l.damage)}${d.pellets > 1 ? ` x ${d.pellets}` : ''} damage`, `${d.mps} m/s`, `defeats ${['nothing', 'soft armour', 'light plates', 'heavy plates', 'anything'][Math.min(4, Math.max(0, c.threat + l.threat))]}`);
-    } else if (d.kind === 'magazine') bits.push(d.cartridge, `${count(item)} of ${d.rounds}`, item.rounds.map(([a, n]) => `${n} ${ITEMS.get(a).load}`).join(', '));
+    } else if (d.kind === 'magazine') bits.push(d.cartridge, magFeel(count(item), d.rounds), [...new Set(item.rounds.map(([a]) => ITEMS.get(a).load))].join(', '));
     else if (d.armour) {
       const a = ARMOUR[d.armour];
       bits.push(`stops ${['pistol', 'magnum', 'rifle', 'heavy rifle', 'armour-piercing'][a.stops]} rounds`, `${Math.max(0, a.hits - item.wear)} of ${a.hits} hits left`);

@@ -133,6 +133,7 @@ class App {
     this.savedAt = null;
     this.input.clear();
     this.kit.hide();
+    this.hud.clear();
     $('hud').hidden = false;
   }
 
@@ -154,7 +155,7 @@ class App {
     if (!this.settings.seenHelp) {
       this.settings.seenHelp = true;
       saveSettings(this.settings);
-      this.hud.note('W A S D MOVES   MOUSE AIMS   F1 SHOWS EVERY KEY', 7);
+      this.hud.note(`W A S D MOVES   MOUSE AIMS   ${keyName(this.input.keys.check)} CHECKS GUN   ${keyName(this.input.keys.inspect)} LOOKS OVER YOURSELF   F1 EVERY KEY`, 7);
     }
   }
 
@@ -359,6 +360,7 @@ class App {
     this.fx.take(w, w.events);
     if (this.renderer.of === w) this.renderer.marks.follow(w.events);
     this.audio.hear(w);
+    this.hud.take(w);
     if (s.over && this.endedOf !== s) this.ended();
   }
 
