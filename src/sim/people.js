@@ -26,6 +26,10 @@ export const ZONE_OF = [
 
 export const PACE = { creep: 1.3, walk: 3, run: 6 };
 export const DOWN_HP = 20;
+/** How far down flat on the ground is, a knee being 1. */
+const FLAT = 1.6;
+/** Whether someone is as good as flat, by choice or not. */
+export const flat = (p) => p.crouch > 1.3;
 
 export function makePerson(world, { team, x, y, face = 0, name = '', look = {} }) {
   const p = {
@@ -79,7 +83,7 @@ export function walk(world, p, dt) {
   p.aimX = i.aimX;
   p.aimY = i.aimY;
   p.aimZ = i.aimZ;
-  const down = p.state === 'down', running = i.pace === 'run' && !down;
+  const down = p.state === 'down', lies = down || i.stance === 'prone', running = i.pace === 'run' && !lies;
   live(p, dt, running && (i.walkX !== 0 || i.walkY !== 0) && Math.hypot(p.vx, p.vy) > PACE.walk * swiftness(p) + 0.1);
   if (p.vault) return vaulting(world, p, dt);
 
@@ -87,16 +91,16 @@ export function walk(world, p, dt) {
   // To the ground and up from it goes by way of the knees, and takes longer.
   const falls = p.toppled > 0;
   if (falls) p.toppled -= dt;
-  p.crouch = toward(p.crouch, down ? 1.6 : Math.max(falls ? p.sinks : 0, i.stance === 'crouch' ? 1 : 0), dt * (falls ? 6 : p.crouch > 1 || down ? 2.4 : 4.5));
+  p.crouch = toward(p.crouch, down ? FLAT : Math.max(falls ? p.sinks : 0, { crouch: 1, prone: FLAT }[i.stance] ?? 0), dt * (falls ? 6 : down ? 2.4 : p.crouch > 1 ? 1.2 : 4.5));
   const want = Math.atan2(p.aimY - p.y, p.aimX - p.x);
   // A heavy load and long guns turn slower.
-  const rate = (down ? 2.2 : 11 - p.load * 0.07) * (p.stagger > 0 ? 0.35 : 1);
+  const rate = (lies ? 2.2 : 11 - p.load * 0.07) * (p.stagger > 0 ? 0.35 : 1);
   p.face += clamp(turn(p.face, want), -rate * dt, rate * dt);
 
   let top = topSpeed(p, i.pace);
   const len = Math.min(1, Math.hypot(i.walkX, i.walkY));
   // A crawl goes in pulls: reach, drag, rest.
-  if (down) top *= 0.35 + 0.95 * Math.max(0, Math.sin(p.stride * 2.4 + world.time * 3.2));
+  if (lies) top *= 0.35 + 0.95 * Math.max(0, Math.sin(p.stride * 2.4 + world.time * 3.2));
   const gx = len > 0 ? (i.walkX / Math.max(1e-6, Math.hypot(i.walkX, i.walkY))) * top * len : 0;
   const gy = len > 0 ? (i.walkY / Math.max(1e-6, Math.hypot(i.walkX, i.walkY))) * top * len : 0;
   const acc = PACE.run / 0.16;
@@ -106,13 +110,13 @@ export function walk(world, p, dt) {
   p.vy += dvy * k;
 
   // A lean is held only as far as the shoulder has room.
-  const leanTo = down || running ? 0 : clamp(i.lean, -1, 1);
+  const leanTo = lies || running ? 0 : clamp(i.lean, -1, 1);
   const s = Math.sin(p.face), c = Math.cos(p.face);
   const room = world.vox.see(p.x, p.y, p.z + eyeHeight(p), s * leanTo, -c * leanTo, 0, 0.6) / 0.6;
   p.lean = toward(p.lean, leanTo === 0 ? 0 : leanTo * clamp(room - 0.2, 0, 1), dt * 5);
 
   const ox = p.x, oy = p.y;
-  if (i.vault && !down && !falls) startVault(world, p);
+  if (i.vault && !lies && !falls) startVault(world, p);
   if (p.vault) return;
   move(world, p, (p.vx + p.shoveX) * dt, (p.vy + p.shoveY) * dt);
   p.shoveX *= Math.exp(-6 * dt);

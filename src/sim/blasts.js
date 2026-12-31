@@ -9,7 +9,7 @@ import { MAT } from './materials.js';
 import { along, nearestDoor, sideOf, swing, tear } from './doors.js';
 import { armourMeets, hurt } from './health.js';
 import { TERROR, frighten } from './body.js';
-import { eyeHeight, topple } from './people.js';
+import { eyeHeight, flat, topple } from './people.js';
 
 const FASTEST = 17;
 /** Bricks all blasts together strike in one step: what is further off goes a step or two later. */
@@ -27,7 +27,7 @@ export function release(world, p, item, { live, low = false }) {
   const reach = Math.hypot(p.aimX - p.x, p.aimY - p.y);
   const { v, up } = live ? lob(reach, low) : { v: clamp(reach / 0.55, 4, 12), up: 0.3 };
   const a = Math.atan2(p.aimY - p.y, p.aimX - p.x) + world.rng.normal() * 0.02;
-  const z = p.z + (p.state === 'down' ? 0.4 : 1.55 - p.crouch * 0.4);
+  const z = p.z + (flat(p) ? 0.4 : 1.55 - p.crouch * 0.4);
   put(item, null);
   world.thrown.push({
     id: world.nextId++, item, x: p.x + Math.cos(a) * 0.35, y: p.y + Math.sin(a) * 0.35, z,
@@ -139,7 +139,7 @@ export function explode(world, { x, y, z, charge, fragments = 0, reach = 12, by 
     if (p.state === 'dead') continue;
     // Their own side's, like its rounds, does not frighten.
     if (side !== p.team) frighten(p, TERROR * (1 - d / far) * bare);
-    const face = p.state === 'down' ? 0.25 : p.crouch > 0.5 ? 0.42 : 0.65;
+    const face = flat(p) ? 0.25 : p.crouch > 0.5 ? 0.42 : 0.65;
     const want = (fragments * face * bare) / (4 * Math.PI * d * d) * Math.exp(-d / reach);
     let hits = Math.floor(want);
     if (world.rng.chance(want - hits)) hits++;

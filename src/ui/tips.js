@@ -24,6 +24,7 @@ const TIPS = [
   () => 'There are two bands here, and their armbands are of two colours. One has nothing against you, for as long as none of them sees you do them harm.',
   () => 'Broken glass is loud under anyone\'s feet.',
   (k) => `Lean with ${k('leanLeft')} and ${k('leanRight')} to see past a corner with less of you to hit.`,
+  (k) => `Hold ${k('crouch')} to lie flat. Behind anything knee high nobody sees you, and the gun rests on the ground.`,
   (k) => `Hold ${k('look')} to look further the way you point.`,
   (k) => `${k('dropReload')} drops the old magazine and reloads faster. You leave its rounds behind.`,
   () => 'A leg shot brings anyone to a knee. A near blast puts them flat.',

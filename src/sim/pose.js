@@ -300,7 +300,7 @@ export function pose(world, p, dt = 0) {
       else right = through(q, [[0, grip], [0.3, on(0.04, -0.03, 0.05)], [0.55, on(-0.07, -0.03, 0.05)], [0.75, on(0.04, -0.03, 0.05)], [1, grip]]);
     }
     // The free hand hauls a crawl along; between pulls it stays out.
-    b.pulls = dt === 0 ? 0 : toward(b.pulls, p.state === 'down' && down > 0.6 && p.speed > 0.05 && !does ? 1 : 0, dt * 3);
+    b.pulls = dt === 0 ? 0 : toward(b.pulls, down > 0.6 && p.speed > 0.05 && !does ? 1 : 0, dt * 3);
     if (b.pulls > 0) left = mix(left, at(0.4 + swing * 0.2, 0.22, 0.07 + Math.max(0, Math.cos(p.phase)) * 0.05), smooth(b.pulls));
     if (floor > 0 && !does) left = mix(left, at(0.32, 0.24, 0.07), floor);
     if (use(p, 'armL') < 0.2) left = at(0.02, 0.24, Math.max(0.08, shZ - 0.5));
