@@ -4,24 +4,27 @@
 import { apart, clamp } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
 import { addHostile } from '../map/ground.js';
-import { bands, calm } from '../region/district.js';
+import { able, bands, bury, calm } from '../region/district.js';
 import { SKY_STEP, Sky } from '../region/sky.js';
 import { bring, depart } from '../sim/carry.js';
+import { bleeding } from '../sim/health.js';
 import { issue } from '../sim/loadout.js';
 import { muster } from '../sim/squads.js';
 import { RES } from '../sim/voxels.js';
 import { DT, World } from '../sim/world.js';
 import { Ahead, key } from './ahead.js';
+import { Life, numberOf, tileOf } from './life.js';
 import { TILE, planLand } from './plan.js';
 
 /** How much of the land is there at once (m), and how far from its middle one may go before it follows. */
 const SPAN = 256, SLACK = TILE / 2;
 /** Numbers for what comes to be in play, clear of all that was laid. */
-const PEOPLE = 1000, MADE = 5e5, THINGS = 5e8;
+const MADE = 5e5, THINGS = 5e8;
 /** How often what lies ahead is seen to (steps). */
 const LOOKS = 30;
+/** How many people are met for the first time in one step: each takes a millisecond. */
+const MET = 2;
 
-const tileOf = (q) => key({ x: Math.floor(q.x / TILE) * TILE, y: Math.floor(q.y / TILE) * TILE });
 const LISTS = ['doors', 'lamps', 'things', 'stains'];
 
 export class Walk {
@@ -37,6 +40,11 @@ export class Walk {
     this.asleep = new Map();
     this.ahead = new Ahead(seed);
     this.sky = new Sky(seed);
+    this.life = new Life(this);
+    /** Those about to be met. */
+    this.waiting = [];
+    this.met = [];
+    this.barred = 0;
     const home = land.places[this.holds.indexOf('others')], { strips } = land.roads.find((r) => r.a === home.n || r.b === home.n);
     const s = land.roads.find((r) => r.a === home.n) ? strips[0] : strips[2], from = { x: clamp(s.x + s.w / 2, home.x, home.x + home.w), y: clamp(s.y + s.h / 2, home.y, home.y + home.h) };
     const corner = (v, most) => clamp(Math.round((v - SPAN / 2) / TILE) * TILE, 0, most - SPAN);
@@ -48,6 +56,7 @@ export class Walk {
     w.load({ read: (r) => this.read(r), write: (r, tile, touched) => this.write(r, tile, touched), enter: (r) => this.coming.push(r), leave: (r) => this.leave(r) });
     w.ready();
     this.enter();
+    this.meet(Infinity);
     const at = w.nav.near(from.x, from.y, 12), me = w.add({ team: 'player', x: at[0], y: at[1], player: true });
     issue(w, me, 'survivor', { rng, band: 'armband.blue', marked: true });
     w.sky = this.sky.read(0);
@@ -68,13 +77,13 @@ export class Walk {
     return was ?? tile;
   }
 
-  /** The tiles all round the window that nobody has been to, those nearest the player first. */
+  /** The tiles all round the window that will have to be laid, those nearest the player first. */
   look() {
     const { me, land, world: w } = this, out = [], x0 = w.x - TILE, y0 = w.y - TILE;
     for (let y = y0; y <= y0 + SPAN + TILE; y += TILE) for (let x = x0; x <= x0 + SPAN + TILE; x += TILE) {
       if (x > x0 && y > y0 && x < x0 + SPAN + TILE && y < y0 + SPAN + TILE) continue;
       const r = { x, y, w: TILE, h: TILE };
-      if (x >= 0 && y >= 0 && x < land.w && y < land.h && !this.left.has(key(r))) out.push(r);
+      if (x >= 0 && y >= 0 && x < land.w && y < land.h && !(this.changed.has(key(r)) && this.left.has(key(r)))) out.push(r);
     }
     const far = (r) => Math.hypot(r.x + TILE / 2 - me.x, r.y + TILE / 2 - me.y);
     this.ahead.want(out.sort((a, b) => far(a) - far(b)));
@@ -97,40 +106,96 @@ export class Walk {
       for (const list of [...LISTS, 'stores']) w[list].push(...(e[list] ?? []));
       for (const f of e.fuel) w.fuel.set(`${f.x.toFixed(2)},${f.y.toFixed(2)}`, f);
       for (const i of e.items) w.items.list.set(i.id, i);
-      for (const q of e.posts.splice(0)) woken.push(this.settler(q));
-      for (const { p, kit, at } of this.asleep.get(k) ?? []) {
-        w.people.push(p);
-        bring(w, p, kit);
-        if (w.time - at > 20) calm(w, p);
-        if (p.state !== 'dead') woken.push(p);
+      for (const q of e.posts.splice(0)) {
+        const id = numberOf(q.n, q.k);
+        if (this.life.gone.has(id)) continue;
+        this.life.gone.add(id);
+        this.waiting.push({ ref: { id, team: this.holds[q.n] }, x: q.x, y: q.y, n: q.n });
       }
-      this.asleep.delete(k);
+      this.waiting.push(...(this.life.placed.get(k) ?? []));
+      this.life.placed.delete(k);
+      woken.push(...this.rouse(k));
       this.left.delete(k);
     }
+    this.gather(woken);
+  }
+
+  /** Those asleep in a tile get up. */
+  rouse(k) {
+    const w = this.world, up = [];
+    for (const { p, kit, at } of this.asleep.get(k) ?? []) {
+      w.people.push(p);
+      bring(w, p, kit);
+      if (w.time - at > 20) calm(w, p);
+      if (p.state !== 'dead') up.push(p);
+    }
+    this.asleep.delete(k);
+    return up;
+  }
+
+  /** Those of a band and a place keep together. */
+  gather(people, walks = false) {
     const groups = new Map();
-    for (const p of woken) {
+    for (const p of people) {
       const g = `${p.team} ${p.home}`;
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(p);
     }
-    for (const g of groups.values()) for (let k = 0; k < g.length; k += 4) muster(w, g.slice(k, k + 4));
+    for (const g of groups.values()) for (let k = 0; k < g.length; k += 4) muster(this.world, g.slice(k, k + 4), { walks });
   }
 
   /** Someone met for the first time. Neither their post nor their looks hang on who comes by. */
-  settler({ x, y, n, k }) {
-    const w = this.world, id = PEOPLE + n * 100 + k, rng = new Rng(hash(this.land.seed, 'who', id)), team = this.holds[n];
-    const [a, b] = w.nav.near(x, y, 3) ?? [x, y];
+  settler({ id, team }, a, b, n) {
+    const w = this.world, rng = new Rng(hash(this.land.seed, 'who', id));
     const p = addHostile(w, rng, { x: a, y: b, team, band: bands[team], room: n, kind: rng.weighted([['rifleman', 3], ['militia', 3], ['guard', 2], ['smg_rusher', 1], ['breacher', 0.7], ['marksman', 0.6]]), posture: rng.weighted([['guard', 3], ['free', 2]]) });
     p.id = id;
     p.home = n;
     return p;
   }
 
+  /** Sets people down who were nowhere near: { ref, x, y, n, dead }. */
+  raise(list) {
+    const w = this.world, up = [];
+    for (const { ref, x, y, n, dead } of list) {
+      const [a, b] = w.nav.near(x, y, 12) ?? [x, y];
+      let { p } = ref;
+      if (p) {
+        w.people.push(p);
+        bring(w, p, ref.kit);
+        Object.assign(p, { x: a, y: b, z: w.nav.levelAt(a, b) });
+        if (p.mind) Object.assign(p.mind, { home: [a, b], beat: null });
+        calm(w, p);
+      } else p = this.settler(ref, a, b, n);
+      if (dead) bury(w, p);
+      else up.push(p);
+    }
+    return up;
+  }
+
+  /** Meets some of those waiting. They fall in together, once all are there. */
+  meet(most) {
+    if (this.waiting.length === 0) return;
+    this.met.push(...this.raise(this.waiting.splice(0, most)));
+    if (this.waiting.length === 0) this.gather(this.met.splice(0));
+  }
+
+  /** Someone on the road goes on out of sight. */
+  lift(p, trip) {
+    const w = this.world, kit = depart(w, p);
+    for (const q of w.squads) q.of = q.of.filter((id) => id !== p.id);
+    this.life.lift({ id: p.id, team: p.team, p, kit }, trip);
+  }
+
   /** Those in a strip about to go lie down to sleep where they are. */
   retire(r) {
     const w = this.world;
     for (const p of w.people.filter((q) => q !== w.player && q.x >= r.x && q.x < r.x + r.w && q.y >= r.y && q.y < r.y + r.h)) {
-      const kit = depart(w, p), k = tileOf(p);
+      const trip = this.life.trips.get(p.id);
+      if (trip && able(p) && !bleeding(p)) {
+        this.lift(p, trip);
+        continue;
+      }
+      const k = tileOf(p), kit = depart(w, p);
       for (const q of w.squads) q.of = q.of.filter((id) => id !== p.id);
       if (!this.asleep.has(k)) this.asleep.set(k, []);
       this.asleep.get(k).push({ p, kit, at: w.time });
@@ -161,22 +226,29 @@ export class Walk {
     const x = me.x - (w.x + SPAN / 2), y = me.y - (w.y + SPAN / 2);
     const dx = Math.abs(x) > SLACK && w.x + Math.sign(x) * TILE >= 0 && w.x + SPAN + Math.sign(x) * TILE <= land.w ? Math.sign(x) * TILE : 0;
     const dy = Math.abs(y) > SLACK && w.y + Math.sign(y) * TILE >= 0 && w.y + SPAN + Math.sign(y) * TILE <= land.h ? Math.sign(y) * TILE : 0;
-    if (dx === 0 && dy === 0) return;
+    if ((dx === 0 && dy === 0) || this.waiting.length > 0 || w.steps < this.barred) return;
     // The way one is further gone first.
     const across = dx !== 0 && (dy === 0 || Math.abs(x) >= Math.abs(y));
     this.retire(across ? { x: dx > 0 ? w.x : w.right - TILE, y: w.y, w: TILE, h: SPAN } : { x: w.x, y: dy > 0 ? w.y : w.top - TILE, w: SPAN, h: TILE });
-    w.slide(across ? dx : 0, across ? 0 : dy);
+    if (w.slide(across ? dx : 0, across ? 0 : dy)) return;
+    // Something is still in flight there. All get up again, and it is tried a little later.
+    this.barred = w.steps + LOOKS * 2;
+    this.gather([...this.asleep.keys()].filter((k) => { const [x, y] = k.split(',').map(Number); return x >= w.x && y >= w.y && x < w.right && y < w.top; }).flatMap((k) => this.rouse(k)));
   }
 
   step() {
     const w = this.world;
     w.step();
     this.follow();
-    if (w.steps % LOOKS === 1 && !w.sliding) this.look();
+    this.meet(MET);
+    if (w.steps % LOOKS === 1 && !w.sliding) {
+      this.look();
+      this.life.step(w.time - this.life.time);
+    }
     if (w.steps % (SKY_STEP / DT) === 0) {
       w.sky = this.sky.read(w.time);
       const [near] = [...this.land.places].sort((a, b) => apart({ x: a.x + a.w / 2, y: a.y + a.h / 2 }, this.me) - apart({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, this.me));
-      w.holder = this.holds[near.n];
+      w.holder = this.life.holder(near.n);
     }
     if (this.me.state === 'dead') this.over = 'dead';
   }

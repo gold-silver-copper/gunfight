@@ -7,7 +7,7 @@ import { dropAt } from '../../src/sim/items.js';
 import { MAT } from '../../src/sim/materials.js';
 
 /** Everybody there is, awake or not, by number. */
-const everyone = (s) => [...s.world.people.map((p) => p.id), ...[...s.asleep.values()].flat().map(({ p }) => p.id)].sort((a, b) => a - b);
+const everyone = (s) => [...s.world.people.map((p) => p.id), ...[...s.asleep.values()].flat().map(({ p }) => p.id), ...s.waiting.map((q) => q.ref.id), ...s.life.away.flatMap((g) => g.of.map((r) => r.id)), ...[...s.life.placed.values()].flat().map((e) => e.ref.id)].sort((a, b) => a - b);
 const items = (s) => [...s.world.items.list.keys(), ...[...s.left.values()].flatMap((e) => e.items.map((i) => i.id)), ...[...s.asleep.values()].flat().flatMap(({ kit }) => kit.map((i) => i.id))];
 
 /** The slowest steps of all, and what each part of them took. */

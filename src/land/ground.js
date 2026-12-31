@@ -33,6 +33,9 @@ function countryOf({ kind, w, h, seed }) {
 /** How many hold a place in the country, and a town. */
 const FEW = [2, 6], MANY = [18, 44];
 
+/** How many there are of a place. */
+export const crowd = (place) => new Rng(hash(place.seed, 'crowd')).int(...(place.kind === 'town' ? MANY : FEW));
+
 /** Lays a place out: { world, rooms, posts, x, y }, its world's corner being at (x, y) in the land, `posts` where people stand in it. Everything in it has the number it keeps for good. */
 export function layPlace(place) {
   const { world, rooms } = place.kind === 'town' ? townOf(place.seed) : countryOf(place), base = (place.n + 1) * EACH;
@@ -40,7 +43,7 @@ export function layPlace(place) {
   for (const list of [world.doors, world.lamps, world.things, [...world.items.list.values()]]) for (const o of list) o.id += base;
   // A town is seldom as big as its plot, and stands in the middle of it.
   const off = (size, own) => Math.round(((size - own) / 2) * BRICKS) / BRICKS;
-  const rng = new Rng(hash(place.seed, 'posts')), open = rng.shuffle(rooms.flatMap((r) => r.open)), posts = open.slice(0, rng.int(...(place.kind === 'town' ? MANY : FEW)));
+  const rng = new Rng(hash(place.seed, 'posts')), open = rng.shuffle(rooms.flatMap((r) => r.open)), posts = open.slice(0, crowd(place));
   return { world, rooms, posts: posts.map((q, k) => ({ x: q.x, y: q.y, n: place.n, k })), x: place.x + off(place.w, world.w), y: place.y + off(place.h, world.h) };
 }
 
