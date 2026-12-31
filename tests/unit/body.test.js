@@ -64,7 +64,7 @@ test('the player and anyone else get the same body from the same events', () => 
   moved('a run');
 });
 
-test('a near miss unsteadies the player\'s hands and wears off; one from their own side does not', () => {
+test('a near miss unsteadies the player\'s hands and wears off; one from their own side does not', (t) => {
   const { w, me, run } = field(), before = wobble(me);
   past(w, me, 'player');
   run(0.05);
@@ -77,6 +77,14 @@ test('a near miss unsteadies the player\'s hands and wears off; one from their o
   assert.ok(wobble(me) < after1);
   run(2);
   assert.ok(Math.abs(wobble(me) - before) < 1e-9);
+  // How far off at ten metres, standing with empty hands.
+  const off = () => `${(wobble(me) * 1000).toFixed(1)} cm`, said = [`calm ${off()}`];
+  for (const n of [1, 2, 3, 4]) { frighten(me, NEAR); said.push(`${n} near ${off()}`); }
+  Object.assign(me, fresh());
+  hurt(w, me, { damage: 34, part: 'torso', stopped: true });
+  said.push(`hit for 34 ${off()}`);
+  for (const s of [2, 58, 240]) { run(s); said.push(`${s} s on ${off()}`); }
+  t.diagnostic(`HANDS ${said.join(', ')}`);
 });
 
 test('fear quickens the legs and masks pain, which is felt when it is gone', () => {
@@ -117,6 +125,8 @@ test('whatever happens to a body, it stays a body', () => {
     else if (roll < 0.4) ache(p, rng.range(0, 60));
     else if (roll < 0.45) p.limbs[rng.pick(Object.keys(p.limbs))] = rng.next();
     else live(p, rng.pick([0, 1 / 60, 1, 1e4, 1e9]), rng.chance(0.5));
+    // Not written until something happens to it.
+    p.tired ??= 0;
     assert.ok(STORES.every((k) => p[k] >= 0 && p[k] <= (k === 'suppressed' ? TERROR : 1)), JSON.stringify(stores(p)));
     assert.ok(strain(p) >= 0 && strain(p) <= 1 + 1e-9 && swiftness(p) > 0 && slowness(p) >= 1 && unsteady(p) >= 1, JSON.stringify(stores(p)));
   }
