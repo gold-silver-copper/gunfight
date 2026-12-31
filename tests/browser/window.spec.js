@@ -56,7 +56,8 @@ test('a strip uploaded in pieces has the same pixels across both wraps', async (
   expect(result.same).toBe(true);
 });
 
-test('at full zoom toward the edge the wrap disappears and unknown ground stays dark', async ({ page }) => {
+test('at full zoom toward the edge the wrap stays lit and unknown ground stays dark', async ({ page }) => {
+  await page.setViewportSize({ width: 384, height: 240 });
   await page.goto('./');
   const result = await page.evaluate(async () => {
     const { Camera } = await import('./src/ui/camera.js');
@@ -72,32 +73,27 @@ test('at full zoom toward the edge the wrap disappears and unknown ground stays 
     const canvas = document.createElement('canvas');
     canvas.width = innerWidth; canvas.height = innerHeight;
     const r = new Renderer(canvas), gl = r.gl;
-    const picture = (rect) => {
-      const w = new World({ ...rect, seed: 1 });
-      w.surface(201, 253, 321, 259, 3, 1);
-      w.vox.box(220, 256, 0, 278, 256.1, 1.6, MAT.brick);
-      w.vox.box(256, 230, 0, 256.1, 270, 1.9, MAT.wood);
-      w.stains.push({ x: 256, y: 255.5, kind: 'blood', r: 1.2 });
-      r.draw(w, new Effects(), camera);
-      const data = new Uint8Array(innerWidth * innerHeight * 4);
-      gl.readPixels(0, 0, innerWidth, innerHeight, gl.RGBA, gl.UNSIGNED_BYTE, data);
-      return data;
-    };
-    const wrapped = picture({ x: 128, y: 128, w: 256, h: 256 });
-    const plain = picture({ x: 192, y: 192, w: 192, h: 192 });
-    const short = picture({ x: 128, y: 192, w: 160, h: 128 });
-    let beyond = 0, inside = 0;
-    for (let i = 0; i < short.length; i += 4) {
-      const x = i / 4 % innerWidth;
-      if (x > innerWidth * 0.8) beyond = Math.max(beyond, short[i], short[i + 1], short[i + 2]);
-      if (x < innerWidth / 2) inside = Math.max(inside, short[i], short[i + 1], short[i + 2]);
+    const w = new World({ x: 32, y: 128, w: 256, h: 256, seed: 1 });
+    w.surface(201, 253, 288, 259, 3, 1);
+    w.vox.box(220, 256, 0, 278, 256.1, 1.6, MAT.brick);
+    w.vox.box(256, 230, 0, 256.1, 270, 1.9, MAT.wood);
+    w.stains.push({ x: 256, y: 255.5, kind: 'blood', r: 1.2 });
+    r.draw(w, new Effects(), camera);
+    const data = new Uint8Array(innerWidth * innerHeight * 4);
+    gl.readPixels(0, 0, innerWidth, innerHeight, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    let beyond = 0, seam = 255;
+    for (let x = 0; x < innerWidth; x++) {
+      const metres = camera.x + (x - innerWidth / 2) / camera.ppc;
+      let brightest = 0;
+      for (let i = 4 * x; i < data.length; i += 4 * innerWidth) brightest = Math.max(brightest, data[i], data[i + 1], data[i + 2]);
+      if (metres > w.right + 2) beyond = Math.max(beyond, brightest);
+      if (Math.abs(metres - 256) < 2) seam = Math.min(seam, brightest);
     }
-    return { across: innerWidth / camera.ppc, ahead: camera.x - me.x, same: plain.every((n, i) => n === wrapped[i]), beyond, inside, error: gl.getError() };
+    return { across: innerWidth / camera.ppc, ahead: camera.x - me.x, beyond, seam, error: gl.getError() };
   });
   expect(result.across).toBeCloseTo(130);
   expect(result.ahead).toBeGreaterThan(55);
   expect(result.error).toBe(0);
-  expect(result.same).toBe(true);
   expect(result.beyond).toBeLessThan(20);
-  expect(result.inside).toBeGreaterThan(50);
+  expect(result.seam).toBeGreaterThan(30);
 });
