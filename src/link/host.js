@@ -5,6 +5,7 @@ import { keepJourney, openJourney } from '../campaign/keep.js';
 import { adopt, lead } from '../modes/auto.js';
 import { Days } from '../modes/days.js';
 import { QuickFight, Sandbox } from '../modes/quick.js';
+import { Roam } from '../region/play.js';
 import { explode } from '../sim/blasts.js';
 import { grips } from '../sim/grip.js';
 import { split, unload } from '../sim/items.js';
@@ -13,7 +14,7 @@ import { hidden } from '../sim/sight.js';
 import { LastFight } from './death.js';
 import { Teller } from './tell.js';
 
-const SESSIONS = { quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o), days: ({ seed, ...o }) => new Days(seed, o) };
+const SESSIONS = { region: (o) => new Roam(o), quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o), days: ({ seed, ...o }) => new Days(seed, o) };
 /** Steps of the fight played to nobody. */
 const REHEARSAL = 900;
 
@@ -56,6 +57,7 @@ export class Host {
   /** The ground the session is on, whole. */
   arrive() {
     if (this.look) this.session.me.look = this.look;
+    if (this.session.kind === 'region') this.look = null;
     this.teller = new Teller(this.session.world);
     this.fight = new LastFight();
     const ground = this.teller.ground();
@@ -66,6 +68,7 @@ export class Host {
   tell(whole = !this.session.begun) {
     const s = this.session, { over, begun, clock, floor, met, ending } = s;
     const facts = { over, begun, clock, floor, met, ending, holds: s.g.holds?.map(({ title, hold: { role, x, y, taken } }) => ({ title, role, x, y, taken })), radio: !!s.world.radio?.on, dark: hidden(s.world, s.me), grips: grips(s.world, s.me) };
+    if (s.chart) facts.chart = s.chart;
     if (whole) Object.assign(facts, { kind: s.kind, options: s.options, short: s.short, day: s.day, practice: s.practice, seed: s.seed, today: s.today && { building: s.today.building }, g: places(s.g) });
     if (whole || over) Object.assign(facts, { log: s.log, posts: s.posts });
     return { said: { facts, lines: s.lines(), prompt: s.prompt(), card: s.card && !begun ? s.card() : null }, news: this.teller.tell() };
@@ -105,6 +108,11 @@ export class Host {
   kit({ what, item }) {
     const { world, me } = this.session, i = world.items.get(item);
     return { why: i ? ({ split, unload }[what](world, me, i).why ?? '') : '' };
+  }
+
+  another() {
+    this.session.another();
+    return this.arrive();
   }
 
   beginDay() {
@@ -164,7 +172,7 @@ export class Host {
 }
 
 /** What the page's map of a ground marks. */
-const places = ({ search, arrived, exit, on, back, post }) => ({ search, arrived, exit, on, back, post });
+const places = ({ search, arrived, exit, on, back, post, gates }) => ({ search, arrived, exit, on, back, post, gates: gates?.map(({ x, y }) => ({ x, y })) });
 
 /** The buffers in an answer that are its own, to hand over and not copy. */
 function handed(out) {

@@ -34,7 +34,7 @@ const tempo = (world, q) => {
 /** Whose squad it is. */
 const bandOf = (world, q) => world.person(q.of[0])?.team;
 /** Whether a squad is of those who hold the ground: its radio is theirs, and so is what is taken from them. */
-const holdsIt = (world, q) => bandOf(world, q) === 'hostile';
+const holdsIt = (world, q) => bandOf(world, q) === (world.holder === undefined ? 'hostile' : world.holder);
 const radioOf = (world, q) => (holdsIt(world, q) ? world.radio : null);
 /** The other squads of the same band. */
 const fellows = (world, q) => world.squads.filter((o) => o !== q && bandOf(world, o) === bandOf(world, q));

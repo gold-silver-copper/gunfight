@@ -9,7 +9,7 @@ import { DAYS } from '../campaign/journey.js';
 import { ENDINGS, say } from '../modes/days.js';
 import { PRESETS, SANDBOX, clock } from '../modes/quick.js';
 import { h, fill } from './dom.js';
-import { plan } from './plan.js';
+import { plan, roads } from './plan.js';
 import { portrait } from './portrait.js';
 import { replay } from './replay.js';
 import { ACTIONS, keyName } from './input.js';
@@ -75,6 +75,7 @@ export class Pages {
         this.item('New journey', () => a.begin('days'), { first: true, id: 'new-journey', note: 'Ten maps, a different road each time' }),
         saved ? this.item('Continue journey', () => a.loadJourney(), { id: 'continue', note: `Day ${saved.day}, saved ${new Date(saved.at).toLocaleString()}` }) : null,
         this.item('Quick fight', () => this.show('quick'), { id: 'quick', note: 'A district, and three places that hold it' }),
+        this.item('Region', () => a.begin('region'), { id: 'region', note: 'Six districts joined by roads' }),
         this.item('Sandbox', () => this.show('box'), { id: 'sandbox', note: 'Choose the place, the light and the trouble' }),
         this.item('Practise one day', () => this.show('practice'), { note: 'Any day of a journey, by itself' }),
         this.item('Character', () => this.show('character'), { id: 'character', note: 'Your skin, hair and eyes' }),
@@ -192,7 +193,7 @@ export class Pages {
     return h('main.sheet.end', h('h1', days ? `Dead on day ${session.day}` : 'Dead'), h('p.order', how), figure, places.length > 0 ? h('p', `Hit in the ${places.join(', ')}.`) : null,
       days ? h('p', `${say(session.day - 1)[0].toUpperCase()}${say(session.day - 1).slice(1)} ${session.day === 2 ? 'day' : 'days'} behind you, ${clock(session.clock)} on your feet.`) : h('p', `Alive for ${clock(session.clock)}.`),
       h('p.quiet.tip', tip(a.input.keys)),
-      h('div.row', this.item(days ? 'Again, from day one' : 'Again', () => a.replay(), { first: true, id: 'again', letter: 'R' }), this.item(days ? 'New journey' : 'New seed', () => a.reroll(), { letter: 'N' }), a.hasSave && days && !session.practice ? this.item('Load the journey', () => a.loadJourney(), { key: keyName(a.input.keys.load) }) : null, this.item('Title', () => a.toTitle(), { letter: 'M' })));
+      h('div.row', session.chart ? this.item('New person', () => a.another(), { first: true, id: 'another', letter: 'R' }) : this.item(days ? 'Again, from day one' : 'Again', () => a.replay(), { first: true, id: 'again', letter: 'R' }), this.item(days ? 'New journey' : 'New seed', () => a.reroll(), { letter: 'N' }), a.hasSave && days && !session.practice ? this.item('Load the journey', () => a.loadJourney(), { key: keyName(a.input.keys.load) }) : null, this.item('Title', () => a.toTitle(), { letter: 'M' })));
   }
 
   cleared(session) {
@@ -240,7 +241,8 @@ export class Pages {
   /** The ground, where the player is on it, and what is to be taken. */
   map(session) {
     const left = (session.holds ?? []).filter((q) => !q.taken).map((q) => q.title);
-    return h('main.sheet.wide', h('h1', 'Map'), plan(session, left.length > 0 ? `To be taken: ${left.join(', ')}` : 'You are marked on it'),
+    return h('main.sheet.wide', h('h1', session.chart ? session.chart.names[session.chart.here] : 'Map'), plan(session, left.length > 0 ? `To be taken: ${left.join(', ')}` : 'You are marked on it'),
+      session.chart ? roads(session.chart) : null,
       left.length > 0 ? h('p.quiet', `${session.radio ? 'Their radio calls squads in and sends them faster: take the post, or break the set.' : 'Their radio is dead: each squad is on its own.'} The armoury has their best guns. The aid post has kits. Whichever you leave till last, you will have to keep.`) : null,
       h('div.row', this.item('Back', () => this.app.resume(), { first: true, key: keyName(this.app.input.keys.map) })));
   }
