@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Rng } from '../../src/core/rng.js';
 import { def } from '../../src/data/catalogue.js';
-import { hold, stow, takeRound } from '../../src/sim/items.js';
+import { hold, stow, takeRound, wear } from '../../src/sim/items.js';
 import { fullFeed, makeGun } from '../../src/sim/loadout.js';
 import { World } from '../../src/sim/world.js';
 
@@ -79,6 +79,7 @@ const rounds = (w) => [...w.items.list.values()].reduce((n, i) => n + (i.rounds 
 function changing() {
   const r = range('gun.maple_m4'), { w, me, gun } = r;
   const { feed, ammo } = makeGun(w, new Rng(4), def('gun.maple_m4'), 1);
+  assert.ok(wear(me, w.items.make('rig.light')).ok);
   assert.ok(stow(w, me, fullFeed(w, feed, ammo)) && takeRound(gun.mag));
   const step = (n, trigger = false) => { let shots = 0; for (let k = 0; k < n; k++) { me.intent.trigger = trigger; w.step(); shots += w.events.filter((e) => e.kind === 'shot').length; } return shots; };
   me.intent.act = { do: 'reload' };
