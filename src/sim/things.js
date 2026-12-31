@@ -10,6 +10,8 @@ import { STRONG } from './body.js';
 
 /** Half a person's width, and how deep a hole under its edge stops a thing (m). */
 const WIDE = 0.22, HOLE = -0.15;
+/** What weighs no more than this (kg) gives way to someone leaning on a door it stands behind. */
+export const LEANS = 120;
 /** How far the hardest kick sends the lightest thing (voxels). */
 const BOOT = 6;
 const KG = Float64Array.from({ length: 128 }, (_, m) => (MATERIALS[m] ? MATERIALS[m].density * MATERIALS[m].fill * VOX ** 3 : 0));

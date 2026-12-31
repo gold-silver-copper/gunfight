@@ -86,6 +86,7 @@ Each is checked by the named test in CI.
 | Lamps shot out, and darkness that hides whoever stands in it, by one rule for both sides | `tests/unit/dark.test.js` |
 | Dust from broken masonry hides people for a while | `tests/unit/matter.test.js` |
 | Bodies with weight: planted feet, reloads that are seen, people knocked back, to a knee and flat | `tests/unit/pose.test.js`, `tests/unit/people.test.js` |
+| To act is to touch: lying flat, dragging a body, shoving loose furniture whole through the one grid, doors held by what stands behind them, and people who find that out and get in another way | `tests/unit/touch.test.js` |
 | One body for everyone: fear, breath, exhaustion and pain build up and wear off, and hands, legs and heart follow from them | `tests/unit/body.test.js` |
 | How one died, replayed from above | `tests/unit/death.test.js` |
 | The player's own looks | `tests/unit/looks.test.js` |

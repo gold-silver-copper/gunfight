@@ -5,9 +5,16 @@ import { spec } from '../data/catalogue.js';
 import { dropAt, put } from './items.js';
 import { clamp } from '../core/math.js';
 import { KNOCK, MAT } from './materials.js';
-import { RES } from './voxels.js';
+import { RES, VOX } from './voxels.js';
+import { LEANS, shove, thingAt, weigh } from './things.js';
 
 const HIGH = 2.05, OPENS = 1.52;
+/** Not open as far as this, a leaf that is stopped lets nobody by. */
+const GAP = 0.6;
+/** Where along a leaf, and how high (m), it is felt to meet matter: over rubble, under a desk's top, and at its edge as ever. */
+const FEELS = [[0.92, 1], [0.35, 0.4], [0.65, 0.4], [0.92, 0.4], [0.35, 0.7], [0.65, 0.7], [0.92, 0.7]];
+/** How fast whoever leans on a leaf moves what stands behind it (m/s). */
+const CREEPS = 0.35;
 
 /** Hangs a leaf at a hinge, lying along angle `a` when shut. */
 export function hang(world, { x, y, a, length, kind = 'hinged' }) {
@@ -122,12 +129,12 @@ export function doors(world, dt) {
     const was = d.swing;
     d.swing = clamp(d.swing + d.speed * dt, -OPENS, OPENS);
     // A leaf stops against matter and against bodies standing in its way.
-    const a = leafAngle(d);
-    const reach = d.length * 0.92;
-    if (world.vox.at(d.x + Math.cos(a) * reach, d.y + Math.sin(a) * reach, 1) !== 0 && Math.abs(d.swing) > Math.abs(was)) {
+    const met = Math.abs(d.swing) > Math.abs(was) && meets(world, d);
+    if (met) {
+      stopped(world, d, met, dt);
       d.swing = was;
       d.speed *= -0.2;
-    }
+    } else d.held = 0;
     if (d.grenade && Math.abs(was) <= 0.35 && Math.abs(d.swing) > 0.35) trip(world, d, -Math.sign(d.swing));
     if (Math.abs(d.swing) >= OPENS) {
       if (Math.abs(d.speed) > 3.5) world.emit({ kind: 'door', x: d.x, y: d.y, z: 1, slam: true, db: 84 });
@@ -136,6 +143,28 @@ export function doors(world, dt) {
     d.speed *= Math.exp(-(Math.abs(d.speed) > 3 ? 1.8 : 3.2) * dt);
     world.sightVersion++;
   }
+}
+
+/** The first place where a leaf is in matter, or null. */
+function meets(world, d) {
+  for (const [share, z] of FEELS) {
+    const at = along(d, share);
+    if (world.vox.at(at.x, at.y, z) !== 0) return at;
+  }
+  return null;
+}
+
+/** A leaf is kept from opening: by what, and which way, is remembered. What is light gives way. */
+function stopped(world, d, { x, y }, dt) {
+  const t = thingAt(world, x, y), way = Math.sign(d.speed), a = leafAngle(d), nx = -Math.sin(a) * way, ny = Math.cos(a) * way;
+  d.held = Math.abs(d.swing) < GAP ? way : 0;
+  d.behind = t?.id ?? null;
+  if (!t || Math.abs(d.speed) < 0.5 || (t.kg ?? weigh(world, t)) > LEANS) return;
+  d.leans = (d.leans ?? 0) + CREEPS * dt;
+  if (d.leans < VOX) return;
+  d.leans = 0;
+  if (Math.abs(nx) > Math.abs(ny)) shove(world, t, Math.sign(nx), 0);
+  else shove(world, t, 0, Math.sign(ny));
 }
 
 /** Sets a leaf swinging, sounded by how hard. */
@@ -169,7 +198,7 @@ export function slideDoors(world, x, y, r, p) {
     const into = Math.max(0.4, Math.hypot(p.vx, p.vy));
     if (d.kind !== 'heavy' || into > 0.3) swing(world, d, side * Math.min(p.intent?.pace === 'creep' ? QUIET : 5, (into * 1.3) / Math.max(0.3, u)) * (d.kind === 'heavy' ? 0.6 : 1), p.id);
     // The leaf gives way ahead of the body; only its share is held back.
-    const stuck = Math.abs(d.swing) >= OPENS - 0.02 && Math.sign(d.swing) === side;
+    const stuck = d.held === side || (Math.abs(d.swing) >= OPENS - 0.02 && Math.sign(d.swing) === side);
     const deep = r + d.thick / 2 - away;
     const k = (stuck ? 1 : 0.5) * deep / Math.max(1e-4, away);
     x += ex * k;

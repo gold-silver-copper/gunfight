@@ -6,7 +6,9 @@ import { ARCHETYPES } from '../data/minds.js';
 import { CLASSES } from '../data/guns.js';
 import { spec } from '../data/catalogue.js';
 import { MATERIALS } from './materials.js';
-import { CELL, LOW, OPEN } from './nav.js';
+import { CELL, LOW, OPEN, SHUT } from './nav.js';
+import { RES } from './voxels.js';
+import { thingAt } from './things.js';
 import { use } from './body.js';
 import { eyeHeight, gunHeight } from './people.js';
 import { canReload, heldGun, loaded } from './weapon.js';
@@ -20,6 +22,8 @@ const EVERY = 4, STEP = EVERY / 60;
 /** Cells looked at for a way out of sight, and for any way across the ground. */
 const SLY = 9000, FAR = 60000;
 const NOTICE = 0.75, ALERT_NOTICE = 0.35, ACQUIRE = 0.5, SURPRISED = 1.5, FORGET = 25, LOOK_ROUND = 5, ALERT_FOR = 35;
+/** For how long a door found blocked is remembered (s), and how far round is gone sooner than through it: cells for each of its own. */
+const BLOCKED = 60, ROUND = 30;
 /** One with a shotgun who sees someone within so far (m) racks it first, which takes so long (s). */
 const RACKED = 14, RACKING = 0.35;
 
@@ -864,6 +868,37 @@ function grope(world, p, x, y) {
   i.vault = true;
 }
 
+/** The middles of the doors someone has found blocked. */
+const blockedDoors = (world, m) => world.doors.filter((d) => !d.gone && world.time - (m.blocked?.[d.id] ?? -Infinity) < BLOCKED).map((d) => along(d, 0.5));
+
+/** Whether a thing somebody has shoved here is on or by a place. */
+const movedAt = (world, x, y) => world.things.some((t) => t.moved && x > t.x0 / RES - 0.3 && x < t.x1 / RES + 0.3 && y > t.y0 / RES - 0.3 && y < t.y1 / RES + 0.3);
+
+/**
+ * At a door that will not open, or at what somebody put in the way. The first
+ * time they learn of the door and look for another way; there again, there is
+ * none, and it is kicked until it gives. Returns whether they are at that.
+ */
+function forces(world, p, m, dx, dy) {
+  const before = (q) => apart(q, p) < 1.1 && (q.x - p.x) * dx + (q.y - p.y) * dy > 0.1;
+  const d = world.doors.find((l) => !l.gone && l.held && before(along(l, 0.5)));
+  let at = d && along(d, 0.5);
+  if (d && !(world.time - (m.blocked?.[d.id] ?? -Infinity) < BLOCKED)) {
+    (m.blocked ??= {})[d.id] = world.time;
+    m.path = null;
+    return true;
+  }
+  if (!d) {
+    at = { x: p.x + dx * 0.6, y: p.y + dy * 0.6 };
+    if (world.nav.fineAt(at.x, at.y) !== SHUT || !thingAt(world, at.x, at.y)?.moved) return false;
+  }
+  m.went = null;
+  face(p, at.x, at.y);
+  p.intent.stance = 'stand';
+  if (p.kick === 0 && !p.intent.act && Math.abs(turn(p.face, Math.atan2(at.y - p.y, at.x - p.x))) < 0.5) p.intent.act = { do: 'kick' };
+  return true;
+}
+
 /** Walks a route to a place, looking where it goes if nothing else holds the eye. */
 function go(world, p, m, x, y, pace, shun = null) {
   const i = p.intent;
@@ -897,9 +932,10 @@ function go(world, p, m, x, y, pace, shun = null) {
         return world.vox.clear(cx, cy, 1.4, shun.x, shun.y, 1.4) ? 5 : 0;
       };
     }
-    const vault = use(p, 'legL') < 0.4 ? 60 : 5;
-    // Out of sight if there is such a way, by any way if not.
-    m.path = (price && world.nav.route(p.x, p.y, x, y, { price, most: SLY, vault })) || world.nav.route(p.x, p.y, x, y, { most: FAR, vault });
+    const vault = use(p, 'legL') < 0.4 ? 60 : 5, route = (more) => world.nav.route(p.x, p.y, x, y, { most: FAR, vault, ...more });
+    const shut = blockedDoors(world, m), round = shut.length > 0 ? (a, b) => (shut.some((q) => Math.hypot((a + 0.5) / CELL - q.x, (b + 0.5) / CELL - q.y) < 0.7) ? ROUND : 0) : null;
+    // Out of sight if there is such a way, by any way if not, and at the last through what was put in it.
+    m.path = (price && route({ price: round ? (a, b) => price(a, b) + round(a, b) : price, most: SLY })) || route({ price: round }) || (world.things?.some((t) => t.moved) ? route({ price: round, soft: (a, b) => movedAt(world, (a + 0.5) / CELL, (b + 0.5) / CELL) }) : null);
     m.leg = 0;
     if (!m.path) {
       m.pathAt = world.time + 1;
@@ -922,6 +958,7 @@ function go(world, p, m, x, y, pace, shun = null) {
   let dx = w[0] - p.x, dy = w[1] - p.y;
   const l = Math.hypot(dx, dy) || 1;
   dx /= l; dy /= l;
+  if (p.speed < 0.3 && forces(world, p, m, dx, dy)) return;
   if (p.speed < 0.3) m.stuck += STEP;
   else m.stuck = 0;
   if (world.time < m.backOff) {

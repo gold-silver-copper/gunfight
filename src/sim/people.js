@@ -187,6 +187,8 @@ function startVault(world, p) {
     const x = p.x + dx * d, y = p.y + dy * d;
     if (world.nav.fineAt(x, y) === SHUT) return;
     if (world.nav.wayAt(x, y) === 0) {
+      // Not through a shut door.
+      if (world.doorBetween(p.x, p.y, x, y)) return;
       p.vault = { ax: p.x, ay: p.y, bx: x, by: y, t: 0, time: 0.45 + 0.25 * (d + p.load / 40) };
       world.emit({ kind: 'vault', x: p.x, y: p.y, z: 0.8, by: p.id, db: 58 });
       return;

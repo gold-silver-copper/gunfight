@@ -5,7 +5,9 @@ import { test } from 'node:test';
 import { apart } from '../../src/core/math.js';
 import { Rng } from '../../src/core/rng.js';
 import { Lay } from '../../src/map/lay.js';
+import { addHostile } from '../../src/map/ground.js';
 import { World } from '../../src/sim/world.js';
+import { sendAfter } from '../../src/sim/bots.js';
 import { explode } from '../../src/sim/blasts.js';
 import { hang } from '../../src/sim/doors.js';
 import { hurt } from '../../src/sim/health.js';
@@ -18,6 +20,7 @@ import { launch } from '../../src/sim/rounds.js';
 import { MAT } from '../../src/sim/materials.js';
 import { shows } from '../../src/sim/sight.js';
 import { wobble } from '../../src/sim/weapon.js';
+import { def } from '../../src/data/catalogue.js';
 import { Input } from '../../src/ui/input.js';
 
 const run = (w, seconds, each = () => {}) => { for (let k = 0; k < seconds * 60; k++) { w.step(); each(); } };
@@ -272,4 +275,58 @@ test('nothing is shoved through a wall, a person, a leaf, another thing or over 
   hang(w, { x: 9.5, y: 8.8, a: 0, length: 1 });
   assert.ok(most(0, -1) < 28, 'through a leaf');
   assert.deepEqual(matter(w), before);
+});
+
+/** A room of concrete with a door in its west side, and one in its east if asked, and something behind the first. */
+function barricaded(what, { east = false, x = 11, turn = 1 } = {}) {
+  const out = furnished([[what, x, 10, turn]], (q) => {
+    for (const [a, b, c, d] of [[10, 6, 16, 6.2], [10, 13.8, 16, 14], [10, 6, 10.2, 14], [15.8, 6, 16, 14]]) q.vox.box(a, b, 0, c, d, 2.7, MAT.concrete);
+    for (const at of east ? [10, 15.8] : [10]) {
+      q.vox.box(at, 9.5, 0, at + 0.2, 10.5, 2.05, 0);
+      hang(q, { x: at + 0.1, y: 9.52, a: Math.PI / 2, length: 0.96 });
+    }
+  });
+  const [t] = out.w.things;
+  while (shove(out.w, t, -1, 0));
+  out.w.nav.follow();
+  return { ...out, t };
+}
+
+test('a door with a desk behind it does not open to someone leaning on it, a chair gives way, and nobody goes over or through', () => {
+  for (const [what, holds] of [['desk', true], ['chair', false]]) {
+    const { w, me } = barricaded(what);
+    Object.assign(me, { x: 9, y: 10 });
+    Object.assign(me.intent, { walkX: 1, vault: true });
+    run(w, 6);
+    assert.equal(me.x < 10, holds, `${what}: at ${me.x.toFixed(2)}`);
+    if (holds) assert.ok(w.doors[0].held && Math.abs(w.doors[0].swing) < 0.6);
+  }
+});
+
+test('whoever wants in finds out by pushing, then goes round, or breaks in where there is no other way', (t) => {
+  for (const [what, east] of [['desk', true], ['desk', false], ['wardrobe', false]]) {
+    const { w, me } = barricaded(what, { east });
+    // One who gave up is looked for as before, but never fired on from outside.
+    Object.assign(me, { x: 13, y: 10, hp: 1e6, surrendered: true });
+    w.sky.fog = 1;
+    const p = addHostile(w, new Rng(3), { x: 5, y: 10, kind: 'rifleman', posture: 'free' });
+    // Not by blowing it, and not by shooting it down.
+    for (const i of w.items.ownedBy(p)) if (def(i.def).kind === 'grenade') w.items.drop(i);
+    let found = null, inside = null, still = 0, longest = 0;
+    for (let k = 0; k < 60 * 60 && inside === null; k++) {
+      if (!p.mind.foe) sendAfter(w, p, me);
+      p.mind.aimedAt = Infinity;
+      w.step();
+      if (Object.keys(p.mind.blocked ?? {}).length > 0) found ??= w.time;
+      still = p.speed < 0.1 && !(p.kick > 0) ? still + 1 / 60 : 0;
+      longest = Math.max(longest, still);
+      if (p.x > 10.4 && p.x < 15.6 && p.y > 6.4 && p.y < 13.6) inside = w.time;
+    }
+    const by = p.x > 13 ? 'round' : 'through';
+    t.diagnostic(`DOOR ${what}, ${east ? 'another way in' : 'no other way'}: found ${found?.toFixed(1)} s, in ${inside?.toFixed(1)} s ${by}, stood ${longest.toFixed(1)} s at most, leaf ${w.doors[0].gone ? 'down' : 'up'}`);
+    assert.ok(inside !== null, `${what}: at ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.mind.plan}, path ${p.mind.path?.length}, blocked ${JSON.stringify(p.mind.blocked)}`);
+    if (what === 'desk') assert.ok(found !== null, 'they knew without trying');
+    assert.equal(by === 'round', east);
+    assert.ok(longest < 15);
+  }
 });
