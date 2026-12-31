@@ -225,10 +225,7 @@ export class Life {
       if (a === b || a.of.length === 0 || b.of.length === 0 || a.of[0].team >= b.of[0].team || apart(at.get(a), at.get(b)) > MEET || this.near(at.get(a)) || this.near(at.get(b))) continue;
       this.turnBack(this.clash(a, b));
     }
-    for (const g of off) if (g.of.length > 0 && g.trip.d >= lengthOf(g.trip.line)) {
-      done.add(g);
-      this.arrive(g);
-    }
+    for (const g of off) if (g.of.length > 0 && g.trip.d >= lengthOf(g.trip.line)) if (this.arrive(g)) done.add(g);
     this.away = this.away.filter((g) => !done.has(g) && g.of.length > 0);
   }
 
@@ -253,6 +250,7 @@ export class Life {
     trip.kind = 'back';
   }
 
+  /** Comes to the end of its road. Gives whether the party is over: one beaten back is not. */
   arrive(g) {
     const { trip } = g, n = trip.kind === 'patrol' || trip.kind === 'back' ? trip.n : trip.to, place = this.walk.land.places[n], end = middle(place);
     const others = this.there(n).filter((e) => e.ref.team !== g.of[0].team);
@@ -262,16 +260,19 @@ export class Life {
       const lost = this.clash(g, town) === g;
       if (lost) {
         for (const ref of town.of) this.set(ref, end, n);
-        if (g.of.length === 0) return;
+        if (g.of.length === 0) return true;
+        if (trip.kind !== 'back') {
+          this.turnBack(g);
+          return false;
+        }
         // Those who come home to find it taken go on to friends.
-        if (trip.kind === 'back') return this.flee(g.of, n);
-        this.turnBack(g);
-        this.away.push(g);
-        return;
+        this.flee(g.of, n);
+        return true;
       }
       this.flee(town.of, n);
     }
     this.settle(g, n, end);
+    return true;
   }
 
   /** Beaten out of a place: by road to friends, or anywhere if there are none. */

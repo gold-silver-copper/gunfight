@@ -56,6 +56,8 @@ test('while one stands still the land goes on, and nobody is lost or in two plac
     t.diagnostic(`LIFE ${seed}: four hours, ${alive} to ${after} alive, ${fell} fell out of sight, ${most} parties at once, ${[...kinds].join(' ')}; ${turned} towns changed hands, fewest held ${JSON.stringify(least)}; held by ${s.holds.slice(0, 6).join(' ')}, then ${held.join(' ')}`);
     changes += turned;
     assert.ok(most > 1 && fell > 0, 'nothing went on');
+    // None of them were stepped in the window, so every loss was counted.
+    assert.equal(after, alive - fell + life.next - 100000, `somebody vanished, seed ${seed}`);
     assert.ok(after > alive * 0.6 && after < alive * 1.1, `${alive} became ${after}`);
   }
   assert.ok(changes > 0, 'no town ever changed hands');
