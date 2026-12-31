@@ -7,7 +7,7 @@ import { ITEMS, spec } from '../data/catalogue.js';
 import { addRound, canReach, chamberless, count, dropAt, giveRounds, has, hold, move, put, refresh, sling, stow, takeRound } from './items.js';
 import { apply, hurt, inspectBody, treats } from './health.js';
 import { arms, legs, slowness, tremble, unsteady } from './body.js';
-import { eyeHeight, flat, gunHeight } from './people.js';
+import { eyeHeight, flat, gunHeight, outrun } from './people.js';
 import { letGo, take, within } from './grip.js';
 import { launch } from './rounds.js';
 import { release } from './blasts.js';
@@ -142,8 +142,14 @@ function line(p) {
   return [yaw, pitch];
 }
 
+/** A pull made this long (s) before the gun is ready again is not lost. */
+const EARLY = 0.15;
+
 function trigger(world, p, dt) {
-  const pull = p.intent.trigger && !p.surrendered;
+  const down = p.intent.trigger && !p.surrendered;
+  if (down && !p.finger) p.asked = world.time;
+  p.finger = down;
+  const pull = down || (!p.surrendered && world.time - p.asked < EARLY);
   if (!pull) {
     p.pulled = false;
     p.burst = 0;
@@ -196,6 +202,7 @@ function trigger(world, p, dt) {
     return;
   }
   p.pulled = true;
+  p.asked = -EARLY;
   p.burst++;
   item.chamber = null;
   fire(world, p, item, d, ammo);
@@ -246,8 +253,12 @@ function fire(world, p, gun, d, ammoId) {
   if (flat(p)) c *= grounded(p) ? 0.6 : 1.3;
   const climb = 1.9 * v * c * (HANDGUN(d) ? 0.55 : 1);
   p.recoil.vp += climb;
-  p.recoil.vy += climb * 0.5 * world.rng.range(-1, 1);
-  p.recoil.back = Math.min(0.16, p.recoil.back + 0.02 * v * c);
+  // A long burst walks off to the right, for as long as it is held.
+  p.recoil.vy += climb * 0.5 * (world.rng.range(-1, 1) - 1.2 * outrun(p));
+  const back = Math.min(0.15, 0.06 * v * c * (HANDGUN(d) ? 0.55 : 1));
+  p.recoil.back = Math.min(0.15, p.recoil.back + back);
+  // It is taken by the shoulder, which turns with it.
+  if (p.body) p.body.wrench.v[0] -= back * 60;
 }
 
 /** Starts one thing for the hands, if they can. */

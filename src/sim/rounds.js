@@ -108,7 +108,7 @@ function intoBody(world, r, body, dx, dy, dz) {
   const share = Math.min(1, e / r.e0);
   const met = armourMeets(world, p, part, dx, dy, r.threat, r.damage * Math.sqrt(share) * Math.sqrt(share));
   hurt(world, p, { damage: met.damage, part, x: r.x, y: r.y, z: r.z, dx, dy, by: r.by, gun: r.gun, cause: ITEMS.get(r.ammo).name, stopped: met.stopped, far: Math.hypot(r.x - r.ox, r.y - r.oy) });
-  world.emit({ kind: 'struckBody', x: r.x, y: r.y, z: r.z, dx, dy, person: p.id, by: r.by, stopped: met.stopped });
+  world.emit({ kind: 'struckBody', x: r.x, y: r.y, z: r.z, dx, dy, person: p.id, by: r.by, stopped: met.stopped, damage: met.damage });
   if (!met.stopped) world.spray(r.x, r.y, r.z, dx, dy, met.damage);
   r.passed.add(p.id);
   if (met.stopped || r.keeps <= 0) return false;
