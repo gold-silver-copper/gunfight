@@ -315,12 +315,14 @@ test('a door that is kept from opening is kicked down from one spot, whatever ho
   me.x = 9.6;
   const [d] = w.doors;
   let kicks = 0, landed = 0;
-  while (!d.gone && kicks < 30) {
+  const went = [];
+  while (!d.gone && kicks < 14) {
     kicks++;
     me.intent.act = { do: 'kick' };
     run(w, 1, () => { landed += w.events.filter((e) => e.kind === 'kick').length; });
+    went.push(`${d.lost} at ${d.swing.toFixed(2)}${d.held ? ' held' : ''}`);
   }
-  assert.ok(d.gone, `${landed} of ${kicks} kicks landed, ${d.lost} of ${d.w * d.h} gone`);
+  assert.ok(d.gone, `${landed} of ${kicks} kicks landed, of ${d.w * d.h} gone ${went.join(', ')}, from ${me.x.toFixed(2)}, ${me.y.toFixed(2)}`);
   assert.equal(landed, kicks, 'a kick met nothing');
 });
 
