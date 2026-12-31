@@ -12,8 +12,6 @@ export const RADIUS = 0.25;
 export const OPEN = 0, LOW = 1, SHUT = 2;
 /** A search this long asks whether its goal is shut in, by up to so many cells round it. */
 const LONG = 3000, POCKET = 6000;
-/** What a cell costs that has to be cleared first. */
-const THROUGH = 40;
 const STEP_TOP = Math.round(0.3 * RES), VAULT_TOP = Math.round(1.05 * RES), HEAD = Math.round(1.8 * RES);
 
 export class Nav {
@@ -63,6 +61,8 @@ export class Nav {
         }
         let low = 0, high = 0;
         for (let z = g + STEP_TOP; z < g + HEAD; z++) {
+          // Nothing in all the brick: on to the next.
+          if (v.index[v.brickAt(bx, by, z >> 3)] === 0) { z |= 7; continue; }
           let here = 0;
           for (let k = 0; k < 16; k++) if (v.raw(x0 + (k & 3), y0 + (k >> 2), z) !== 0) here++;
           if (here === 0) continue;
@@ -174,8 +174,8 @@ export class Nav {
   /**
    * A route from (ax, ay) to (bx, by): points in metres, the last the goal,
    * or null. `price(cellX, cellY)` adds to a cell's cost; low cover costs
-   * `vault` cells to cross. The search gives up after `most` cells. What is shut
-   * but `soft(cellX, cellY)` is gone through all the same, at a price.
+   * `vault` cells to cross. The search gives up after `most` cells. A cell that
+   * is not open costs what `soft(cellX, cellY)` says instead, unless that is null.
    */
   route(ax, ay, bx, by, { price = null, vault = 5, most = 40000, soft = null } = {}) {
     const start = this.near(ax, ay, 1.5), goal = this.near(bx, by, 2.5);
@@ -207,11 +207,11 @@ export class Nav {
         if (a < 0 || b < 0 || a >= w || b >= h) continue;
         const j = a + w * b;
         const c = way[j];
-        if (done[j] === turn || (c === SHUT && !soft?.(a, b))) continue;
+        if (done[j] === turn) continue;
+        const through = c === OPEN ? 0 : soft?.(a, b) ?? (c === LOW ? vault : null);
+        if (through === null) continue;
         if (k > 3 && (way[x + w * b] !== OPEN || way[a + w * y] !== OPEN)) continue;
-        let step = k > 3 ? 1.4142 : 1;
-        if (c === LOW) step += vault;
-        if (c === SHUT) step += THROUGH;
+        let step = (k > 3 ? 1.4142 : 1) + through;
         if (price) {
           if (this.priced[j] !== turn) { this.priced[j] = turn; this.toll[j] = price(a, b); }
           step += this.toll[j];
@@ -223,6 +223,16 @@ export class Nav {
       }
     }
     return null;
+  }
+
+  /** Whether a cell is, or would be but for the matter in these boxes (voxels), open. */
+  openBut(x, y, boxes) {
+    const n = RES / FINE;
+    for (let b = y * 2 - 1; b < y * 2 + 3; b++) for (let a = x * 2 - 1; a < x * 2 + 3; a++) {
+      if (a < 0 || b < 0 || a >= this.fw || b >= this.fh) return false;
+      if (this.fine[a + this.fw * b] !== OPEN && !boxes.some((t) => a * n < t.x1 && (a + 1) * n > t.x0 && b * n < t.y1 && (b + 1) * n > t.y0)) return false;
+    }
+    return true;
   }
 
   /** Whether a cell is in a small part of the ground with no way out, and `from` is not in it as well. */

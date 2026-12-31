@@ -133,7 +133,7 @@ test('a body is dragged round a corner with both hands, bleeds on the way, and l
     }
     assert.ok(there(), `got to ${me.x.toFixed(1)}, ${me.y.toFixed(1)}`);
   }
-  assert.ok(o.x < 10 && o.y < 8 && apart(o, me) < 1.9, `it is at ${o.x.toFixed(1)}, ${o.y.toFixed(1)}`);
+  assert.ok(o.x < 10 && o.y < 8 && apart(o, me) < 2.2, `it is at ${o.x.toFixed(1)}, ${o.y.toFixed(1)}`);
   assert.ok(Math.max(...steps) < 0.2, `it jumped ${Math.max(...steps).toFixed(2)} m`);
   assert.ok(w.stains.length > marks + 5 && me.tired > 0 && me.stamina < 1);
   Object.assign(me.intent, { walkX: 0, walkY: 0, act: { do: 'grip' } });
@@ -325,7 +325,7 @@ test('whoever wants in finds out by pushing, then goes round, or breaks in where
     const by = p.x > 13 ? 'round' : 'through';
     t.diagnostic(`DOOR ${what}, ${east ? 'another way in' : 'no other way'}: found ${found?.toFixed(1)} s, in ${inside?.toFixed(1)} s ${by}, stood ${longest.toFixed(1)} s at most, leaf ${w.doors[0].gone ? 'down' : 'up'}`);
     assert.ok(inside !== null, `${what}: at ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.mind.plan}, path ${p.mind.path?.length}, blocked ${JSON.stringify(p.mind.blocked)}`);
-    if (what === 'desk') assert.ok(found !== null, 'they knew without trying');
+    assert.ok(found !== null, 'they knew without trying');
     assert.equal(by === 'round', east);
     assert.ok(longest < 15);
   }

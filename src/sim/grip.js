@@ -14,11 +14,11 @@ import { letBe, shove, thingAt, weigh } from './things.js';
 /** What anyone weighs with nothing on (kg). */
 const BODY = 75;
 /** How far ahead hands reach, how near to that a body must be, how far off it is held, and how far off it is lost (m). */
-const AHEAD = 0.6, NEAR = 0.8, HELD = 0.55, LOST = 1.9;
+const AHEAD = 0.6, NEAR = 0.9, HELD = 0.55, LOST = 2.2;
 /** A blow of so many hit points makes anyone let go. */
 const HARD = 8;
-/** What a body is held by, of its ragdoll's joints: neck, hands and feet. */
-const HOLDS = [1, 4, 6, 8, 10];
+/** What a body is held by, of its ragdoll's joints: the neck or a foot. */
+const HOLDS = [1, 8, 10];
 
 const helpless = (o) => o.state !== 'up' || o.surrendered;
 /** The place a body is held by, or would be. */
