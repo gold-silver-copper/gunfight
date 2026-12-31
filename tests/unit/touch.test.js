@@ -304,6 +304,26 @@ test('a door with a desk behind it does not open to someone leaning on it, a cha
   }
 });
 
+test('a door that is kept from opening is kicked down from one spot, whatever holes are in it', () => {
+  const { w, me } = field((q) => {
+    q.vox.box(10, 6, 0, 10.2, 14, 2.7, MAT.concrete);
+    q.vox.box(10, 9.5, 0, 10.2, 10.5, 2.05, 0);
+    // A bar across behind it: a foot that goes through the leaf meets nothing over or under that.
+    q.vox.box(10.2, 9, 0.6, 10.5, 11, 0.71, MAT.concrete);
+    hang(q, { x: 10.1, y: 9.52, a: Math.PI / 2, length: 0.96 });
+  });
+  me.x = 9.6;
+  const [d] = w.doors;
+  let kicks = 0, landed = 0;
+  while (!d.gone && kicks < 14) {
+    kicks++;
+    me.intent.act = { do: 'kick' };
+    run(w, 1, () => { landed += w.events.filter((e) => e.kind === 'kick').length; });
+  }
+  assert.ok(d.gone, `${landed} of ${kicks} kicks landed, ${d.lost} of ${d.w * d.h} gone`);
+  assert.equal(landed, kicks, 'a kick met nothing');
+});
+
 test('whoever wants in finds out by pushing, then goes round, or breaks in where there is no other way', (t) => {
   for (const [what, east] of [['desk', true], ['desk', false], ['wardrobe', false]]) {
     const { w, me } = barricaded(what, { east });
