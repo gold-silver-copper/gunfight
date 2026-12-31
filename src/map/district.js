@@ -62,8 +62,8 @@ function dress(L, rng, [x0, y0, x1, y1]) {
   for (const [name, every] of [['barrier', 16], ['crate', 30], ['barrel', 34], ['drum', 60]]) scatter(L, rng, area, name, Math.round(long / every * rng.range(0.4, 1.3)), 0.7);
 }
 
-/** Lays a district out, for `makeGround`. */
-function lay(rng, { seed, quarter, mirrored }) {
+/** Lays a district out, for `makeGround`; `open` to the country round it, or banked in. */
+function lay(rng, { seed, quarter, mirrored, open = false }) {
   const w = rng.range(...WIDE) + ROUND * 2, h = rng.range(...HIGH) + ROUND * 2;
   const L = new Lay(Math.ceil(w), Math.ceil(h), quarter, mirrored), world = new World({ w: L.size[0], h: L.size[1], seed });
   L.world = world;
@@ -85,12 +85,18 @@ function lay(rng, { seed, quarter, mirrored }) {
     L.surface(...(along ? [s[0], s[1] + 0.8, s[2], s[3] - 0.8] : [s[0] + 0.8, s[1], s[2] - 0.8, s[3]]), 'asphalt');
   }
   for (const s of streets) dress(L, rng, s);
-  edge(L, rng, L);
+  if (!open) edge(L, rng, L);
   // In by a street that comes to one side, and the far side for a way out.
   const ends = (x) => streets.filter((s) => Math.abs(s[x] - inner[x]) < 0.01 && s[2] - s[0] > s[3] - s[1]).map((s) => (s[1] + s[3]) / 2);
   const start = { x: 2.6, y: rng.pick(ends(0)) }, exit = { x: L.w - 2.6, y: rng.pick(ends(2)) };
-  L.box(start.x + 1.5, start.y - 2, 0, start.x + 1.8, start.y + 2, 2.7, 'concrete');
+  if (!open) L.box(start.x + 1.5, start.y - 2, 0, start.x + 1.8, start.y + 2, 2.7, 'concrete');
   return { world, L, start, exit, sites, streets };
+}
+
+/** A town as it stands in the country: a district with nothing round it. */
+export function townOf(seed) {
+  const rng = new Rng(hash(seed, 'district'));
+  return makeGround({ seed, names: ['town'], quarter: rng.int(0, 3), mirrored: rng.chance(0.5), build: (dice, frame) => lay(dice, { ...frame, open: true }) });
 }
 
 /** A district before anyone comes to it. */
