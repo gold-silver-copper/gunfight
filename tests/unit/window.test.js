@@ -177,6 +177,22 @@ test('saving cancels a wait or completes a slide and only changed tiles need kee
   assert.ok(w.roofed(1.5, 1.5));
 });
 
+test('a wall laid against the closed seam still blocks the incoming side when it opens', () => {
+  const w = field(0, 0, 64);
+  w.load(source()); w.ready();
+  const teller = new Teller(w);
+  teller.ground();
+  assert.ok(w.slide(32, 0));
+  // Wait for the first rows to have been widened, but not the last tile.
+  while (!w.advance()) if (teller.tell().changes.some((c) => c.row)) break;
+  assert.equal(w.right, 64);
+  w.vox.box(63.75, 12, 0, 64, 13, 2, MAT.brick);
+  w.nav.follow();
+  w.finishSlide();
+  assert.equal(w.nav.wayAt(64, 12.5), SHUT);
+  assert.notEqual(w.nav.wayAt(64.5, 12.5), SHUT);
+});
+
 test('a strip waits intact for its source and will not retire live actors', () => {
   const w = field(-32, -32, 64), land = source(), events = [];
   w.load(land); w.ready();

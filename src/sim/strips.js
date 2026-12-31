@@ -144,15 +144,24 @@ export function load(world, source) {
   return true;
 }
 
-/** Re-read just the two rows on the retained side of a change of bounds. */
+/** A last-minute hole in the retained edge can open the first row coming
+ * in. On closing, only the retained row is still within bounds. */
 function seam(world, [x, y, right, top], [a, b, c, d]) {
   const { nav } = world;
   if (x !== a || right !== c) {
     const u = x !== a ? Math.max(x, a) * 4 : Math.min(right, c) * 4 - 1;
-    for (let j = y * 4; j < top * 4; j++) nav.widen(u, j);
+    const next = u + (x !== a ? -1 : 1);
+    for (let j = y * 4; j < top * 4; j++) {
+      nav.widen(u, j);
+      if (!nav.outside(next, j)) nav.widen(next, j);
+    }
   } else {
     const v = y !== b ? Math.max(y, b) * 4 : Math.min(top, d) * 4 - 1;
-    for (let i = x * 4; i < right * 4; i++) nav.widen(i, v);
+    const next = v + (y !== b ? -1 : 1);
+    for (let i = x * 4; i < right * 4; i++) {
+      nav.widen(i, v);
+      if (!nav.outside(i, next)) nav.widen(i, next);
+    }
   }
   nav.version++;
 }
