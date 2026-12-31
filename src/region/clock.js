@@ -64,8 +64,8 @@ export class Region {
     }
   }
 
-  after(delay, what, n, party = []) {
-    this.queue.push({ at: this.time + delay, what, n, party });
+  after(delay, what, n, party = [], supplies = 0) {
+    this.queue.push({ at: this.time + delay, what, n, party, supplies });
     this.queue.sort((a, b) => a.at - b.at);
   }
 
@@ -76,7 +76,7 @@ export class Region {
 
   advance(until, here = null, world = null) {
     while (this.queue[0]?.at <= until) {
-      const { at, what, n, party } = this.queue.shift(), d = this.places[n], w = d === here ? world : null;
+      const { at, what, n, party, supplies } = this.queue.shift(), d = this.places[n], w = d === here ? world : null;
       this.time = at;
       if (what === 'relief') {
         this.relief();
@@ -85,10 +85,13 @@ export class Region {
       account(d, at, w);
       if (what === 'gate') this.atGate(d, w);
       if (what === 'march') this.march(d, w);
-      if (what === 'come') {
-        if (d.people.filter(alive).length + party.length > 68) this.after(120, 'come', n, party);
-        else if (w) join(d, w, party);
-        else d.people.push(...party);
+      if (party.length && (what === 'come' || this.enters(d, party))) {
+        if (d.people.filter(alive).length + party.length > 68) this.after(120, 'come', n, party, supplies);
+        else {
+          d.stores = Math.min(DAY * d.fields, d.stores + supplies);
+          if (w) join(d, w, party);
+          else d.people.push(...party);
+        }
       }
       if (w) continue;
       if (what === 'fight') this.fight(d);
@@ -144,17 +147,20 @@ export class Region {
 
   march(d, w) {
     const hungry = !d.stores;
-    this.after(this.rng.int(1, 3) * (hungry ? HOUR / 2 : HOUR * 2), 'march', d.n);
+    this.after(this.rng.int(16, 36) * (hungry ? 30 : 60), 'march', d.n);
     const team = holder(d);
     if (!team || d.moving) return;
     const ready = d.people.filter((p) => p.team === team && able(p) && !wounded(p) && p !== w?.player);
-    const size = Math.min(10, Math.ceil(ready.length / (hungry ? 2 : 3)));
-    if (size < 2) return;
-    // Scouts favour lightly held ground. Even a hungry party leaves a garrison.
-    const road = this.rng.weighted(d.roads.map((r) => {
-      const to = this.places[r.to], strength = to.people.filter(able).length;
-      return [r, (hungry && to.stores ? 2 : 1) / (1 + strength / size)];
-    }));
+    if (ready.length < 4) return;
+    // Small parties trade and scout. A larger force gathers only on recent news.
+    const fresh = (r) => r.report?.by === team && this.time - r.report.at < 4 * HOUR;
+    const road = this.rng.weighted(d.roads.map((r) => [r, !fresh(r) ? 3 : r.report.team === team ? 7 : 1]));
+    let size = Math.min(3, Math.floor(ready.length / 2));
+    const strength = Math.min(24, Math.floor(ready.length * 0.6));
+    if (fresh(road) && road.report.team !== team && road.report.up <= strength && this.time >= (d.gathered ?? HOUR)) {
+      size = strength;
+      d.gathered = this.time + this.rng.int(2, 4) * DAY;
+    }
     const party = this.rng.shuffle(ready).slice(0, size);
     if (!w) return this.send(d, road, party);
     const ids = party.map((p) => p.id);
@@ -182,12 +188,33 @@ export class Region {
     this.after(1, 'gate', d.n);
   }
 
-  send(d, road, party, w = null, delay = 0) {
+  send(d, road, party, w = null, regroup = null) {
+    const delay = regroup ?? 0;
     for (const p of party) {
       leave(d, p, w);
       rest(p, delay + road.seconds);
     }
-    this.after(road.seconds + delay, 'come', road.to, party);
+    this.after(road.seconds + delay, regroup === null ? 'visit' : 'come', road.to, party);
+  }
+
+  /** Reports from the gate. Relieve a thin post, bring back surplus from a
+   * friendly one, or turn back before a stronger band unless intercepted. */
+  enters(d, party) {
+    const { team, from } = party[0], home = this.places[from], road = home.roads.find((r) => r.to === d.n);
+    const own = holder(d), up = d.people.filter(able).length;
+    road.report = { by: team, at: this.time, team: own, up };
+    let supplies = 0;
+    if (own === team) {
+      if (home.people.filter(able).length > up + party.length) return true;
+      supplies = Math.min(HOUR * party.length, Math.max(0, (d.stores - home.stores) / 2));
+      d.stores -= supplies;
+    } else if (up <= party.length || this.rng.chance(0.05)) return true;
+    for (const p of party) {
+      p.from = d.n;
+      rest(p, road.seconds);
+    }
+    this.after(road.seconds, 'come', from, party, supplies);
+    return false;
   }
 
   /** A short clash. The side that breaks withdraws, regrouping if cut off. */
@@ -196,7 +223,7 @@ export class Region {
     if (forces.length < 2) return;
     const broken = this.rng.weighted(forces.map((a) => [a, 1 / (a.length * a.length)]));
     const team = broken[0].team;
-    if (this.rng.chance(0.16)) {
+    if (this.rng.chance(0.65)) {
       const p = broken.pop();
       if (!d.stores || this.rng.chance(0.5)) p.state = 'dead';
       else {

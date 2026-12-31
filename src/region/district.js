@@ -19,9 +19,15 @@ export const able = (p) => p.state === 'up' && !p.surrendered;
 
 /** The strongest band holds the district. A tie leaves it contested. */
 export function holder(d) {
-  const count = (team) => d.people.filter((p) => p.team === team && able(p)).length;
-  const [first, second] = Object.keys(bands).sort((a, b) => count(b) - count(a));
-  return count(first) > count(second) ? first : null;
+  const count = {};
+  for (const p of d.people) if (able(p) && p.team in bands) count[p.team] = (count[p.team] ?? 0) + 1;
+  let lead = null, most = 0;
+  for (const team of Object.keys(count)) {
+    if (count[team] < most) continue;
+    lead = count[team] === most ? null : team;
+    most = count[team];
+  }
+  return lead;
 }
 
 function build(d) {

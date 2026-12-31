@@ -233,7 +233,7 @@ test('what someone returning to Ford finds after an hour and a day', (t) => {
       const until = hours * 3600;
       while (r.queue[0]?.at <= until) {
         const at = r.queue[0].at;
-        const due = r.queue.filter((e) => e.at === at && e.n === d.n && e.what === 'come');
+        const due = r.queue.filter((e) => e.at === at && e.n === d.n && e.party.length);
         r.advance(at);
         visits += due.filter((e) => e.party.some((p) => d.people.includes(p))).length;
       }
@@ -246,20 +246,38 @@ test('what someone returning to Ford finds after an hour and a day', (t) => {
 });
 
 test('four weeks of bands crossing the region', (t) => {
-  const runs = Array.from({ length: 20 }, (_, seed) => new Region(seed));
-  for (const hours of [1, 24, 168, 672]) {
-    let living = 0, dead = 0, outside = 0, lost = 0;
-    const holders = { red: 0, white: 0, yellow: 0, unheld: 0 };
-    for (const r of runs) {
-      r.advance(hours * 3600);
+  const observations = [1, 24, 168, 672].map((hours) => ({ hours, living: 0, dead: 0, outside: 0, lost: 0, holders: { red: 0, white: 0, yellow: 0, unheld: 0 } }));
+  for (let seed = 0; seed < 20; seed++) {
+    const r = new Region(seed), held = r.places.map(holder), counts = [];
+    let traffic = 0, changes = 0, dead = 0;
+    for (const obs of observations) {
+      const until = obs.hours * 3600;
+      while (r.time < until) {
+        const at = Math.min(until, r.queue[0].at);
+        traffic += (at - r.time) * r.queue.filter((e) => e.party.length).length;
+        const touched = new Set(r.queue.filter((e) => e.at === at && e.n !== undefined).map((e) => e.n));
+        r.advance(at);
+        for (const n of touched) {
+          const now = holder(r.places[n]);
+          if (now && now !== held[n]) {
+            changes++;
+            held[n] = now;
+          }
+        }
+      }
       const up = r.everyone.filter((p) => p.state !== 'dead').length;
-      living += up;
-      dead += r.everyone.length - up;
-      outside += r.outsiders.length;
+      counts.push(up);
+      dead = r.everyone.length - up;
+      obs.living += up;
+      obs.dead += dead;
+      obs.outside += r.outsiders.length;
       const teams = r.places.map(holder);
-      for (const team of teams) holders[bands[team]?.split('.')[1] ?? 'unheld']++;
-      if (!up || new Set(teams.filter(Boolean)).size <= 1) lost++;
+      for (const team of teams) obs.holders[bands[team]?.split('.')[1] ?? 'unheld']++;
+      if (!up || new Set(teams.filter(Boolean)).size <= 1) obs.lost++;
     }
+    t.diagnostic(`seed ${seed}: alive 1h/1d/1w/4w ${counts.join('/')}, deaths/day ${(dead / 28).toFixed(2)}, arrivals/day ${(r.outsiders.length / 28).toFixed(2)}, changes/week ${(changes / 4).toFixed(2)}, parties on roads ${(traffic / r.time).toFixed(2)}`);
+  }
+  for (const { hours, living, dead, outside, lost, holders } of observations) {
     t.diagnostic(`${hours}h, 20 regions: living ${living}, dead ${dead}, newcomers ${outside}, holders ${JSON.stringify(holders)}, empty or one band ${lost}`);
     if (hours === 168) assert.ok(lost <= 3);
   }
@@ -298,4 +316,22 @@ test('the orders of a captured post go only to its new band', () => {
   delete w.holder;
   rouse(w, { x: 2, y: 3 });
   assert.equal(w.squads[0].reach, Infinity);
+});
+
+test('a small friendly party brings stores and news home without changing either garrison', () => {
+  const r = new Region(14), a = r.places.find((d) => d.people.length === 5), road = a.roads[0], b = r.places[road.to];
+  r.queue = [];
+  a.stores = 0;
+  const team = holder(b);
+  for (const p of a.people) p.team = team;
+  const before = ids(r), party = a.people.slice(0, 2);
+  r.send(a, road, party);
+  r.advance(road.seconds);
+  assert.equal(road.report.team, team);
+  assert.equal(road.report.up, b.people.length);
+  assert.equal(a.people.length, 3);
+  r.advance(road.seconds * 2);
+  assert.equal(a.people.length, 5);
+  assert.ok(a.stores >= 7200);
+  assert.deepEqual(ids(r), before);
 });
