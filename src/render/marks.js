@@ -1,16 +1,22 @@
 // Marks on the ground, painted once into a buffer the shader reads: blood in
 // red, soot and dirt in green, rubble in blue with its kind in alpha.
 
+import { wrap } from '../sim/voxels.js';
 import { BREAK, MATERIALS } from '../sim/materials.js';
 
 const PER_M = 16;
+/** Four metres square. Allocate only the pieces that have been painted. */
+export const PATCH = 64;
+const MASK = PATCH - 1;
 
 export class Marks {
-  constructor(w, h) {
+  constructor(world) {
+    this.world = world;
+    const { w, h } = world;
     this.w = Math.round(w * PER_M);
     this.h = Math.round(h * PER_M);
-    this.data = new Uint8Array(this.w * this.h * 4);
-    this.dirty = null;
+    this.pages = new Map();
+    this.dirty = new Set();
   }
 
   /** Paints one mark as ragged specks about its middle. */
@@ -21,8 +27,9 @@ export class Marks {
     const r = m.r * PER_M;
     const c = Math.cos(m.smear ?? 0), s = Math.sin(m.smear ?? 0);
     const reach = Math.ceil(r * long + 1);
-    const x0 = Math.max(0, Math.floor(cx - reach)), x1 = Math.min(this.w - 1, Math.ceil(cx + reach));
-    const y0 = Math.max(0, Math.floor(cy - reach)), y1 = Math.min(this.h - 1, Math.ceil(cy + reach));
+    const { world } = this;
+    const x0 = Math.max(world.x * PER_M, Math.floor(cx - reach)), x1 = Math.min(world.right * PER_M - 1, Math.ceil(cx + reach));
+    const y0 = Math.max(world.y * PER_M, Math.floor(cy - reach)), y1 = Math.min(world.top * PER_M - 1, Math.ceil(cy + reach));
     let seed = Math.floor((m.seed ?? 0.5) * 1e6) + 1;
     const next = () => {
       seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
@@ -36,17 +43,28 @@ export class Marks {
         const d = Math.hypot(u, v) / Math.max(0.6, r);
         const n = next();
         if (d > 1 || n < d * d * 0.8) continue;
-        const i = (x + this.w * y) * 4;
-        if (blood) this.data[i] = Math.min(255, this.data[i] + 90 + 120 * (1 - d));
-        else if (soot) this.data[i + 1] = Math.min(255, this.data[i + 1] + 235 * (1 - d) ** 0.7);
+        const a = wrap(x, world.vox.mx * 4 + 3, this.w), b = wrap(y, world.vox.my * 4 + 3, this.h);
+        const page = (a & ~MASK) + this.w * (b & ~MASK);
+        let data = this.pages.get(page);
+        if (!data) this.pages.set(page, (data = new Uint8Array(PATCH * PATCH * 4)));
+        this.dirty.add(page);
+        const i = ((a & MASK) + PATCH * (b & MASK)) * 4;
+        if (blood) data[i] = Math.min(255, data[i] + 90 + 120 * (1 - d));
+        else if (soot) data[i + 1] = Math.min(255, data[i + 1] + 235 * (1 - d) ** 0.7);
         else if (rubble) {
-          this.data[i + 2] = Math.min(255, this.data[i + 2] + 150 * (1 - d) + 30);
-          this.data[i + 3] = kind;
+          data[i + 2] = Math.min(255, data[i + 2] + 150 * (1 - d) + 30);
+          data[i + 3] = kind;
         }
       }
     }
-    const b = this.dirty;
-    this.dirty = b ? [Math.min(b[0], x0), Math.min(b[1], y0), Math.max(b[2], x1), Math.max(b[3], y1)] : [x0, y0, x1, y1];
+  }
+
+  /** Forget a box of bricks, aligned on whole patches. */
+  clear(x, y, w, h) {
+    for (let b = y * 4; b < (y + h) * 4; b += PATCH) for (let a = x * 4; a < (x + w) * 4; a += PATCH) {
+      const page = a + this.w * b;
+      if (this.pages.delete(page)) this.dirty.add(page);
+    }
   }
 
   /** Paints whatever the world has marked since last time. */

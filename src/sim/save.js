@@ -11,7 +11,7 @@ import { ITEMS } from '../data/catalogue.js';
 /** Changes whenever an item is added, dropped or changed. */
 export const CONTENT = hash(...[...ITEMS.values()].map((d) => JSON.stringify(d)));
 
-const SKIP = new Set(['nav', 'onInteract', 'probe', 'vox', 'rng', 'events', 'sounds']);
+const SKIP = new Set(['source', 'changes', 'moving', 'paint', 'nav', 'onInteract', 'probe', 'vox', 'rng', 'events', 'sounds']);
 
 /** The moving part of a world, for grounds whose matter is kept separately. */
 export function packState(world) {
@@ -25,17 +25,23 @@ export function pack(world) {
   const out = {};
   for (const [k, v] of Object.entries(world)) if (!SKIP.has(k)) out[k] = v;
   const v = world.vox;
-  out.vox = { w: v.w, h: v.h, index: v.index, store: v.store.slice(0, v.used * 512), used: v.used, free: v.free, edits: v.edits };
+  out.vox = { partial: v.partial, x: world.x, y: world.y, w: v.w, h: v.h, index: v.index, store: v.store.slice(0, v.used * 512), used: v.used, free: v.free, ...(v.shared.size && { patterns: v.patterns, shared: v.shared }), edits: v.edits };
   out.rng = world.rng.s;
   return number(structuredClone(out));
 }
 
 export function unpack(data) {
-  const kept = unnumber(structuredClone(data));
-  const world = Object.create(World.prototype);
-  Object.assign(world, kept);
-  const { w, h, ...vox } = kept.vox;
-  world.vox = Object.assign(new Voxels(w, h, 1), vox, { dirty: new Set(), columns: new Set() });
+  const kept = unnumber(structuredClone(data)), { x, y, w, h, ...vox } = kept.vox;
+  return revive(kept, Object.assign(new Voxels(w, h, 1, x, y), vox, { dirty: new Set(), columns: new Set() }));
+}
+
+/** The moving part of a world, set on ground that is there already. */
+export function unpackState(data, { vox, ground, roof }) {
+  return revive({ ...unnumber({ ...structuredClone(data), vox: { w: vox.w, h: vox.h } }), ground, roof }, vox);
+}
+
+function revive(kept, vox) {
+  const world = Object.assign(Object.create(World.prototype), kept, { vox });
   world.items = Object.assign(new Items(), kept.items);
   world.rng = new Rng(kept.rng);
   world.events = [];

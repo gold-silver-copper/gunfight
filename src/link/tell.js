@@ -24,6 +24,8 @@ export class Teller {
     this.items = new Map();
     this.doors = new Map();
     this.lamps = new Map();
+    this.things = new Map();
+    this.fuel = new Map();
     this.pieces = new Set();
     this.last = {};
   }
@@ -32,13 +34,18 @@ export class Teller {
   ground() {
     const w = this.world, v = w.vox, n = w.nav;
     v.dirty.clear();
+    if (w.source) {
+      w.changes = [];
+      this.stores = new Set(w.stores.map((i) => i.id));
+      this.stains = w.stains.slice();
+    }
     this.last.sky = w.sky;
     // With room for more, so the first hole does not make the page copy it all.
     const store = new Uint8Array(Math.ceil(v.used * 1.25 + 1024) * 512);
     store.set(v.store.subarray(0, v.used * 512));
     return {
-      w: w.w, h: w.h, ground: w.ground.slice(), roof: w.roof.slice(), sky: w.sky, stains: w.stains, stores: w.stores.map((i) => i.id),
-      vox: { index: v.index.slice(), store, used: v.used, free: v.free }, nav: { fine: n.fine.slice(), level: n.level.slice(), way: n.way.slice() },
+      x: w.x, y: w.y, w: w.w, h: w.h, ground: w.ground.slice(), roof: w.roof.slice(), sky: w.sky, stains: w.stains, stores: w.stores.map((i) => i.id),
+      vox: { partial: v.partial, index: v.index.slice(), store, used: v.used, free: v.free, patterns: v.patterns, shared: v.shared }, nav: { fine: n.fine.slice(), level: n.level.slice(), way: n.way.slice() },
     };
   }
 
@@ -52,16 +59,70 @@ export class Teller {
   /** What has changed: plain values, safe to send. */
   tell() {
     const w = this.world, smoke = w.smokes[w.smokes.length - 1];
-    let fuel = w.fuel.size * 1000;
-    // A tank on the move is news as well.
-    for (const f of w.fuel.values()) fuel += (f.gone ? 1 : 0) + f.x / 7 + f.y / 11;
+    const changes = w.changes?.splice(0);
+    const edge = changes?.some((c) => !c.box && !c.row);
     return {
       steps: w.steps, time: w.time, shots: w.shots, sightVersion: w.sightVersion, edits: w.vox.edits, mySight: w.mySight, notes: w.notes.splice(0), events: w.events, sounds: w.sounds,
       sky: this.news('sky', w.sky) ? w.sky : null,
-      bricks: this.tellBricks(), items: this.tellItems(), people: this.tellPeople(), doors: this.tellDoors(), lamps: this.tellLamps(), pieces: this.tellPieces(),
+      changes, edge: edge ? this.tellEdge() : null, stains: changes && this.tellStains(edge),
+      things: changes && this.tellThings(), bricks: this.tellBricks(), items: this.tellItems(), people: this.tellPeople(), doors: this.tellDoors(), lamps: this.tellLamps(), pieces: this.tellPieces(),
       thrown: w.thrown.map((t) => ({ id: t.id, item: t.item.id, x: t.x, y: t.y, z: t.z, spin: t.spin })),
-      smokes: this.news('smokes', w.smokes.length) | this.news('smoke', smoke) ? w.smokes : null, fuel: this.news('fuel', fuel) ? [...w.fuel.values()] : null,
+      smokes: this.news('smokes', w.smokes.length) | this.news('smoke', smoke) ? w.smokes : null, fuel: this.tellFuel(),
     };
+  }
+
+  /** Doors and lamps change often, but only disappear with a strip. */
+  tellEdge() {
+    const w = this.world;
+    const gone = (known, list) => {
+      const now = new Set(list.map((o) => o.id)), out = [];
+      for (const id of known.keys()) if (!now.has(id)) { known.delete(id); out.push(id); }
+      return out;
+    };
+    const doors = gone(this.doors, w.doors), lamps = gone(this.lamps, w.lamps);
+    const things = gone(this.things, w.things), stores = gone(this.stores, w.stores);
+    const add = w.stores.map((i) => i.id).filter((id) => !this.stores.has(id));
+    for (const id of add) this.stores.add(id);
+    return { doors, lamps, things, stores, add };
+  }
+
+  tellThings() {
+    const out = [];
+    for (const t of this.world.things) {
+      const had = this.things.get(t.id);
+      if (had?.thing === t && had.x === t.x0 && had.y === t.y0 && had.z === t.z1) continue;
+      this.things.set(t.id, { thing: t, x: t.x0, y: t.y0, z: t.z1 });
+      out.push(t);
+    }
+    return out;
+  }
+
+  /** Marks have no id. They are appended in order, or dropped in groups. */
+  tellStains(edge) {
+    const marks = this.world.stains, had = this.stains;
+    if (!edge && marks.length === had.length && marks.at(-1) === had.at(-1)) return null;
+    const gone = [];
+    if (edge || had.length > marks.length || had.at(-1) !== marks[had.length - 1]) {
+      const now = new Set(marks);
+      had.forEach((m, i) => { if (!now.has(m)) gone.push(i); });
+    }
+    const add = marks.slice(had.length - gone.length);
+    this.stains = marks.slice();
+    return { gone, add };
+  }
+
+  tellFuel() {
+    const out = [], gone = [];
+    for (const [key, f] of this.world.fuel) {
+      const had = this.fuel.get(key);
+      if (had && had.x === f.x && had.y === f.y && had.gone === f.gone) continue;
+      this.fuel.set(key, { ...f });
+      out.push([key, f]);
+    }
+    if (this.fuel.size > this.world.fuel.size) for (const key of this.fuel.keys()) {
+      if (!this.world.fuel.has(key)) { this.fuel.delete(key); gone.push(key); }
+    }
+    return out.length || gone.length ? { out, gone } : null;
   }
 
   tellBricks() {

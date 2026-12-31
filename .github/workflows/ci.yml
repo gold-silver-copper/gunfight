@@ -94,7 +94,10 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { way: [moves, holds, quiet], weather: [sun, night] }
+      # All of them before anything goes out; two while it is worked on.
+      matrix:
+        way: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.draft && '["holds"]' || '["moves", "holds", "quiet"]') }}
+        weather: [sun, night]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -118,16 +121,19 @@ jobs:
     name: Browser
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2] }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test
+      - run: npx playwright test --shard=${{ matrix.part }}/2 --fully-parallel
       - uses: actions/upload-artifact@v5
         if: always()
-        with: { name: pictures, path: artifacts/ }
+        with: { name: 'pictures-${{ matrix.part }}', path: artifacts/ }
 
   site:
     runs-on: ubuntu-24.04

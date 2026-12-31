@@ -11,10 +11,11 @@ import { along, leafAngle, sideOf } from '../sim/doors.js';
 import { eyeHeight } from '../sim/people.js';
 import { BEAM, HALF_BEAM, LAMPLIGHT, outline, outlook, torchAt, torchesFor } from '../sim/sight.js';
 import { Target, program, rgb, texture } from './gl.js';
-import { BOX_F, BOX_V, FINAL, FULL, LIGHT_F, LIGHT_V, PUFF_F, PUFF_V, VOXELS } from './shaders.js';
-import { Marks } from './marks.js';
+import { BOX_F, BOX_V, FINAL, FULL, LIGHT_F, LIGHT_V, PUFF_F, PUFF_V, voxels } from './shaders.js';
+import { Marks, PATCH } from './marks.js';
 import { fresh, frame as boneFrame, gun, person, thing, tint } from './figures.js';
 
+const CLEAN = new Uint8Array(PATCH * PATCH * 4);
 const VIEWS = 1024, RAYS = 256, ROWS = 40, BOXES = 9000, PUFFS = 1200;
 /** Torches drawn at once. */
 const TORCHES = 12;
@@ -41,7 +42,7 @@ export class Renderer {
 
   setup() {
     const { gl } = this;
-    this.voxels = program(gl, FULL, VOXELS, 'voxels', UNITS);
+    this.grids = new Map();
     this.final = program(gl, FULL, FINAL, 'final', UNITS);
     this.empty = gl.createVertexArray();
     this.solids = this.instanced(program(gl, BOX_V, BOX_F, 'boxes', UNITS), BOXES, 5, 36);
@@ -112,7 +113,12 @@ export class Renderer {
     const { gl } = this;
     for (const t of ['roofTex', 'marksTex', 'floorTex', 'indexTex', 'brickTex']) if (this[t]) { gl.deleteTexture(this[t]); this[t] = null; }
     this.of = world;
+    world.paint = [];
     const v = world.vox;
+    if (Math.max(v.bx, v.by) > gl.getParameter(gl.MAX_3D_TEXTURE_SIZE)) throw new RangeError('Ground exceeds the 3D texture limit');
+    const grid = !v.partial ? 'FIXED' : v.mx >= 0 && v.my >= 0 ? 'MASKED' : 'WRAPPED';
+    if (!this.grids.has(grid)) this.grids.set(grid, program(gl, FULL, voxels(grid), 'voxels', UNITS));
+    this.voxels = this.grids.get(grid);
     this.indexTex = texture(gl, gl.TEXTURE_3D);
     gl.texStorage3D(gl.TEXTURE_3D, 1, gl.R32I, v.bx, v.by, v.bz);
     this.sendBricks(v);
@@ -124,11 +130,10 @@ export class Renderer {
     this.floorTex = texture(gl, gl.TEXTURE_2D);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, world.gw, world.gh);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, world.gw, world.gh, gl.RED_INTEGER, gl.UNSIGNED_BYTE, world.ground);
-    this.marks = new Marks(world.w, world.h);
+    this.marks = new Marks(world);
     this.marks.all(world);
     this.marksTex = texture(gl, gl.TEXTURE_2D);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.marks.w, this.marks.h);
-    this.marks.dirty = [0, 0, this.marks.w - 1, this.marks.h - 1];
     this.lampRows = new Map();
   }
 
@@ -178,32 +183,56 @@ export class Renderer {
     }
   }
 
-  /** Sends one rectangle of a picture kept in memory. */
-  sendPart(tex, from, [x0, y0, x1, y1]) {
-    const { gl } = this;
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, from.w);
-    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y0);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1, gl.RGBA, gl.UNSIGNED_BYTE, from.data);
+  /** A strip arrives in short boxes, each contiguous in the ring. */
+  sendBox(world, { x, y, w, h, slots }) {
+    const { gl } = this, v = world.vox;
+    const at = v.brickAt(x, y, 0);
+    x = at % v.bx; y = Math.floor(at / v.bx);
+    gl.bindTexture(gl.TEXTURE_3D, this.indexTex);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, v.bx);
+    gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, v.by);
+    gl.texSubImage3D(gl.TEXTURE_3D, 0, x, y, 0, w, h, v.bz, gl.RED_INTEGER, gl.INT, v.index, x + y * v.bx);
+    gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, 0);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, world.gw);
+    for (const [tex, data] of [[this.floorTex, world.ground], [this.roofTex, world.roof]]) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x * 2, y * 2, w * 2, h * 2, gl.RED_INTEGER, gl.UNSIGNED_BYTE, data, (x + y * world.gw) * 2);
+    }
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
-    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    gl.bindTexture(gl.TEXTURE_3D, this.brickTex);
+    for (const s of slots) gl.texSubImage3D(gl.TEXTURE_3D, 0, (s & 63) * 8, ((s >> 6) & 31) * 8, (s >> 11) * 8, 8, 8, 8, gl.RED_INTEGER, gl.UNSIGNED_BYTE, v.store, s * 512);
+    this.marks.clear(x, y, w, h);
+  }
+
+  sendMarks() {
+    const { gl, marks } = this;
+    gl.bindTexture(gl.TEXTURE_2D, this.marksTex);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, PATCH);
+    for (const page of marks.dirty) {
+      const x = page % marks.w, y = Math.floor(page / marks.w);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, Math.min(PATCH, marks.w - x), Math.min(PATCH, marks.h - y), gl.RGBA, gl.UNSIGNED_BYTE, marks.pages.get(page) ?? CLEAN);
+    }
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+    marks.dirty.clear();
   }
 
   /** Paints and sends what changed since the last frame. */
   follow(world) {
     const { dirty } = world.vox;
     this.stats.painted = dirty.size;
+    if (world.paint.length) {
+      if (world.vox.used > this.slabs * 2048) this.sendBricks(world.vox);
+      for (const box of world.paint) {
+        if (box.marks) for (const mark of box.marks) this.marks.paint(mark);
+        else this.sendBox(world, box);
+      }
+      world.paint.length = 0;
+    }
     if (dirty.size > 0) {
       this.sendSome(world.vox);
       dirty.clear();
     }
-    if (this.marks.dirty) {
-      const [x0, y0, x1, y1] = this.marks.dirty;
-      if (x1 >= x0 && y1 >= y0) this.sendPart(this.marksTex, this.marks, this.marks.dirty);
-      this.marks.dirty = null;
-    }
+    if (this.marks.dirty.size) this.sendMarks();
   }
 
   /** Notes how all stands before a step, so frames can be drawn between. */
@@ -432,6 +461,8 @@ export class Renderer {
   common(world, cam, sun) {
     const s = world.sky, me = world.player, sight = world.mySight ?? { near: 12, range: 60 };
     return {
+      uLow: [world.vox.x0, world.vox.y0], uLimit: [world.vox.x1, world.vox.y1],
+      uSpan: [world.vox.bx, world.vox.by], uBlock: [Math.floor(world.x / world.w) * world.vox.bx, Math.floor(world.y / world.h) * world.vox.by],
       uCam: [cam.x, cam.y], uHalf: [cam.hw, cam.hh], uOrigin: [cam.ox, cam.oy], uMid: [cam.mx, cam.my], uHigh: cam.high, uFine: cam.fine, uEye: this.eye,
       uSight: [me ? Math.atan2(me.aimY - me.y, me.aimX - me.x) : 0, 1.05, sight.near, sight.range], uSeeAll: this.seeAll || !me ? 1 : 0,
       uSun: sun.sun, uSky: sun.sky, uIndoor: sun.indoor, uFog: [sun.sky[0] * 0.95, sun.sky[1] * 0.97, sun.sky[2], s.fog * 0.16 + s.snow * 0.02],
@@ -512,7 +543,7 @@ export class Renderer {
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const { sky: s, vox } = world;
-    this.fill(this.voxels, { ...shared, uExtent: [world.w, world.h], uWet: s.rain, uSnow: s.snow, uTime: time % 1000, uSize: [vox.nx, vox.ny, vox.nz], uBase: vox.ground, uSunDir: sun.dir });
+    this.fill(this.voxels, { ...shared, uWet: s.rain, uSnow: s.snow, uTime: time % 1000, uHeight: vox.nz, uBase: vox.ground, uSunDir: sun.dir });
     this.solids.draw(this.boxes, shared);
     this.puffs.draw(puffs, shared);
 

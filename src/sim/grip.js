@@ -9,7 +9,7 @@ import { STRONG } from './body.js';
 import { LOW, RADIUS } from './nav.js';
 import { RES, VOX } from './voxels.js';
 import { slideDoors } from './doors.js';
-import { letBe, shove, thingAt, weigh } from './things.js';
+import { letBe, shove, thingAt, thingById, weigh } from './things.js';
 
 /** What anyone weighs with nothing on (kg). */
 const BODY = 75;
@@ -62,7 +62,7 @@ export function take(world, p) {
   if (!got) return;
   p.grip = { ...got, at: world.time };
   if (got.body !== undefined) return;
-  const t = world.things[got.thing];
+  const t = thingById(world, got.thing);
   // Weighed again: it may have been shot to pieces since. `x` and `y` are how far the hands are ahead of it (m).
   Object.assign(p.grip, { kg: weigh(world, t), x: 0, y: 0, yaw: p.face, from: { ...t } });
 }
@@ -71,7 +71,7 @@ export function letGo(world, p) {
   if (!p.grip) return;
   const g = p.grip;
   p.grip = null;
-  if (g.thing !== undefined) for (const box of [g.from, world.things[g.thing]]) letBe(world, box);
+  if (g.thing !== undefined) for (const box of [g.from, thingById(world, g.thing)]) if (box) letBe(world, box);
   // The gun comes back to hand by itself.
   if (p.state === 'up' && !p.task) rearm(world, p);
 }
@@ -91,7 +91,8 @@ function roomFor(world, p, t, dx, dy) {
 
 /** Moves a person and the thing they have hold of as one, along x and then y, as far as both have room. */
 export function bring(world, p, dt) {
-  const g = p.grip, t = world.things[g.thing];
+  const g = p.grip, t = thingById(world, g.thing);
+  if (!t) return letGo(world, p);
   for (const [at, v] of [['x', 'vx'], ['y', 'vy']]) {
     const by = p[v] * dt, way = Math.sign(by);
     if (way === 0) continue;
@@ -113,7 +114,9 @@ export function haul(world, p) {
   const g = p.grip;
   if (p.state !== 'up' || p.toppled > 0 || p.stagger > 0 || (p.struckAt > g.at && p.lastHit.damage > HARD)) return letGo(world, p);
   if (g.thing !== undefined) {
-    if (p.speed > 0.1 && world.steps % 20 === 0) world.emit({ kind: 'shove', x: p.x, y: p.y, z: 0.1, by: p.id, m: world.things[g.thing].m, db: 54 + 6 * Math.log10(1 + g.kg / 20) });
+    const t = thingById(world, g.thing);
+    if (!t) return letGo(world, p);
+    if (p.speed > 0.1 && world.steps % 20 === 0) world.emit({ kind: 'shove', x: p.x, y: p.y, z: 0.1, by: p.id, m: t.m, db: 54 + 6 * Math.log10(1 + g.kg / 20) });
     return;
   }
   const o = world.person(g.body);

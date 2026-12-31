@@ -56,7 +56,13 @@ function fly(world, r, dt) {
     const v = Math.hypot(r.vx, r.vy, r.vz);
     if (0.5 * r.mass * v * v < SPENT_J || world.time - r.born > LIFE_S) return false;
     const dx = r.vx / v, dy = r.vy / v, dz = r.vz / v;
-    const most = v * left;
+    let most = v * left;
+    const edge = world.vox.partial && !world.vox.contains(r.x + dx * most, r.y + dy * most);
+    if (edge) {
+      const tx = dx === 0 ? Infinity : ((dx > 0 ? world.right : world.x) - r.x) / dx;
+      const ty = dy === 0 ? Infinity : ((dy > 0 ? world.top : world.y) - r.y) / dy;
+      most = Math.max(0, Math.min(tx, ty));
+    }
     const still = world.vox.hit(r.x, r.y, r.z, dx, dy, dz, most);
     let t = still ? still.t : most;
     const leaf = nearestDoor(world, r.x, r.y, r.z, dx, dy, dz, t);
@@ -79,7 +85,7 @@ function fly(world, r, dt) {
     } else if (still) {
       if (!intoMatter(world, r, still, dx, dy, dz)) return false;
     }
-    if (r.x < 0 || r.y < 0 || r.x > world.vox.w || r.y > world.vox.h || r.z > 40) return false;
+    if ((edge && t === most) || r.x < world.x || r.y < world.y || r.x > world.right || r.y > world.top || r.z > 40) return false;
   }
   return true;
 }

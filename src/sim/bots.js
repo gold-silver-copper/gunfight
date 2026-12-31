@@ -101,7 +101,7 @@ function leave(world, p, m) {
   i.stance = 'crouch';
   gaze(p, p.face, 1);
   if (p.state !== 'up' || enemies(world, p).some((o) => apart(o, p) < 6)) return;
-  const [x, y] = [[1.5, p.y], [world.w - 1.5, p.y], [p.x, 1.5], [p.x, world.h - 1.5]].sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0];
+  const [x, y] = [[world.x + 1.5, p.y], [world.right - 1.5, p.y], [p.x, world.y + 1.5], [p.x, world.top - 1.5]].sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0];
   m.out ??= world.nav.near(x, y, 8) ?? [p.x, p.y];
   if (Math.hypot(m.out[0] - p.x, m.out[1] - p.y) < 1) return;
   i.stance = 'stand';
@@ -143,7 +143,7 @@ function restless(world, p, m) {
 }
 
 /** A foe as heard or felt but not seen: who, or null when nothing tells, and roughly where, `edge` metres in from the ground's. */
-export const suspect = (world, id, x, y, { edge = -Infinity, far = false } = {}) => ({ id, x: clamp(x, edge, world.w - edge), y: clamp(y, edge, world.h - edge), vx: 0, vy: 0, at: world.time, seen: false, far });
+export const suspect = (world, id, x, y, { edge = -Infinity, far = false } = {}) => ({ id, x: clamp(x, world.x + edge, world.right - edge), y: clamp(y, world.y + edge, world.top - edge), vx: 0, vy: 0, at: world.time, seen: false, far });
 
 /** What the eyes make of every foe, and what is remembered. */
 function look(world, p, m) {
@@ -245,7 +245,7 @@ function exitLane(world, p, m) {
   const away = Math.atan2(p.y - m.foe.y, p.x - m.foe.x);
   for (const off of [0, 0.7, -0.7, 1.25, -1.25]) {
     const a = away + off, x = p.x + Math.cos(a) * 10, y = p.y + Math.sin(a) * 10;
-    if (x < 1 || y < 1 || x > world.w - 1 || y > world.h - 1) continue;
+    if (x < world.x + 1 || y < world.y + 1 || x > world.right - 1 || y > world.top - 1) continue;
     if (world.nav.straight([p.x, p.y], [x, y])) return [x, y];
   }
   return null;

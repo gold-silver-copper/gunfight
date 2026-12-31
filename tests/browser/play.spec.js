@@ -30,7 +30,7 @@ test('the title opens a fight, which is walked and shot in', async ({ page }) =>
   await page.goto('./');
   await expect(page.locator('#quick')).toBeVisible();
   await shot(page, 'title');
-  await page.keyboard.press('Enter');
+  await page.locator('#quick').click();
   await page.locator('#fight').click();
   await steps(page, 10);
   await page.mouse.move(900, 400);
@@ -95,13 +95,13 @@ test('the whole of a district from far off, as sharp and as true as from near by
   await page.mouse.move(700, 420);
   for (const [name, notches] of [['near', 0], ['wide', 5], ['far', 12]]) {
     for (let k = 0; k < notches; k++) await page.mouse.wheel(0, 100);
-    await steps(page, 60);
+    await steps(page, 30);
     await shot(page, `zoom-${name}`);
   }
   expect(await page.evaluate(() => innerWidth / globalThis.gunfight.app.camera.ppc)).toBeGreaterThan(120);
   await page.evaluate(() => { globalThis.gunfight.app.renderer.seeAll = false; });
   await page.mouse.move(1262, 300);
-  await steps(page, 60);
+  await steps(page, 30);
   await shot(page, 'zoom-far-edge');
   expect(errors).toEqual([]);
 });

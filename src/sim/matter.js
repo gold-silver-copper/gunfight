@@ -37,7 +37,7 @@ export function strike(world, x, y, z, energy, push = [0, 0, 0], widest = 0.36) 
     // What was struck says how far to look: no further than it lets a blow go.
     if (edge === widest) edge = Math.min(widest, Math.max(d * VOX, MATERIALS[m].reach) + VOX);
     if (d * VOX > MATERIALS[m].reach && d > 1) continue;
-    const key = vx + v.nx * (vy + v.ny * vz);
+    const key = world.strainKey(vx, vy, vz);
     const had = world.strain.get(key) || 0;
     const price = KNOCK[m] - had;
     if (left >= price) {
@@ -71,8 +71,8 @@ export function inReach(world, { x, y, z }, radius) {
   const v = world.vox, g = v.ground, cx = x * RES, cy = y * RES, cz = z * RES + g, r = radius * RES;
   const out = [];
   for (let bz = Math.max(g >> 3, Math.floor((cz - r) / 8)); bz <= Math.min(v.bz - 1, Math.floor((cz + r) / 8)); bz++) {
-    for (let by = Math.max(0, Math.floor((cy - r) / 8)); by <= Math.min(v.by - 1, Math.floor((cy + r) / 8)); by++) {
-      for (let bx = Math.max(0, Math.floor((cx - r) / 8)); bx <= Math.min(v.bx - 1, Math.floor((cx + r) / 8)); bx++) {
+    for (let by = Math.max(v.y0 >> 3, Math.floor((cy - r) / 8)); by <= Math.min((v.y1 >> 3) - 1, Math.floor((cy + r) / 8)); by++) {
+      for (let bx = Math.max(v.x0 >> 3, Math.floor((cx - r) / 8)); bx <= Math.min((v.x1 >> 3) - 1, Math.floor((cx + r) / 8)); bx++) {
         const brick = v.brickAt(bx, by, bz), far = Math.hypot(bx * 8 + 4 - cx, by * 8 + 4 - cy, bz * 8 + 4 - cz);
         if (v.index[brick] !== 0 && far < r + 7) out.push([brick, far]);
       }
@@ -94,29 +94,29 @@ export function burst(world, { x, y, z, todo }, energy, most) {
   for (const brick of todo.splice(0, most)) {
     const slot = v.index[brick];
     if (slot === 0) continue;
-    const bx = brick % v.bx, by = Math.floor(brick / v.bx) % v.by, bz = Math.floor(brick / (v.bx * v.by));
+    const bx = v.brickX(brick), by = v.brickY(brick), bz = Math.floor(brick / (v.bx * v.by));
     const mx = bx * 8 + 4 - cx, my = by * 8 + 4 - cy, mz = bz * 8 + 4 - cz, far = Math.max(1, Math.hypot(mx, my, mz));
     // The most any voxel here can get; matter it cannot mark is passed over.
     const best = (face / Math.max(4, (far - 7) ** 2)) * 1.28;
     if (far > 7 && slot < 0 && best < HOLDS[-slot] * 0.35) continue;
     const free = v.walk(x, y, z, mx / far, my / far, mz / far, far * VOX, () => true);
     if (free < (far - 9) * VOX) continue;
-    let count = 0, main = 0, fuel = false, own = slot > 0 ? slot : 0;
+    let count = 0, main = 0, fuel = false, own = 0;
     for (let i = 0; i < 512; i++) {
       const a = bx * 8 + (i & 7), b = by * 8 + ((i >> 3) & 7), c = bz * 8 + (i >> 6);
-      const raw = own === 0 ? -slot : v.store[own * 512 + i];
+      const raw = slot < 0 ? -slot : v.store[(own || slot) * 512 + i];
       if (raw === 0 || (far > 7 && best < HOLDS[raw & 127] * 0.35)) continue;
       const d2 = Math.max(4, (a + 0.5 - cx) ** 2 + (b + 0.5 - cy) ** 2 + (c + 0.5 - cz) ** 2);
       const m = raw & 127, h = Math.imul((a >> 1) * 73856093 ^ (b >> 1) * 19349663 ^ (c >> 1) * 83492791, 1274126177);
       const got = (face / d2) * (0.72 + 0.56 * (((h ^ (h >>> 15)) & 255) / 255));
       if (got >= HOLDS[m]) {
-        if (own === 0) own = v.slotFor(brick);
+        if (!own) own = v.slotFor(brick);
         v.store[own * 512 + i] = 0;
         count++;
         main = m;
         fuel ||= m === MAT.fuel;
       } else if (got > HOLDS[m] * 0.35 && !(raw & CRACK)) {
-        if (own === 0) own = v.slotFor(brick);
+        if (!own) own = v.slotFor(brick);
         v.store[own * 512 + i] = m | CRACK;
       }
     }
@@ -203,15 +203,10 @@ export function collapse(world) {
   };
   /** The brick on side `s` of another, or -1 off the grid. Down is last: a stack takes the last first. */
   const beside = (brick, s) => {
-    const x = brick % v.bx, y = ((brick / v.bx) | 0) % v.by;
-    switch (s) {
-      case 0: return x + 1 < v.bx ? brick + 1 : -1;
-      case 1: return x > 0 ? brick - 1 : -1;
-      case 2: return y + 1 < v.by ? brick + v.bx : -1;
-      case 3: return y > 0 ? brick - v.bx : -1;
-      case 4: return brick + layer < v.index.length ? brick + layer : -1;
-      default: return brick - layer;
-    }
+    if (s === 5) return brick - layer;
+    if (s === 4) return brick + layer < v.index.length ? brick + layer : -1;
+    const x = v.brickX(brick) + (s === 0) - (s === 1), y = v.brickY(brick) + (s === 2) - (s === 3);
+    return v.contains(x / 4, y / 4) ? v.brickAt(x, y, Math.floor(brick / layer)) : -1;
   };
   for (let looks = 0; looks < LOOKS; looks++) {
     if (q.stack.length === 0) {
@@ -267,7 +262,7 @@ function letFall(world, q) {
     const voxels = [];
     for (const node of piece) {
       const brick = Math.floor(node / 256), part = node % 256, p = q.parts.get(brick);
-      const x = (brick % v.bx) * 8, y = (Math.floor(brick / v.bx) % v.by) * 8, z = Math.floor(brick / (v.bx * v.by)) * 8;
+      const x = v.brickX(brick) * 8, y = v.brickY(brick) * 8, z = Math.floor(brick / (v.bx * v.by)) * 8;
       for (let i = 0; i < 512; i++) if (p[i] === part) voxels.push([x + (i & 7), y + ((i >> 3) & 7), z + (i >> 6)]);
     }
     looseFrom(world, voxels);
