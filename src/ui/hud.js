@@ -4,7 +4,7 @@ import { apart } from '../core/math.js';
 import { spec } from '../data/catalogue.js';
 import { doorTask } from '../sim/doors.js';
 import { PARTS } from '../sim/people.js';
-import { fear, felt } from '../sim/body.js';
+import { felt } from '../sim/body.js';
 import { bleeding } from '../sim/health.js';
 import { heldGun, spreadOf, wobble } from '../sim/weapon.js';
 import { h, fill, text } from './dom.js';
@@ -97,8 +97,8 @@ export class Hud {
     text(this.right, lines.right);
     const looked = this.bodyMemory && this.bodyMemory.until > now ? this.bodyMemory.wounds : null;
     const wounded = {};
-    // Fear masks pain right after a hit; as fear drains, the hurt limb comes up.
-    const feel = looked ? 1 : Math.min(1, felt(me) * 3) * (1 - fear(me));
+    // Pain is masked by fear right after a hit; as that drains, the hurt limb comes up.
+    const feel = looked ? 1 : Math.min(1, felt(me) * 3);
     if (looked) for (const q of looked) wounded[q.part] = Math.max(wounded[q.part] ?? 0, q.open ? 1 : 0.35);
     else for (const q of me.wounds) wounded[q.part] = Math.max(wounded[q.part] ?? 0, (q.open && !q.tied ? 1 : 0.35) * feel);
     const limb = { upperArmL: 'armL', forearmL: 'armL', upperArmR: 'armR', forearmR: 'armR', thighL: 'legL', shinL: 'legL', thighR: 'legR', shinR: 'legR', torso: 'lung' };
@@ -111,7 +111,7 @@ export class Hud {
     const bleed = bleeding(me), bits = [];
     if (now < this.hitUntil) bits.push('HIT');
     if (me.state === 'down') bits.push('CRAWLING');
-    if (bleed > 0 && (bleed >= 0.6 || me.hp < 50)) bits.push('BLEEDING');
+    if (bleed > 0 && (bleed >= 0.25 || me.hp < 70)) bits.push('BLEEDING');
     if (me.limbs.lung > 0.15 || me.stamina < 0.25) bits.push('SHORT OF BREATH');
     if (Math.max(me.limbs.legL, me.limbs.legR) > 0.4) bits.push('LIMPING');
     if (me.deaf > 0.3) bits.push('EARS RINGING');
