@@ -80,6 +80,32 @@ test('a place on the screen and a place on the ground agree, lean and all', asyn
   }
 });
 
+test('the whole of a district from far off, as sharp and as true as from near by', async ({ page }) => {
+  test.setTimeout(200_000);
+  const errors = watch(page);
+  await light(page);
+  await page.goto('./?here&weather=sun&seed=7');
+  await steps(page, 5);
+  await page.evaluate(() => {
+    const { world: w, me } = globalThis.gunfight.app.far.host.session, at = w.nav.near(w.w / 2, w.h / 2, 8);
+    Object.assign(me, { x: at[0], y: at[1], hp: 1e6 });
+    for (const p of w.people) if (p !== me) p.mind = null;
+    globalThis.gunfight.app.renderer.seeAll = true;
+  });
+  await page.mouse.move(700, 420);
+  for (const [name, notches] of [['near', 0], ['wide', 5], ['far', 12]]) {
+    for (let k = 0; k < notches; k++) await page.mouse.wheel(0, 100);
+    await steps(page, 60);
+    await shot(page, `zoom-${name}`);
+  }
+  expect(await page.evaluate(() => innerWidth / globalThis.gunfight.app.camera.ppc)).toBeGreaterThan(120);
+  await page.evaluate(() => { globalThis.gunfight.app.renderer.seeAll = false; });
+  await page.mouse.move(1262, 300);
+  await steps(page, 60);
+  await shot(page, 'zoom-far-edge');
+  expect(errors).toEqual([]);
+});
+
 test('things are dragged from one place to another', async ({ page }) => {
   const errors = watch(page);
   await light(page);
