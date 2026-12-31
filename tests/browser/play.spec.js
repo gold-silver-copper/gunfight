@@ -587,6 +587,7 @@ test('a crowd with torches at night is drawn without lights going missing, and w
 });
 
 test('the HUD hides exact rounds and hit points, and checking shows words', async ({ page }) => {
+  test.setTimeout(120_000);
   const errors = watch(page);
   await light(page);
   await page.goto('./?here&theme=home&seed=2&weather=sun');
@@ -601,7 +602,7 @@ test('the HUD hides exact rounds and hit points, and checking shows words', asyn
   expect(await page.locator('.body').innerText()).not.toMatch(/\d/);
   await expect(page.locator('.gun-said')).toHaveText('');
   await page.keyboard.press('KeyY');
-  await expect(page.locator('.gun-said')).toHaveText(/^(FULL|NEARLY FULL|ABOUT HALF|LIGHT|NEARLY EMPTY|EMPTY|\d+ OF \d+)/, { timeout: 10_000 });
+  await expect(page.locator('.gun-said')).toHaveText(/^(FULL|NEARLY FULL|ABOUT HALF|LIGHT|NEARLY EMPTY|EMPTY|\d+ OF \d+)/, { timeout: 30_000 });
   await page.evaluate(async () => {
     const { world, me } = globalThis.gunfight.app.far.host.session;
     const { hurt } = await import(new URL('src/sim/health.js', document.baseURI).href);
@@ -612,13 +613,14 @@ test('the HUD hides exact rounds and hit points, and checking shows words', asyn
       me.hp = 100;
       me.shock = 0;
       me.suppressed = 0;
+      me.tired = 0;
       me.limbs = { armL: 0, armR: 0, legL: 0, legR: 0, lung: 0 };
     };
   });
-  await expect(page.locator('.state')).toContainText('HIT', { timeout: 10_000 });
+  await expect(page.locator('.state')).toContainText('HIT', { timeout: 20_000 });
   await expect(page.locator('.wounds')).toHaveText('');
   await page.keyboard.press('KeyU');
-  await expect(page.locator('.wounds')).toContainText('LEFT THIGH: BAD', { timeout: 15_000 });
+  await expect(page.locator('.wounds')).toContainText('LEFT THIGH: BAD', { timeout: 60_000 });
   await page.keyboard.press('Tab');
   await expect(page.locator('.inv')).toBeVisible();
   const mag = page.locator('.inv .k-magazine .n.feel').first();

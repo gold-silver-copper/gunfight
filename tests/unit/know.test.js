@@ -40,8 +40,8 @@ test('the words for given loads match weight and countable guns give numbers', (
   for (const [n, max, want] of cases) assert.equal(magFeel(n, max), want, `${n}/${max}`);
 
   const { w, me } = room();
-  const { gun, ammo } = arm(w, me, 'gun.maple_m4');
-  gun.mag.rounds = [[ammo.id, 15]];
+  const { gun, ammo, feed } = arm(w, me, 'gun.maple_m4');
+  gun.mag.rounds = [[ammo.id, Math.floor(feed.rounds / 2)]];
   gun.chamber = ammo.id;
   assert.deepEqual(gunCheck(gun), { countable: false, hasFeed: true, feel: 'about half', chamber: true, belt: false });
   gun.chamber = null;
@@ -120,9 +120,9 @@ test('a check takes its time, is slower with a hurt arm, is broken off by firing
   assert.equal(checked, false, 'check finished after another act');
 
   // A reload shows the spare taken by the same words.
-  wear(w, me, w.items.make('rig.light'));
+  wear(me, w.items.make('rig.light'));
   const spare = w.items.make(feed.id);
-  spare.rounds = [[ammo.id, 15]];
+  spare.rounds = [[ammo.id, Math.floor(feed.rounds / 2)]];
   stow(w, me, spare);
   gun.mag.rounds = [];
   me.intent.act = { do: 'reload' };
@@ -209,7 +209,7 @@ test('a look over yourself finds every wound, is broken off by firing or running
 
   // Tapping a bandage when clean gives no instant answer; holding for 2 s finds nothing to treat.
   const clean = room();
-  wear(clean.w, clean.me, clean.w.items.make('rig.light'));
+  wear(clean.me, clean.w.items.make('rig.light'));
   const bandage = clean.w.items.make('med.bandage');
   stow(clean.w, clean.me, bandage);
   clean.me.quick[0] = 'med.bandage';
