@@ -76,13 +76,15 @@ export function ragdoll(world, p, dt) {
         w[0] += (a[0] - w[0]) * 0.5;
         w[1] += (a[1] - w[1]) * 0.5;
         w[2] = a[2];
-      } else if (v.at(a[0], a[1], a[2]) !== 0) {
+      }
+      if (v.at(a[0], a[1], a[2]) !== 0) {
         // Into matter: up if that frees it, else back the way it came.
         if (v.at(a[0], a[1], a[2] + 0.12) === 0) { a[2] += 0.05; w[2] = a[2]; }
         // Along the matter where it can, so it is dragged round a corner.
         else if (v.at(a[0], w[1], a[2]) === 0) a[1] = w[1];
         else if (v.at(w[0], a[1], a[2]) === 0) a[0] = w[0];
-        else { a[0] = w[0]; a[1] = w[1]; }
+        // One that is in it already is let come out.
+        else if (v.at(w[0], w[1], a[2]) === 0) { a[0] = w[0]; a[1] = w[1]; }
       }
     }
   }

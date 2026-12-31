@@ -10,7 +10,7 @@ import { LEANS, shove, thingAt, weigh } from './things.js';
 
 const HIGH = 2.05, OPENS = 1.52;
 /** Not open as far as this, a leaf that is stopped lets nobody by. */
-const GAP = 0.6;
+const GAP = 1;
 /** Where along a leaf, and how high (m), it is felt to meet matter: over rubble, under a desk's top, and at its edge as ever. */
 const FEELS = [[0.92, 1], [0.35, 0.4], [0.65, 0.4], [0.92, 0.4], [0.35, 0.7], [0.65, 0.7], [0.92, 0.7]];
 /** How fast whoever leans on a leaf moves what stands behind it (m/s). */

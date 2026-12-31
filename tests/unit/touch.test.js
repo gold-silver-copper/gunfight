@@ -135,6 +135,7 @@ test('a body is dragged round a corner with both hands, bleeds on the way, and l
   }
   assert.ok(o.x < 10 && o.y < 8 && apart(o, me) < 2.2, `it is at ${o.x.toFixed(1)}, ${o.y.toFixed(1)}`);
   assert.ok(Math.max(...steps) < 0.2, `it jumped ${Math.max(...steps).toFixed(2)} m`);
+  for (const q of o.ragdoll.at) assert.equal(w.vox.at(...q), 0, 'a limb is in the wall');
   assert.ok(w.stains.length > marks + 5 && me.tired > 0 && me.stamina < 1);
   Object.assign(me.intent, { walkX: 0, walkY: 0, act: { do: 'grip' } });
   run(w, 2);
@@ -327,6 +328,6 @@ test('whoever wants in finds out by pushing, then goes round, or breaks in where
     assert.ok(inside !== null, `${what}: at ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.mind.plan}, path ${p.mind.path?.length}, blocked ${JSON.stringify(p.mind.blocked)}`);
     assert.ok(found !== null, 'they knew without trying');
     assert.equal(by === 'round', east);
-    assert.ok(longest < 15);
+    assert.ok(longest < 15 && inside < 40, `${what}: in only after ${inside.toFixed(0)} s`);
   }
 });
