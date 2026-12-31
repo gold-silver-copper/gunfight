@@ -7,7 +7,6 @@ import { DT } from './sim/world.js';
 import { loaded } from './sim/weapon.js';
 import { Far } from './link/far.js';
 import { Mirror } from './link/mirror.js';
-import { refused } from './sim/save.js';
 import { Renderer } from './render/renderer.js';
 import { Effects } from './render/effects.js';
 import { Audio } from './audio/audio.js';
@@ -17,15 +16,14 @@ import { Hud } from './ui/hud.js';
 import { Inventory } from './ui/inventory.js';
 import { Pace } from './ui/pace.js';
 import { Pages } from './ui/pages.js';
-import { get, loadSettings, put, regionTitle, saveSettings } from './ui/store.js';
+import { loadSettings, regionTitle, saveSettings } from './ui/store.js';
 
 const $ = (id) => document.getElementById(id);
-const JOURNEY = 'journey';
 /** At most this many steps are caught up on in one frame. */
 const CATCH_UP = 3;
 
 /** What each kind of session is called while it is made. */
-const MAKING = { region: 'Laying the roads', quick: 'Laying the ground', sandbox: 'Laying the ground', days: 'Day one' };
+const MAKING = { region: 'Laying the roads', quick: 'Laying the ground', sandbox: 'Laying the ground' };
 
 class App {
   constructor() {
@@ -46,12 +44,9 @@ class App {
     this.owed = 0;
     this.last = 0;
     this.camera = new Camera(this.input);
-    this.hasSave = false;
-    this.loading = false;
   }
 
   async start() {
-    this.input.saves = () => this.session?.kind === 'days';
     this.input.listen(window);
     try {
       this.renderer = new Renderer($('view'));
@@ -69,15 +64,12 @@ class App {
     };
     document.addEventListener('visibilitychange', () => { if (document.hidden) away(); });
     addEventListener('pagehide', away);
-    addEventListener('beforeunload', (e) => { if (this.unsaved()) e.preventDefault(); });
     this.applySettings();
     this.resize();
     const q = new URLSearchParams(location.search);
     const seed = q.has('seed') ? Number(q.get('seed')) >>> 0 : undefined;
     this.watch = q.has('watch');
-    if (q.has('theme') || q.has('room') || q.has('weather')) await this.begin('quick', { seed, theme: q.get('theme'), weather: q.get('weather'), room: Number(q.get('room') ?? 0) });
-    else if (q.has('day')) await this.begin('days', { seed, practice: clamp(Number(q.get('day')) || 1, 1, 10) });
-    else if (seed !== undefined) await this.begin('days', { seed, column: q.has('column') });
+    if (seed !== undefined || q.has('theme') || q.has('weather')) await this.begin('quick', { seed, theme: q.get('theme'), weather: q.get('weather') });
     else await this.toTitle();
     requestAnimationFrame((t) => this.frame(t));
   }
@@ -89,12 +81,6 @@ class App {
   /** The look chosen for the player, or null for someone new each time. */
   chosen() {
     return this.settings.look.skin ? this.settings.look : null;
-  }
-
-  /** Whether leaving now would lose a journey's progress. */
-  unsaved() {
-    const j = this.session;
-    return j?.kind === 'days' && !j.practice && !j.over && (j.day > 1 || j.clock > 20) && this.savedAt !== j.clock;
   }
 
   resize() {
@@ -135,7 +121,6 @@ class App {
     this.fx.clear();
     this.camera.moveTo(session.me);
     this.camera.closer = 0;
-    this.savedAt = null;
     this.input.clear();
     this.kit.hide();
     this.hud.clear();
@@ -150,9 +135,8 @@ class App {
     const s = new Mirror(opening);
     if (s.short > 0) this.hud.note(`ONLY ${options.enemies - s.short} WOULD FIT HERE`);
     this.take(s);
-    if (s.begun) this.play();
-    else this.pages.show('day', s.card());
-    if (s.holds || s.chart) this.hud.note(`${keyName(this.input.keys.map)} SHOWS THE MAP`, 6);
+    this.play();
+    if (s.g.gates) this.hud.note(`${keyName(this.input.keys.map)} SHOWS THE MAP`, 6);
     this.savedRegion(opening.save);
   }
 
@@ -166,12 +150,6 @@ class App {
     }
   }
 
-  /** Has something done to the session, and takes in what came of it. */
-  async have(ask) {
-    const s = this.session, { news } = await this.far.ask(ask);
-    for (const n of news) s.take(n);
-  }
-
   async another() {
     const opening = await this.make('Another life', 'another');
     if (!opening) return;
@@ -180,26 +158,8 @@ class App {
     this.savedRegion(opening.save);
   }
 
-  async beginDay() {
-    await this.have('beginDay');
-    this.play();
-  }
-
-  async rest() {
-    await this.have('rest');
-    this.pages.show('day', this.session.card());
-  }
-
-  async otherRoad() {
-    const opening = await this.make('The other road', 'otherRoad');
-    if (!opening) return;
-    this.take(new Mirror(opening));
-    this.pages.show('day', this.session.card());
-  }
-
   resume() {
-    if (this.session && !this.session.over && this.session.begun) this.play();
-    else if (this.session?.kind === 'days' && !this.session.begun) this.pages.show('day', this.session.card());
+    if (this.session && !this.session.over) this.play();
     else this.toTitle();
   }
 
@@ -229,20 +189,8 @@ class App {
     this.kit.hide();
     $('hud').hidden = true;
     if (this.audio.ctx) this.audio.hush();
-    let saved = null;
-    try {
-      saved = await get(JOURNEY);
-    } catch {
-      saved = null;
-    }
-    const why = saved ? refused(saved) : '';
-    if (why) {
-      message ||= `The journey kept here cannot be opened: ${why}. It is not lost.`;
-      saved = null;
-    }
-    this.hasSave = !!saved;
     this.region = await regionTitle().catch(() => null);
-    this.pages.show('title', { message, saved });
+    this.pages.show('title', message);
   }
 
   savedRegion(save) {
@@ -276,45 +224,6 @@ class App {
     this.savedRegion(opening.save);
   }
 
-  async saveJourney() {
-    const s = this.session;
-    if (s?.kind !== 'days' || s.practice || s.over || this.pages.name === 'wait') return;
-    try {
-      const { data } = await this.far.ask('keep');
-      await put(JOURNEY, data, (old) => !refused(old));
-      this.savedAt = data.clock;
-      this.hasSave = true;
-      this.hud.note('JOURNEY SAVED');
-    } catch (e) {
-      this.hud.note(`NOT SAVED: ${e.message.toUpperCase()}`);
-    }
-    if (this.pages.name === 'pause') this.play();
-  }
-
-  async loadJourney() {
-    // One at a time: a second would have its steps played for the first.
-    if (this.loading) return;
-    this.loading = true;
-    try {
-      const data = await get(JOURNEY);
-      const why = refused(data);
-      if (why) throw new Error(why);
-      const opening = await this.make('Back on the road', 'open', { data, look: this.chosen() });
-      if (!opening) return;
-      const j = new Mirror(opening);
-      this.take(j);
-      this.savedAt = j.clock;
-      if (j.over) this.pages.show(j.over, this.session);
-      else if (j.begun) this.play();
-      else this.pages.show('day', this.session.card());
-    } catch (e) {
-      if (this.session) this.hud.note(`NOT LOADED: ${e.message.toUpperCase()}`);
-      else this.toTitle(`Not loaded: ${e.message}.`);
-    } finally {
-      this.loading = false;
-    }
-  }
-
   keys() {
     const i = this.input, s = this.session;
     if (!this.pages.open && s && i.take('kit')) {
@@ -323,20 +232,16 @@ class App {
     }
     if (i.take('pause')) {
       if (this.kit.open) this.kit.hide();
-      else if (this.pages.name === 'pause' || this.pages.name === 'journal' || this.pages.name === 'map' || (this.pages.name === 'controls' && s?.begun)) this.resume();
+      else if (this.pages.name === 'pause' || this.pages.name === 'map' || (this.pages.name === 'controls' && s)) this.resume();
       else this.pause();
     }
     if (i.take('map')) {
       if (this.pages.name === 'map') this.resume();
       else if (!this.pages.open && !this.kit.open && s && !s.over) this.pages.show('map', s);
     }
-    if (i.take('save')) this.saveJourney();
-    if (i.take('load') && s?.kind === 'days' && (!this.pages.open || ['dead', 'day', 'pause'].includes(this.pages.name))) this.loadJourney();
     if (i.take('pace')) this.meter.toggle();
     if (this.pages.open || !s) return;
     if (i.take('help')) this.pages.show('controls', 'close');
-    if (i.take('journal')) this.pages.show('journal', s);
-    if (i.take('call') && s.kind === 'days' && !this.kit.open) this.far.ask('call');
     if (this.kit.open) {
       if (i.take('reload')) this.kit.key1('turn');
       if (i.take('rack')) this.kit.key1('unload');
@@ -400,7 +305,6 @@ class App {
       this.fx.clear();
       this.camera.moveTo(s.me);
       if (s.over && this.endedOf !== s) this.ended();
-      if (!s.begun && !s.over) this.pages.show('day', s.card());
       return;
     }
     this.fx.take(w, w.events);
@@ -414,14 +318,9 @@ class App {
     const s = this.session;
     this.endedOf = s;
     this.kit.hide();
-    if (s.over === 'cleared') {
-      const key = s.options.theme ?? 'district', best = this.settings.best;
-      if (!best[key] || s.clock < best[key]) best[key] = Math.round(s.clock * 10) / 10;
-      saveSettings(this.settings);
-    }
     if (s.over !== 'dead') this.audio.play('done', { gain: 0.8 });
     const at = s;
-    setTimeout(() => { if (this.session === at) this.pages.show(s.over, s); }, s.over === 'dead' ? 1500 : s.over === 'cleared' ? 1700 : 350);
+    setTimeout(() => { if (this.session === at) this.pages.show(s.over, s); }, s.over === 'dead' ? 1500 : 350);
   }
 
   frame(now) {
@@ -436,7 +335,7 @@ class App {
     const began = performance.now();
     // A fight that is over goes on until its page comes up, so the last to
     // fall is seen to fall.
-    const running = !this.pages.open && s.begun && (!s.over || s.kind !== 'days');
+    const running = !this.pages.open;
     // Steps asked for in the last frame are shown in this one, as far on as
     // that frame was past the last of them.
     const t = running ? clamp(this.owed / DT, 0, 1) : 1;
@@ -472,7 +371,7 @@ class App {
       page: this.pages.name, kit: this.kit.open, kind: s?.kind ?? null, over: s?.over ?? null, steps: w?.steps ?? 0,
       me: me ? { x: me.x, y: me.y, hp: me.hp, state: me.state, stance: me.stance, load: me.load, speed: me.speed, face: me.face } : null,
       gun: gun?.def ?? null, rounds: gun ? loaded(gun) : 0,
-      hostiles: w ? w.people.filter((p) => p.team === 'hostile' && p.state !== 'dead').length : 0, shots: w?.shots ?? 0, edits: w?.vox.edits ?? 0, sounds: this.audio.played, day: s?.day ?? null, floor: s?.floor ?? null, met: s?.met ?? null,
+      hostiles: w ? w.people.filter((p) => p.team === 'hostile' && p.state !== 'dead').length : 0, shots: w?.shots ?? 0, edits: w?.vox.edits ?? 0, sounds: this.audio.played,
       draw: { ...this.renderer?.stats, px: this.camera.px }, frames: this.meter.total,
     };
   }

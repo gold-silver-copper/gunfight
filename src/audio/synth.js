@@ -255,7 +255,6 @@ export function recipes() {
   takes('act.selector', 2, (k) => click(k, [[0, 2900, 0.5]], 0.07));
   takes('act.pin', 2, (k) => click(k, [[0, 3600, 0.6, 0.04], [0.06, 2400, 0.7]], 0.2));
   takes('act.bandage', 2, (k) => { const o = make(0.4); burst(o, k, { lo: 7000, hi: 1500, attack: 0.08, decay: 0.05 }); burst(o, k + 1, { at: 0.2, lo: 5000, hi: 900, attack: 0.03, decay: 0.05, gain: 0.7 }); return level(o, 0.3); });
-  takes('radio', 2, (k) => { const o = make(1.3); burst(o, k, { lo: 3000, hi: 900, attack: 0.02, decay: 0.6, gain: 0.5 }); for (let i = 0; i < 6; i++) tone(o, { at: 0.1 + i * 0.17, from: i % 2 ? 1150 : 870, decay: 0.05, gain: 0.5 }); return level(o, 0.4); });
   takes('beat', 1, () => { const o = make(0.55); tone(o, { from: 74, to: 42, attack: 0.008, decay: 0.06 }); tone(o, { at: 0.2, from: 62, to: 38, attack: 0.008, decay: 0.07, gain: 0.7 }); return level(o, 0.8); });
   takes('done', 1, () => { const o = make(1.1); tone(o, { from: 392, decay: 0.3, attack: 0.01, gain: 0.5 }); tone(o, { at: 0.13, from: 587, decay: 0.42, attack: 0.01, gain: 0.5 }); return level(o, 0.28); });
   for (const [name, vowels] of Object.entries(SHOUTS)) takes(`voice.${name}`, 5, (k) => shout(k, 104 + (Math.floor(k / 53) % 5) * 15, vowels));

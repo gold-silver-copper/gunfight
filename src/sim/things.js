@@ -58,7 +58,6 @@ export function shove(world, t, dx, dy, by = null) {
     if ((place?.at === 'fixture' || place?.at === 'floor') && inside(place.x, place.y)) put(i, { ...place, x: place.x + X, y: place.y + Y });
   }
   for (const f of world.fuel.values()) if (inside(f.x, f.y)) { f.x += X; f.y += Y; }
-  for (const q of world.radio?.points ?? []) if (inside(q[0], q[1])) { q[0] += X; q[1] += Y; }
   // The strain in what is cracked goes along with it.
   const key = (x, y, z) => x + v.nx * (y + v.ny * z), strained = [];
   v.shift(t.x0, t.y0, g, t.x1, t.y1, t.z1, dx, dy, (x, y, z) => {

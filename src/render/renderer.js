@@ -257,7 +257,7 @@ export class Renderer {
       const dead = p.state === 'dead';
       const fade = p === me || this.seeAll || dead ? 1 : p.vis;
       if (fade < 0.05) continue;
-      const more = { alone: dead ? -1 : p === me ? 1 : 0, fade, glow: p.quarry && !dead ? 0.5 : 0, mask: 1 };
+      const more = { alone: dead ? -1 : p === me ? 1 : 0, fade, mask: 1 };
       const now = this.between(p, t);
       person(p, now, this.put, more);
       if (p.held && now.hold && !dead) {

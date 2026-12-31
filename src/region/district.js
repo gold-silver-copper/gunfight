@@ -39,7 +39,7 @@ function build(d) {
   w.items.list.clear();
   w.items.next = 1 + d.n * 10000000;
   for (const i of stores) w.items.admit(i);
-  stock(w, rng, g.holds);
+  stock(w, rng);
   w.peace = ['player', 'others'];
   return w;
 }
@@ -131,7 +131,7 @@ export function elapse(w, seconds) {
   }
   if (gap >= 120) {
     for (const p of w.people) calm(w, p);
-    for (const q of w.squads) Object.assign(q, { news: null, plan: 'calm', calling: null, called: false });
+    for (const q of w.squads) Object.assign(q, { news: null, plan: 'calm' });
   }
   for (const p of w.people) if (p.state === 'dead' && !p.ragdoll) bury(w, p);
 }

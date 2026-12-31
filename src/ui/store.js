@@ -1,10 +1,10 @@
-// What is kept between visits: settings in local storage, journeys and regions in the
+// What is kept between visits: settings in local storage, a region in the
 // browser's own database. A page that may keep nothing still plays.
 
 import { known } from '../data/looks.js';
 
 const NAME = 'gunfight', SHELF = 'saves';
-const DEFAULTS = { volume: 0.8, steady: false, calmAudio: false, contrast: false, uiScale: 1, bindings: {}, seenHelp: false, best: {}, look: {} };
+const DEFAULTS = { volume: 0.8, steady: false, calmAudio: false, contrast: false, uiScale: 1, bindings: {}, seenHelp: false, look: {} };
 
 export function loadSettings() {
   let kept = {};
@@ -51,19 +51,7 @@ async function shelf(mode, work) {
   }
 }
 
-/**
- * Writes a save, keeping the one before it as `${key}.old`. One before it that
- * cannot be opened, as `opens` has it, is set aside under a key of its own.
- */
-export async function put(key, value, opens = () => true) {
-  const old = await get(key);
-  await shelf('readwrite', (s) => {
-    if (old) s.put(old, opens(old) ? `${key}.old` : `${key}.unopened.${Date.now()}`);
-    return s.put(value, key);
-  });
-}
-
-export const get = (key) => shelf('readonly', (s) => s.get(key));
+const get = (key) => shelf('readonly', (s) => s.get(key));
 
 // A death advances the fence against stale tabs but still points to the
 // last whole snapshot until the new one commits.

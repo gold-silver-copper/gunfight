@@ -129,7 +129,7 @@ function holding(p, d) {
     case 'reload': case 'rack': case 'mode': return d?.long ? OPENED : RAISED;
     case 'check': case 'shells': return d?.action === 'break' || d?.action === 'revolver' ? BROKEN : d?.long ? OPENED : RAISED;
     case 'draw': case 'putAway': case 'take': case 'grip': return SLUNG;
-    case 'treat': case 'load': case 'carry': case 'radio': case 'inspect': return LOWERED;
+    case 'treat': case 'load': case 'carry': case 'inspect': return LOWERED;
     default: return p.body.after?.kind === 'cycle' ? CYCLED : AIMED;
   }
 }
@@ -288,7 +288,6 @@ export function pose(world, p, dt = 0) {
       const hurt = parts[Math.max(1, PARTS.indexOf(t.wound?.part))], a = t.t * 9;
       does = [(hurt.a[0] + hurt.b[0]) / 2 + Math.cos(a) * 0.07, (hurt.a[1] + hurt.b[1]) / 2 + Math.sin(a) * 0.07, (hurt.a[2] + hurt.b[2]) / 2 + 0.08];
     } else if (t?.kind === 'load') does = mix(belt, on(0.1, 0.03, 0.02), Math.abs(Math.sin(u * Math.PI)));
-    else if (t?.kind === 'radio') does = [head[0] - s * 0.17 + c * 0.05, head[1] + c * 0.17 + s * 0.05, head[2] - 0.04];
     else if (t?.target) does = [t.target.x, t.target.y, p.z + 1.15];
     else if (t) does = belt;
     if (does) left = mix(support, does, t.kind === 'reload' || t.kind === 'rack' || t.kind === 'mode' ? 1 : busy);

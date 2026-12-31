@@ -6,7 +6,7 @@ import { STORES } from '../sim/body.js';
 import { count } from '../sim/items.js';
 
 /** What the page knows of everyone, and besides that of the player. */
-const SHOWN = ['x', 'y', 'z', 'face', 'aimX', 'aimY', 'state', 'crouch', 'lean', 'vis', 'torch', 'surrendered', 'quarry', 'hold', 'held', 'carry', 'look', 'name', 'kind', 'team'];
+const SHOWN = ['x', 'y', 'z', 'face', 'aimX', 'aimY', 'state', 'crouch', 'lean', 'vis', 'torch', 'surrendered', 'hold', 'held', 'carry', 'look', 'name', 'kind', 'team'];
 const MINE = ['hp', ...STORES, 'deaf', 'load', 'stance', 'speed', 'ears', 'ready', 'quick', 'killedBy'];
 /** The player's own that change in place, so are told every time. */
 const LIVE = ['wounds', 'limbs', 'recoil'];

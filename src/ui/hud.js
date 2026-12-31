@@ -1,4 +1,4 @@
-// What the fight says about itself: the order, the body, the gun, the slots.
+// What the fight says about itself: the body, the gun, the slots.
 
 import { apart } from '../core/math.js';
 import { spec } from '../data/catalogue.js';
@@ -48,8 +48,6 @@ export class Hud {
       this.figure.append(r);
       this.limbs[name] = r;
     }
-    this.left = h('div.line.line-left', { id: 'order' });
-    this.right = h('div.line.line-right', { id: 'where' });
     this.wounds = h('div.wounds', { role: 'status' });
     this.state = h('div.state');
     this.gun = h('div.gun-name');
@@ -61,7 +59,7 @@ export class Hud {
     this.shouts = h('div.shouts', { 'aria-hidden': 'true' });
     this.task = h('div.task', h('i'));
     this.cursor = h('div.cursor', { 'aria-hidden': 'true' }, h('i.n'), h('i.e'), h('i.s'), h('i.w'), h('u'));
-    fill(root, this.left, this.right, h('div.body', this.figure, h('div.vitals', this.wounds, this.state)), h('div.arms', this.gun, this.gunSaid, this.more), this.slots, this.prompt, this.notes, this.shouts, this.task, this.cursor);
+    fill(root, h('div.body', this.figure, h('div.vitals', this.wounds, this.state)), h('div.arms', this.gun, this.gunSaid, this.more), this.slots, this.prompt, this.notes, this.shouts, this.task, this.cursor);
     this.clear();
   }
 
@@ -92,9 +90,7 @@ export class Hud {
   }
 
   update(session, camera, menu) {
-    const w = session.world, me = session.me, lines = session.lines(), now = performance.now();
-    text(this.left, lines.left);
-    text(this.right, lines.right);
+    const w = session.world, me = session.me, now = performance.now();
     const looked = this.bodyMemory && this.bodyMemory.until > now ? this.bodyMemory.wounds : null;
     const wounded = {};
     // Pain is masked by fear right after a hit; as that drains, the hurt limb comes up.
@@ -181,7 +177,7 @@ export class Hud {
     if (door) return `[${k}] DOOR`;
     const own = session.prompt();
     const near = w.people.find((p) => p !== me && (p.state === 'dead' || p.surrendered) && apart(p, me) < 1.4);
-    if (own) return own.replace(/\[(use|call)\]/, (_, id) => `[${keyName(this.input.keys[id])}]`);
+    if (own) return own.replace('[use]', `[${k}]`);
     const grip = session.grips && `[${keyName(this.input.keys.grip)}] ${session.grips}`;
     if (near || w.stores.some((s) => apart(s.place, me) < 1.5)) return [`[${keyName(this.input.keys.kit)}] SEARCH`, grip].filter(Boolean).join('   ');
     return grip;

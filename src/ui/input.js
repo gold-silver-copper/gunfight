@@ -8,8 +8,8 @@ export const ACTIONS = [
   ['throw', 'KeyT', 'toss what is held', 'Fight'], ['melee', 'KeyG', 'swing or shove', 'Fight'], ['kick', 'KeyB', 'kick', 'Fight'], ['torch', 'KeyZ', 'torch', 'Fight'],
   ['slot1', 'Digit1', 'sling 1', 'Hands'], ['slot2', 'Digit2', 'sling 2', 'Hands'], ['slot3', 'Digit3', 'holster', 'Hands'],
   ['quick4', 'Digit4', 'quick slot 4', 'Hands'], ['quick5', 'Digit5', 'quick slot 5', 'Hands'], ['quick6', 'Digit6', 'quick slot 6', 'Hands'], ['quick7', 'Digit7', 'quick slot 7', 'Hands'], ['quick8', 'Digit8', 'quick slot 8', 'Hands'], ['quick9', 'Digit9', 'quick slot 9', 'Hands'], ['quick0', 'Digit0', 'quick slot 0', 'Hands'],
-  ['putAway', 'KeyH', 'put away', 'Hands'], ['inspect', 'KeyU', 'look over yourself', 'Hands'], ['use', 'KeyF', 'take, open, leave', 'Hands'], ['kit', 'Tab', 'kit and search', 'Hands'], ['grip', 'KeyN', 'take hold, let go', 'Hands'], ['call', 'F6', 'call from a field post', 'Hands'],
-  ['pause', 'Escape', 'pause', 'Screen'], ['help', 'F1', 'controls', 'Screen'], ['pace', 'F10', 'what a frame costs', 'Screen'], ['map', 'KeyM', 'map', 'Screen'], ['journal', 'KeyI', 'journal', 'Screen'], ['save', 'F5', 'save the journey', 'Screen'], ['load', 'F9', 'load the journey', 'Screen'],
+  ['putAway', 'KeyH', 'put away', 'Hands'], ['inspect', 'KeyU', 'look over yourself', 'Hands'], ['use', 'KeyF', 'take, open, leave', 'Hands'], ['kit', 'Tab', 'kit and search', 'Hands'], ['grip', 'KeyN', 'take hold, let go', 'Hands'],
+  ['pause', 'Escape', 'pause', 'Screen'], ['help', 'F1', 'controls', 'Screen'], ['pace', 'F10', 'what a frame costs', 'Screen'], ['map', 'KeyM', 'map', 'Screen'],
 ].map(([id, key, name, group]) => ({ id, key, name, group }));
 
 const PAD = { 0: 'vault', 1: 'crouch', 2: 'reload', 3: 'use', 4: 'leanLeft', 5: 'leanRight', 7: 'fire', 8: 'kit', 9: 'pause', 10: 'run', 11: 'kick', 12: 'slot1', 13: 'slot3', 14: 'quick4', 15: 'quick5' };
@@ -63,7 +63,7 @@ export class Input {
     target.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
       if (e.repeat) return void (e.code === 'Tab' && e.preventDefault());
-      if (down(e.code, e) && (e.code !== 'F5' || this.saves()) && (e.code === 'Tab' || e.code.startsWith('F') || e.code === 'Space' || e.ctrlKey)) if (!(e.code === 'Space' && e.target instanceof HTMLButtonElement)) e.preventDefault();
+      if (down(e.code, e) && e.code !== 'F5' && (e.code === 'Tab' || e.code.startsWith('F') || e.code === 'Space' || e.ctrlKey)) if (!(e.code === 'Space' && e.target instanceof HTMLButtonElement)) e.preventDefault();
     });
     target.addEventListener('keyup', (e) => up(e.code));
     target.addEventListener('mousedown', (e) => down(`Mouse${e.button}`, e));
@@ -171,4 +171,4 @@ export class Input {
 
 /** Steps the crouch key is down before that is more than a tap. */
 const HELD = 18;
-const KEPT = new Set(['pause', 'help', 'pace', 'journal', 'save', 'load', 'kit', 'call']);
+const KEPT = new Set(['pause', 'help', 'pace', 'kit']);

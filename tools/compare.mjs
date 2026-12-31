@@ -8,7 +8,7 @@ const [ours, theirs] = process.argv.slice(2).map((f) => (existsSync(f) ? readFil
 const same = (a, b) => b && a.digest === b.digest && a.shots === b.shots && a.hp === b.hp;
 ours.forEach((a, i) => {
   const b = theirs?.[i];
-  console.log(`${(a.theme ?? (a.day ? `day ${a.day}` : 'district')).padEnd(10)} ${a.seed}  ${!b ? '' : same(a, b) ? 'same     ' : 'DIFFERENT'}  worst ${a.stepMs.worst} ms${b ? ` (${b.stepMs.worst})` : ''}  made in ${a.makeMs}${b ? ` (${b.makeMs})` : ''}  quiet ${a.longestQuiet}  ${a.worstWas}`);
+  console.log(`${(a.theme ?? 'district').padEnd(10)} ${a.seed}  ${!b ? '' : same(a, b) ? 'same     ' : 'DIFFERENT'}  worst ${a.stepMs.worst} ms${b ? ` (${b.stepMs.worst})` : ''}  made in ${a.makeMs}${b ? ` (${b.makeMs})` : ''}  quiet ${a.longestQuiet}  ${a.worstWas}`);
 });
 if (theirs) console.log(`${ours.filter((a, i) => same(a, theirs[i])).length} of ${ours.length} fights are the same`);
 const mid = (list, k) => list.map((r) => r.stepMs[k]).sort((a, b) => a - b)[list.length >> 1];

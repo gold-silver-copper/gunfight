@@ -17,7 +17,6 @@ export class Roam {
     this.kind = 'region';
     this.options = { seed };
     this.region = new Region(seed);
-    this.begun = true;
     this.enter(this.region.places.find((d) => holder(d) === 'others').n);
     this.traveller();
   }
@@ -147,10 +146,6 @@ export class Roam {
     return r.time < until ? 'Rest interrupted' : 'Rested four hours';
   }
 
-  lines() {
-    return { left: this.here.name.toUpperCase(), right: `${this.hour}   ${clock(this.clock)}   SEED ${this.options.seed}` };
-  }
-
   walk(road) {
     const p = leave(this.here, this.me, this.world), until = this.region.time + road.seconds;
     this.sleep();
@@ -161,6 +156,7 @@ export class Roam {
     this.world.player = arrive(this.world, p, crossing(this.world, back));
     if (p.state === 'dead') bury(this.world, p);
     this.learn();
+    this.world.say(p, this.here.name.toUpperCase());
   }
 
   step() {

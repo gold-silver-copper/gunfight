@@ -22,9 +22,6 @@ const cabinet = (w, d, h, m, inner) => [[-w, -d, 0, w, d, h, m], [-w + 0.05, -d 
 
 export const PROPS = {
   crate: { size: [1, 1], stores: 'container.crate', boxes: [[-0.45, -0.45, 0, 0.45, 0.45, 0.9, 'plywood'], [-0.39, -0.39, 0.06, 0.39, 0.39, 0.84, 'paper'], [-0.46, -0.46, 0, -0.38, -0.38, 0.93, 'wood'], [0.38, -0.46, 0, 0.46, -0.38, 0.93, 'wood'], [-0.46, 0.38, 0, -0.38, 0.46, 0.93, 'wood'], [0.38, 0.38, 0, 0.46, 0.46, 0.93, 'wood']] },
-  // A set on a table with its rod up: what the enemy calls for help with. `radio` is the set itself.
-  radio: { size: [1.3, 0.8], radio: [-0.36, -0.16, 0.76, 0.36, 0.2, 1.12], boxes: [[-0.6, -0.32, 0.7, 0.6, 0.32, 0.76, 'wood'], ...legs(0.6, 0.32, 0.7, 'wood'), [-0.36, -0.16, 0.76, 0.36, 0.2, 1.12, 'plastic'], [-0.3, -0.19, 0.84, 0.1, -0.16, 1.06, 'screen'], [-0.32, -0.12, 1.12, 0.12, 0.14, 1.16, 'screen'], [0.2, -0.1, 1.12, 0.32, 0.02, 1.2, 'gold case'], [0.18, 0.06, 1.12, 0.34, 0.16, 1.17, 'red steel'], [-0.56, -0.24, 0.76, -0.42, 0.1, 0.84, 'black steel'], [0.42, 0.1, 0.76, 0.47, 0.15, 2.55, 'steel'], [0.3, 0.1, 2.3, 0.59, 0.15, 2.35, 'steel']] },
-  aid_chest: { size: [1.1, 0.7], stores: 'container.cabinet', boxes: [[-0.5, -0.3, 0, 0.5, 0.3, 0.55, 'white steel'], [-0.45, -0.25, 0.05, 0.45, 0.25, 0.5, 'cream cloth'], [-0.2, -0.06, 0.55, 0.2, 0.06, 0.59, 'red cloth'], [-0.06, -0.2, 0.55, 0.06, 0.2, 0.59, 'red cloth']] },
   weapons_crate: { size: [1.5, 0.7], stores: 'container.weapons_crate', boxes: [[-0.7, -0.3, 0, 0.7, 0.3, 0.55, 'olive steel'], [-0.64, -0.25, 0.06, 0.64, 0.25, 0.5, 'plywood'], [-0.5, -0.32, 0.2, -0.4, 0.32, 0.4, 'black steel'], [0.4, -0.32, 0.2, 0.5, 0.32, 0.4, 'black steel']] },
   barrel: { size: [0.7, 0.7], drum: [0.3, 0.9, 'plastic', 'sand'], boxes: [] },
   drum: { size: [0.7, 0.7], drum: [0.3, 0.9, 'red steel', 'fuel'], boxes: [], fuel: [0, 0] },

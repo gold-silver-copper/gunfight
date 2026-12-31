@@ -8,7 +8,6 @@ import { RES, Voxels } from './voxels.js';
 import { Rng, hash } from '../core/rng.js';
 import { ITEMS } from '../data/catalogue.js';
 
-export const FORMAT = 2;
 /** Changes whenever an item is added, dropped or changed. */
 export const CONTENT = hash(...[...ITEMS.values()].map((d) => JSON.stringify(d)));
 
@@ -98,21 +97,6 @@ function unnumber({ playerId, ...world }) {
     else if (rest.in !== undefined) i.place.in = rest.at === 'door' ? world.doors.find((d) => d.id === rest.in) : item(rest.in);
   }
   const { bx, by } = bricksOf(world.vox);
-  for (const p of world.people) {
-    // In a build before this one those who got away were out of the fight for good.
-    if (p.escaped) p.surrendered = true;
-    delete p.escaped;
-  }
   const loosened = new Set(world.loosened.map(([x, y, z]) => (x >> 3) + bx * ((y >> 3) + by * (z >> 3))));
   return { squads: [], ...world, loosened, asking: null, player: person(playerId) };
-}
-
-/** Says why a saved journey cannot be opened, or '' if it can. */
-export function refused(data) {
-  if (!data || typeof data !== 'object') return 'there is no saved journey';
-  if (data.format !== FORMAT) return 'it was saved by another version of the game';
-  if (data.content !== CONTENT) return 'the game\'s items have changed since it was saved';
-  if (!Array.isArray(data.storeys) || data.storeys.length === 0) return 'the save is damaged';
-  if (!(data.day >= 1 && data.day <= 10)) return 'the save is damaged';
-  return '';
 }

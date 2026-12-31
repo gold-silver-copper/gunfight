@@ -1,12 +1,10 @@
-// The pages over the fight: title, the day's card, pause, the ends, settings.
+// The pages over the fight: title, pause, the ends, the map, settings.
 
 import { def } from '../data/catalogue.js';
 import { THEMES } from '../data/themes.js';
 import { BEARDS, DYES, EYES, HAIR, SKINS, STYLES, anyone } from '../data/looks.js';
 import { Rng } from '../core/rng.js';
 import { SKIES } from '../map/ground.js';
-import { DAYS } from '../campaign/journey.js';
-import { ENDINGS, say } from '../modes/days.js';
 import { PRESETS, SANDBOX, clock } from '../modes/quick.js';
 import { h, fill } from './dom.js';
 import { plan, roads } from './plan.js';
@@ -68,17 +66,14 @@ export class Pages {
     return h('button.item', { type: 'button', onclick, 'data-key': more.letter && `Key${more.letter}`, 'data-first': more.first, disabled: more.off, id: more.id }, h('span', label), more.key ?? more.letter ? h('kbd', more.key ?? more.letter) : null, more.note ? h('small', more.note) : null);
   }
 
-  title({ message = '', saved = null } = {}) {
+  title(message = '') {
     const a = this.app;
-    return h('main.title', h('header', h('h1', 'Gunfight'), h('p', 'Ten days. One life. Walls that do not hold.')), message ? h('p.message', { role: 'alert' }, message) : null,
+    return h('main.title', h('header', h('h1', 'Gunfight'), h('p', 'One life. Walls that do not hold.')), message ? h('p.message', { role: 'alert' }, message) : null,
       h('nav', { 'aria-label': 'Menu' },
-        this.item('New journey', () => a.begin('days'), { first: true, id: 'new-journey', note: 'Ten maps, a different road each time' }),
-        saved ? this.item('Continue journey', () => a.loadJourney(), { id: 'continue', note: `Day ${saved.day}, saved ${new Date(saved.at).toLocaleString()}` }) : null,
-        this.item('Quick fight', () => this.show('quick'), { id: 'quick', note: 'A district, and three places that hold it' }),
+        this.item('Quick fight', () => this.show('quick'), { first: true, id: 'quick', note: 'A district full of people. Leave when you like' }),
         a.region ? this.item('Continue region', () => a.loadRegion(), { id: 'continue-region', note: a.region.name + (a.region.over ? ', dead' : '') }) : null,
         this.item('Region', () => a.begin('region'), { id: 'region', note: 'Six districts joined by roads' }),
         this.item('Sandbox', () => this.show('box'), { id: 'sandbox', note: 'Choose the place, the light and the trouble' }),
-        this.item('Practise one day', () => this.show('practice'), { note: 'Any day of a journey, by itself' }),
         this.item('Character', () => this.show('character'), { id: 'character', note: 'Your skin, hair and eyes' }),
         this.item('Settings', () => this.show('settings', 'title')), this.item('Controls', () => this.show('controls', 'title'))));
   }
@@ -130,14 +125,8 @@ export class Pages {
       h('div.portraits', h('figure', portrait(look, 'face')), h('figure.above', portrait(look, 'above'), h('figcaption.quiet', 'In the fight, from above'))),
       h('div', choose('skin', 'Skin', SKINS.map((v, n) => [`tone ${n + 1} of ${SKINS.length}`, v]), 'swatch'), choose('eyes', 'Eyes', Object.entries(EYES), 'swatch'),
         choose('hair', 'Hair colour', [...Object.entries(HAIR), ...Object.entries(DYES)], 'swatch'), choose('style', 'Hair', words(STYLES), 'pick'), choose('beard', 'Beard', words(BEARDS), 'pick'),
-        h('label.field.tick', h('span', 'Someone new each time', h('small', 'Every fight and journey draws a face')), h('input', { type: 'checkbox', id: 'anyone', checked: !settings.look.skin, onchange: (e) => keep(e.target.checked ? {} : look, 'anyone') })))),
+        h('label.field.tick', h('span', 'Someone new each time', h('small', 'Every fight draws a face')), h('input', { type: 'checkbox', id: 'anyone', checked: !settings.look.skin, onchange: (e) => keep(e.target.checked ? {} : look, 'anyone') })))),
     h('div.row', this.item('Surprise me', () => keep(anyone(new Rng(a.freshSeed())), 'surprise'), { id: 'surprise' }), this.item('Back', () => a.toTitle(), { first: true })));
-  }
-
-  practice() {
-    return h('main.sheet', h('h1', 'Practise one day'), h('p.message', { role: 'alert' }), h('p.quiet', 'The day-one kit, nobody following, nothing kept.'),
-      h('label.field', 'Day', h('select', { id: 'day', 'data-first': true }, Array.from({ length: DAYS }, (_, i) => h('option', { value: i + 1 }, i + 1)))), h('label.field', 'Seed', this.seedField()),
-      h('div.row', this.item('Begin', () => this.go((seed) => this.app.begin('days', { seed, practice: +this.root.querySelector('#day').value })), { id: 'begin-practice' }), this.item('Back', () => this.app.toTitle())));
   }
 
   box(message = '') {
@@ -156,30 +145,11 @@ export class Pages {
     h('div.row', this.item('Start', () => this.go((seed) => { s.seed = seed; this.app.begin('sandbox', s); }), { id: 'start-sandbox', first: true }), this.item('Back', () => this.app.toTitle())));
   }
 
-  day(card) {
-    const a = this.app;
-    const strip = h('ol.way', { 'aria-label': 'The way' }, card.days.map((d, i) => {
-      const l = card.log.find((q) => q.day === i + 1);
-      return h(`li.r-${d.region}${i + 1 === card.day ? '.now' : ''}${i + 1 < card.day ? '.past' : ''}`, { title: i + 1 <= card.day ? d.title : '' }, h('b', i + 1), l && l.left > 0 ? h('i', { 'aria-label': `${l.left} left standing` }, '\u2022'.repeat(Math.min(6, l.left))) : null);
-    }));
-    return h('main.card', h('div.card-text',
-      h('p.over', card.practice ? `Practice, day ${card.day}` : `Day ${card.day} of ${card.of}`, card.column ? ', after the column' : ''), h('h1', card.place),
-      h('p.order', card.order), h('p.brief', card.brief), card.news.map((l) => h('p.line2', l)),
-      h('dl', h('dt', 'The light'), h('dd', card.sky), h('dt', 'The ground'), h('dd', card.leaves), h('dt', 'You'), h('dd', card.condition), h('dt', 'In hand'), h('dd', card.hand), h('dt', 'Carried'), h('dd', `${card.rounds} rounds in all; ${card.dressings.length > 0 ? card.dressings.join(', ').toLowerCase() : 'no dressings'}`),
-        !card.practice && card.coming > 0 ? [h('dt', 'Behind you'), h('dd', say(card.coming))] : null),
-      card.post ? h('p.quiet', 'There is a field post near where you come in. A call from it is heard by everyone.') : null,
-      h('div.row', this.item('Go', () => a.beginDay(), { first: true, id: 'go', key: 'Enter' }), card.canRest ? this.item('Rest', () => a.rest(), { id: 'rest', letter: 'H', note: '30 hit points for 40% of a medkit' }) : null,
-        card.choice ? this.item(card.column ? 'Take the garrison\'s road' : 'Follow the column instead', () => a.otherRoad(), { id: 'other-road', letter: 'C', note: card.column ? 'More people, and full supply posts' : 'Half the people, and stripped supply posts' }) : null,
-        this.item('Title', () => a.toTitle(), { letter: 'M' }))),
-    h('div.card-map', plan(a.session, card.leaves), strip, h('p.quiet', `${cap(card.out)}, on day ten. Journey ${card.seed}`)));
-  }
-
   pause(session) {
     const a = this.app;
     return h('main.sheet', h('h1', 'Paused'), h('nav', this.item('Resume', () => a.resume(), { first: true, id: 'resume' }),
-      session.kind === 'days' && !session.practice ? this.item('Save the journey', () => a.saveJourney(), { id: 'save', key: keyName(a.input.keys.save) }) : null,
-      this.item(session.kind === 'days' ? 'Start this journey again' : 'Start again', () => a.replay()), this.item('Settings', () => this.show('settings', 'pause', session)), this.item('Controls', () => this.show('controls', 'pause', session)),
-      this.item(session.kind === 'days' && !session.practice ? 'Leave for the title' : 'Title', () => a.toTitle(), { note: session.kind === 'days' && !session.practice ? 'What is not saved is lost' : null })));
+      session.chart ? null : this.item('Start again', () => a.replay()), this.item('Settings', () => this.show('settings', 'pause', session)), this.item('Controls', () => this.show('controls', 'pause', session)),
+      this.item('Title', () => a.toTitle())), h('p.quiet', `Seed ${session.options.seed}`));
   }
 
   dead(session) {
@@ -187,30 +157,19 @@ export class Pages {
     const by = k.by && w.person(k.by), gun = k.gun ? def(k.gun).name : null;
     const how = by && by !== me ? `${by.name ? cap(by.name) : `A ${by.kind.replace('_', ' ')}`} with ${gun ? `a ${gun}` : k.cause}${k.far > 1 ? `, from ${Math.round(k.far)} metres` : ''}` : cap(k.cause ?? 'blood loss');
     const places = [...new Set(me.wounds.filter((q) => q.damage > 2).map((q) => q.part.replace(/[LR]$/, '').replace(/([A-Z])/g, ' $1').toLowerCase()))];
-    const days = session.kind === 'days';
-    // A journey kept already ended by an older build has no last fight to show.
     const { figure = null, play = null } = session.replay ? replay(session, a.settings.steady) : {};
     this.playReplay = play;
-    return h('main.sheet.end', h('h1', days ? `Dead on day ${session.day}` : 'Dead'), h('p.order', how), figure, places.length > 0 ? h('p', `Hit in the ${places.join(', ')}.`) : null,
-      days ? h('p', `${say(session.day - 1)[0].toUpperCase()}${say(session.day - 1).slice(1)} ${session.day === 2 ? 'day' : 'days'} behind you, ${clock(session.clock)} on your feet.`) : h('p', `Alive for ${clock(session.clock)}.`),
+    return h('main.sheet.end', h('h1', 'Dead'), h('p.order', how), figure, places.length > 0 ? h('p', `Hit in the ${places.join(', ')}.`) : null,
+      h('p', `Alive for ${clock(session.clock)}.`),
       h('p.quiet.tip', tip(a.input.keys)),
       session.chart && a.regionError ? h('p.message', a.regionError) : null,
-      h('div.row', session.chart ? this.item('New person', () => a.another(), { first: true, id: 'another', letter: 'R' }) : this.item(days ? 'Again, from day one' : 'Again', () => a.replay(), { first: true, id: 'again', letter: 'R' }), this.item(days ? 'New journey' : 'New seed', () => a.reroll(), { letter: 'N' }), a.hasSave && days && !session.practice ? this.item('Load the journey', () => a.loadJourney(), { key: keyName(a.input.keys.load) }) : null, this.item('Title', () => a.toTitle(), { letter: 'M' })));
+      h('div.row', session.chart ? this.item('New person', () => a.another(), { first: true, id: 'another', letter: 'R' }) : this.item('Again', () => a.replay(), { first: true, id: 'again', letter: 'R' }), session.chart ? null : this.item('New seed', () => a.reroll(), { letter: 'N' }), this.item('Title', () => a.toTitle(), { letter: 'M' })));
   }
 
-  cleared(session) {
-    const a = this.app, best = a.settings.best[session.options.theme ?? 'district'];
-    const down = session.world.people.filter((p) => p.team === 'hostile' && p.surrendered && p.state !== 'dead').length;
-    return h('main.sheet.end', h('h1', 'Cleared'), h('p.order', clock(session.clock)), best ? h('p', `Best here: ${clock(best)}`) : null, down > 0 ? h('p', `${cap(say(down))} gave up and lived.`) : null,
-      h('div.row', this.item('Again', () => a.replay(), { first: true, id: 'again', letter: 'R' }), this.item('New seed', () => a.reroll(), { letter: 'N' }), this.item('Title', () => a.toTitle(), { letter: 'M' })));
-  }
-
-  out(session) {
-    const a = this.app, j = session, [name, words] = ENDINGS[j.ending];
-    const total = (k) => j.log.reduce((n, l) => n + l[k], 0);
-    return h('main.sheet.end.wide', h('h1', name), h('p.order', words), h('table', h('thead', h('tr', ['Day', 'Where', 'Time', 'Down', 'Left'].map((t) => h('th', t)))), h('tbody', j.log.map((l) => h('tr', h('td', l.day), h('td', l.title), h('td', clock(l.seconds)), h('td', l.down), h('td', l.left))))),
-      h('p', `${clock(j.clock)} in all. ${total('down')} down, ${total('left')} left standing. Posts answered: ${j.posts.saved}.`),
-      h('div.row', this.item(j.practice ? 'New seed' : 'New journey', () => a.reroll(), { first: true, letter: 'N' }), this.item('The same again', () => a.replay(), { letter: 'R' }), this.item('Title', () => a.toTitle(), { letter: 'M' })));
+  left(session) {
+    const a = this.app;
+    return h('main.sheet.end', h('h1', 'Out'), h('p.order', `Alive after ${clock(session.clock)}.`),
+      h('div.row', this.item('New seed', () => a.reroll(), { first: true, letter: 'N' }), this.item('Again', () => a.replay(), { id: 'again', letter: 'R' }), this.item('Title', () => a.toTitle(), { letter: 'M' })));
   }
 
   settings(back, ...rest) {
@@ -240,19 +199,12 @@ export class Pages {
       h('div.row', this.item('Back', () => (back === 'title' ? this.app.toTitle() : back === 'close' ? this.app.resume() : this.show(back, ...rest)), { first: true }), this.item('Reset keys', () => { input.reset(); this.app.applySettings(); this.show('controls', back, ...rest); })));
   }
 
-  /** The ground, where the player is on it, and what is to be taken. */
+  /** The ground, where the player is on it, and the ways out. */
   map(session) {
-    const left = (session.holds ?? []).filter((q) => !q.taken).map((q) => q.title);
-    return h('main.sheet.wide', h('h1', session.chart ? session.chart.names[session.chart.here] : 'Map'), plan(session, left.length > 0 ? `To be taken: ${left.join(', ')}` : 'You are marked on it'),
-      session.chart ? roads(session.chart) : null,
-      session.chart ? this.item(`${session.hour}   Rest four hours`, () => this.app.waitHere(), { id: 'rest-here', off: !session.canRest, note: !session.canRest ? 'Not safe here' : session.bleeding ? 'You could bleed out' : 'Until trouble comes' }) : null,
-      left.length > 0 ? h('p.quiet', `${session.radio ? 'Their radio calls squads in and sends them faster: take the post, or break the set.' : 'Their radio is dead: each squad is on its own.'} The armoury has their best guns. The aid post has kits. Whichever you leave till last, you will have to keep.`) : null,
+    const { chart } = session;
+    return h('main.sheet.wide', h('h1', chart ? chart.names[chart.here] : 'Map'), plan(session), chart ? roads(chart) : null,
+      chart ? this.item(`${session.hour}   Rest four hours`, () => this.app.waitHere(), { id: 'rest-here', off: !session.canRest, note: !session.canRest ? 'Not safe here' : session.bleeding ? 'You could bleed out' : 'Until trouble comes' }) : null,
       h('div.row', this.item('Back', () => this.app.resume(), { first: true, key: keyName(this.app.input.keys.map) })));
-  }
-
-  journal(session) {
-    const rows = session.log ?? [];
-    return h('main.sheet', h('h1', 'Journal'), rows.length === 0 ? h('p.quiet', 'Nothing written yet.') : rows.map((l) => h('p', h('b', `Day ${l.day}. ${l.title}. `), `${cap(say(l.down))} down, ${say(l.left)} left standing, ${clock(l.seconds)}.`)), h('div.row', this.item('Back', () => this.app.resume(), { first: true })));
   }
 
   wait(words) {

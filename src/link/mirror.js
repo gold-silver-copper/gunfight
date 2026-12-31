@@ -16,16 +16,8 @@ export class Mirror {
     return this.world.player;
   }
 
-  lines() {
-    return this.said.lines;
-  }
-
   prompt() {
     return this.said.prompt;
-  }
-
-  card() {
-    return this.said.card;
   }
 
   /** Comes to a ground: the one it opens on, or another. */

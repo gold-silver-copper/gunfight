@@ -1,9 +1,7 @@
 // Plays a session and tells the page of it. It runs in a worker, so a slow
 // step holds up no frame; the same host can run in the page for the tests.
 
-import { keepJourney, openJourney } from '../campaign/keep.js';
 import { adopt, lead } from '../modes/auto.js';
-import { Days } from '../modes/days.js';
 import { QuickFight, Sandbox } from '../modes/quick.js';
 import { Roam } from '../region/play.js';
 import { explode } from '../sim/blasts.js';
@@ -15,7 +13,7 @@ import { LastFight } from './death.js';
 import { resumeRegion, saveRegion } from './region.js';
 import { Teller } from './tell.js';
 
-const SESSIONS = { region: (o) => new Roam(o), quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o), days: ({ seed, ...o }) => new Days(seed, o) };
+const SESSIONS = { region: (o) => new Roam(o), quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o) };
 /** Steps of the fight played to nobody. */
 const REHEARSAL = 900;
 
@@ -60,11 +58,6 @@ export class Host {
     return this.take(SESSIONS[kind](options));
   }
 
-  open({ data, look = null }) {
-    this.look = look;
-    return this.take(openJourney(data));
-  }
-
   take(session) {
     this.session = session;
     return this.arrive();
@@ -81,13 +74,12 @@ export class Host {
   }
 
   /** What the page is told after a step, or after anything that may change something. */
-  tell(whole = !this.session.begun) {
-    const s = this.session, { over, begun, clock, floor, met, ending } = s;
-    const facts = { over, begun, clock, floor, met, ending, holds: s.g.holds?.map(({ title, hold: { role, x, y, taken } }) => ({ title, role, x, y, taken })), radio: !!s.world.radio?.on, dark: hidden(s.world, s.me), grips: grips(s.world, s.me) };
+  tell(whole = false) {
+    const s = this.session, { over, clock } = s;
+    const facts = { over, clock, dark: hidden(s.world, s.me), grips: grips(s.world, s.me) };
     if (s.chart) Object.assign(facts, { chart: s.chart, canRest: s.canRest, hour: s.hour, bleeding: s.me.wounds.some((q) => q.open && !q.tied) });
-    if (whole) Object.assign(facts, { kind: s.kind, options: s.options, short: s.short, day: s.day, practice: s.practice, seed: s.seed, today: s.today && { building: s.today.building }, g: places(s.g) });
-    if (whole || over) Object.assign(facts, { log: s.log, posts: s.posts });
-    return { said: { facts, lines: s.lines(), prompt: s.prompt(), card: s.card && !begun ? s.card() : null }, news: this.teller.tell() };
+    if (whole) Object.assign(facts, { kind: s.kind, options: s.options, short: s.short, g: { gates: s.g.gates?.map(({ x, y }) => ({ x, y })) } });
+    return { said: { facts, prompt: s.prompt() }, news: this.teller.tell() };
   }
 
   /** Plays a step for each intent, and tells of each. */
@@ -107,7 +99,7 @@ export class Host {
         this.fight = null;
       }
       news.push({ ...update, cost });
-      if (s.world !== w || (s.over && s.kind === 'days')) break;
+      if (s.world !== w) break;
     }
     return { news };
   }
@@ -134,31 +126,6 @@ export class Host {
   another() {
     this.session.another();
     return this.arrive();
-  }
-
-  beginDay() {
-    this.session.begin();
-    return { news: [this.tell()] };
-  }
-
-  rest() {
-    this.session.rest();
-    return { news: [this.tell()] };
-  }
-
-  otherRoad() {
-    this.session.otherRoad();
-    return this.arrive();
-  }
-
-  call() {
-    this.session.call();
-  }
-
-  /** The journey to keep. One that is over is not kept: it may have ended since the page asked. */
-  keep() {
-    if (this.session.over) throw new Error('the journey is over');
-    return { data: keepJourney(this.session) };
   }
 
   leave() {
@@ -191,9 +158,6 @@ export class Host {
     return this.practice !== null;
   }
 }
-
-/** What the page's map of a ground marks. */
-const places = ({ search, arrived, exit, on, back, post, gates }) => ({ search, arrived, exit, on, back, post, gates: gates?.map(({ x, y }) => ({ x, y })) });
 
 /** The buffers in an answer that are its own, to hand over and not copy. */
 function handed(out) {

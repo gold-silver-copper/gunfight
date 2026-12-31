@@ -25,8 +25,6 @@ export const use = (p, limb) => 1 - clamp(p.limbs[limb], 0, 1);
 export const legs = (p) => Math.min(use(p, 'legL'), use(p, 'legR'));
 export const arms = (p) => clamp(p.limbs.armL + p.limbs.armR, 0, 1);
 
-/** People kept by an earlier build know nothing of exhaustion. */
-const tiredness = (p) => p.tired ?? 0;
 export const fear = (p) => p.suppressed / TERROR;
 /** Pain as it is felt: fear masks it, so it comes when the fight is over. */
 export const felt = (p) => p.shock * (1 - fear(p));
@@ -35,7 +33,7 @@ export const strain = (p) => fear(p) + felt(p);
 
 /** The stores after `dt` seconds in which nothing happens, however many. */
 export function after(p, dt) {
-  const was = tiredness(p), tired = was * Math.exp(-dt / REST_S), room = lerp(0.3, 1, use(p, 'lung')) * (1 - WINDED * tired);
+  const was = p.tired, tired = was * Math.exp(-dt / REST_S), room = lerp(0.3, 1, use(p, 'lung')) * (1 - WINDED * tired);
   return {
     suppressed: Math.max(0, p.suppressed - CALMS * dt),
     // Breath comes back the faster the more they have rested meanwhile.
@@ -61,11 +59,11 @@ export function frighten(p, much) {
 /** Hit points lost, to a blow or to bleeding, hurt and tire. */
 export function ache(p, points) {
   p.shock = Math.min(1, p.shock + points / 120);
-  p.tired = Math.min(1, tiredness(p) + points / 500);
+  p.tired = Math.min(1, p.tired + points / 500);
 }
 
 /** How fast the legs go, against a whole and rested pair with nothing to carry. */
-export const swiftness = (p) => lerp(0.45, 1, legs(p)) * clamp(1.08 - p.load / 90, 0.45, 1) * (1 + 0.1 * fear(p) - 0.15 * felt(p) - 0.15 * tiredness(p));
+export const swiftness = (p) => lerp(0.45, 1, legs(p)) * clamp(1.08 - p.load / 90, 0.45, 1) * (1 + 0.1 * fear(p) - 0.15 * felt(p) - 0.15 * p.tired);
 
 /** The most one person with two good arms can shift along the ground (kg). */
 export const STRONG = 700;
@@ -74,7 +72,7 @@ export const heave = (p, kg) => 0.45 * clamp(1 - kg / (STRONG * (1 - 0.6 * arms(
 export const strive = (kg) => 0.15 + kg / STRONG;
 
 /** How much longer than whole hands these take over anything. */
-export const slowness = (p) => 1 + 0.75 * arms(p) + 0.3 * felt(p) + 0.2 * tiredness(p);
+export const slowness = (p) => 1 + 0.75 * arms(p) + 0.3 * felt(p) + 0.2 * p.tired;
 
 /** How much more the hands wander for blood lost and breath spent. */
 export function unsteady(p) {

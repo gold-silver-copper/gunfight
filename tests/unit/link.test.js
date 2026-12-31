@@ -64,7 +64,6 @@ test('the page keeps step with a fight: people, things, doors and matter', () =>
       go(ask, m, { watched: true });
       if (k % 150 === 0 || k === 310) alike(m, host.session.world, `${theme}, step ${k}`);
     }
-    assert.deepEqual(m.lines(), host.session.lines());
   }
 });
 
@@ -103,33 +102,3 @@ test('things are moved, split and refused by number', () => {
   alike(m, w, 'after moving things');
 });
 
-test('a journey is begun, kept, opened and climbed through the link', () => {
-  const { host, ask } = link();
-  let practice = 1, m;
-  for (let seed = 1; ; seed++) {
-    m = new Mirror(ask('begin', { kind: 'days', options: { seed, practice } }));
-    const n = host.session.road.days.findIndex((d) => d.building);
-    if (n < 0) continue;
-    practice = n + 1;
-    m = new Mirror(ask('begin', { kind: 'days', options: { seed, practice } }));
-    break;
-  }
-  assert.equal(m.begun, false);
-  assert.ok(m.card().place);
-  for (const n of ask('beginDay').news) m.take(n);
-  assert.equal(m.begun, true);
-  go(ask, m);
-  const { data } = ask('keep');
-  // Dead since the page last heard: there is nothing to keep over a good save.
-  host.session.over = 'dead';
-  assert.throws(() => ask('keep'), /over/);
-  const again = new Mirror(ask('open', { data }));
-  alike(again, host.session.world, 'opened again');
-  const s = host.session, was = again.world;
-  s.me.x = s.g.on.x;
-  s.me.y = s.g.on.y;
-  go(ask, again, { intent: { act: { do: 'interact' } } });
-  assert.notEqual(again.world, was);
-  assert.equal(again.floor, 1);
-  alike(again, host.session.world, 'a storey up');
-});

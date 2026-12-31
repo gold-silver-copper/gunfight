@@ -53,7 +53,7 @@ export function openRegion(data, grounds, died = false) {
     const { vox, ground, roof } = part;
     Object.assign(d.kept, { vox, ground, roof });
   }
-  const s = Object.assign(Object.create(Roam.prototype), { kind: 'region', begun: true, options, chart, born, over, region, here: region.places[here] });
+  const s = Object.assign(Object.create(Roam.prototype), { kind: 'region', options, chart, born, over, region, here: region.places[here] });
   const w = unpack(restore(s.here.kept));
   if (!w.player || (w.player.state === 'dead') !== (over === 'dead')) throw new Error('the saved person is missing or damaged');
   delete s.here.kept;

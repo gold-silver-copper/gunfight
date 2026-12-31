@@ -15,7 +15,6 @@ import { open, shut } from '../../src/region/matter.js';
 import { LIMIT, settle } from '../../src/region/settle.js';
 import { CRACK, Voxels } from '../../src/sim/voxels.js';
 import { explode } from '../../src/sim/blasts.js';
-import { rouse } from '../../src/sim/squads.js';
 import { pack, unpack } from '../../src/sim/save.js';
 import { die } from '../../src/sim/health.js';
 import { combine, dropAt, wear } from '../../src/sim/items.js';
@@ -29,7 +28,7 @@ test('a district wakes as it slept, with the dead, their things and a breach', (
   const [p, q] = w.people;
   q.mind.grudges = new Set([p.id]);
   q.name = 'Hazel';
-  q.task = { kind: 'radio', t: 0.5, time: 2 };
+  q.task = { kind: 'inspect', t: 0.5, time: 2 };
   q.lean = 1;
   q.mind.foe = { id: p.id, at: 0 };
   die(w, p);
@@ -317,16 +316,6 @@ test('the sign warns of fatal bleeding before leaving', () => {
   assert.match(s.prompt(), /BLEED OUT/);
   s.walk(s.at());
   assert.equal(s.me.state, 'dead');
-});
-
-test('the orders of a captured post go only to its new band', () => {
-  const w = { squads: ['hostile', 'yellow'].map((team) => ({ of: [team], reach: 10 })), time: 0, person: (team) => ({ team }), holder: 'yellow' };
-  rouse(w, { x: 2, y: 3 });
-  assert.equal(w.squads[0].reach, 10);
-  assert.equal(w.squads[1].reach, Infinity);
-  delete w.holder;
-  rouse(w, { x: 2, y: 3 });
-  assert.equal(w.squads[0].reach, Infinity);
 });
 
 test('a small friendly party brings stores and news home without changing either garrison', () => {

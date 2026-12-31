@@ -1,4 +1,4 @@
-// The ground from above, small: for a day's card, and for the map.
+// The ground from above, small, for the map.
 
 import { GROUND_COLOURS } from '../sim/materials.js';
 import { LOW, SHUT } from '../sim/nav.js';
@@ -21,37 +21,16 @@ export function ground(c, w, left, top, scale) {
   x.putImageData(img, 0, 0);
 }
 
-export function plan({ g, world: w, today, holds = [], begun, me }, leaves) {
-  const c = h('canvas.ground', { width: Math.round(w.w * K), height: Math.round(w.h * K), role: 'img', 'aria-label': `The ground from above. ${leaves}.` });
+export function plan({ g, world: w, me }) {
+  const c = h('canvas.ground', { width: Math.round(w.w * K), height: Math.round(w.h * K), role: 'img', 'aria-label': 'The ground from above. You are marked on it, and the ways out.' });
   ground(c, w, 0, w.h, K);
   const x = c.getContext('2d');
   const disc = (q, colour, r) => { x.fillStyle = colour; x.beginPath(); x.arc(q.x * K, (w.h - q.y) * K, r, 0, 7); x.fill(); };
-  const dot = (q, colour, r = 7) => { disc(q, '#14181a', r + 3); disc(q, colour, r); };
-  if (g.search) {
-    const { x0, y0, x1, y1 } = g.search;
-    x.strokeStyle = '#e0b13e'; x.lineWidth = 5; x.setLineDash([14, 9]);
-    x.strokeRect(x0 * K, (w.h - y1) * K, (x1 - x0) * K, (y1 - y0) * K);
-  }
-  if (g.arrived) {
-    dot(g.arrived, '#7cc4d8');
-    dot(today.building ? g.on ?? g.back : g.exit, '#8fd07a');
-  }
-  for (const q of g.gates ?? []) dot(q, '#e0b13e', 9);
-  if (g.post) dot(g.post, '#d9a441', 4);
-  x.font = '600 17px sans-serif';
-  x.textAlign = 'center';
-  for (const q of holds) {
-    dot(q, q.taken ? '#7e8a84' : '#e0b13e');
-    x.lineWidth = 5; x.strokeStyle = '#14181a'; x.fillStyle = q.taken ? '#aab4ae' : '#f4e6bd';
-    const words = q.taken ? `${q.title}, taken` : q.title, at = [q.x * K, (w.h - q.y) * K - 16];
-    x.strokeText(words, ...at); x.fillText(words, ...at);
-  }
-  if (begun && me) {
-    // The player, pointing the way they face.
-    const point = (a, r) => [me.x * K + Math.cos(me.face + a) * r, (w.h - me.y) * K - Math.sin(me.face + a) * r];
-    x.beginPath(); x.moveTo(...point(0, 13)); x.lineTo(...point(2.5, 10)); x.lineTo(...point(-2.5, 10)); x.closePath();
-    x.lineWidth = 4; x.strokeStyle = '#14181a'; x.stroke(); x.fillStyle = '#7cc4d8'; x.fill();
-  }
+  for (const q of g.gates ?? []) { disc(q, '#14181a', 12); disc(q, '#e0b13e', 9); }
+  // The player, pointing the way they face.
+  const point = (a, r) => [me.x * K + Math.cos(me.face + a) * r, (w.h - me.y) * K - Math.sin(me.face + a) * r];
+  x.beginPath(); x.moveTo(...point(0, 13)); x.lineTo(...point(2.5, 10)); x.lineTo(...point(-2.5, 10)); x.closePath();
+  x.lineWidth = 4; x.strokeStyle = '#14181a'; x.stroke(); x.fillStyle = '#7cc4d8'; x.fill();
   return c;
 }
 

@@ -117,17 +117,12 @@ test('exhaustion outlasts breath, and leaves less of it', () => {
 
 test('whatever happens to a body, it stays a body', () => {
   const rng = new Rng(7);
-  // The first knows nothing of exhaustion, as those in older saves do not.
-  const { tired, ...old } = body();
-  assert.equal(tired, 0);
-  for (const p of [old, body({ load: 80 })]) for (let n = 0; n < 5000; n++) {
+  for (const p of [body(), body({ load: 80 })]) for (let n = 0; n < 5000; n++) {
     const roll = rng.next();
     if (roll < 0.2) frighten(p, rng.range(0, 3));
     else if (roll < 0.4) ache(p, rng.range(0, 60));
     else if (roll < 0.45) p.limbs[rng.pick(Object.keys(p.limbs))] = rng.next();
     else live(p, rng.pick([0, 1 / 60, 1, 1e4, 1e9]), rng.chance(0.5));
-    // Not written until something happens to it.
-    p.tired ??= 0;
     assert.ok(STORES.every((k) => p[k] >= 0 && p[k] <= (k === 'suppressed' ? TERROR : 1)), JSON.stringify(stores(p)));
     assert.ok(strain(p) >= 0 && strain(p) <= 1 + 1e-9 && swiftness(p) > 0 && slowness(p) >= 1 && unsteady(p) >= 1, JSON.stringify(stores(p)));
   }

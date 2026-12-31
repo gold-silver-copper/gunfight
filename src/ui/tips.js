@@ -9,8 +9,6 @@ const TIPS = [
   (k) => `Kick a door with ${k('kick')} and it staggers whoever is behind it.`,
   (k) => `Hold a grenade at a shut door and press ${k('use')}: it goes off for whoever opens it, and that may be you.`,
   (k) => `Creep with ${k('creep')} through a door and it hardly makes a sound.`,
-  () => 'When one of them shouts that he is calling it in, he needs two and a half seconds. Hit him and that call is over.',
-  () => 'Shoot their radio to pieces and no squad can call for another.',
   () => 'Drywall, board and timber stop eyes and not bullets. That goes for both sides.',
   () => 'A gun racked close by is a shotgun, and whoever holds it has seen you. Get out of his sight: from near by one blast kills.',
   () => 'If you hear "Breaching!", get away from the thin walls.',
@@ -30,7 +28,6 @@ const TIPS = [
   (k) => `${k('dropReload')} drops the old magazine and reloads faster. You leave its rounds behind.`,
   (k) => `Press ${k('check')} to feel what is left in your gun, and ${k('inspect')} to look over your wounds.`,
   () => 'A leg shot brings anyone to a knee. A near blast puts them flat.',
-  () => 'After the last building is taken there are a few quiet seconds. Dress your wounds, open the crates, pick your corner.',
 ];
 
 /** One of them, another each time. */

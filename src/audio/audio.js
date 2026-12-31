@@ -190,7 +190,6 @@ export class Audio {
       case 'down': play('voice.pain', { gain: 1.6 }); break;
       case 'died': play('voice.death', { gain: 1.4 }); play('thump', { late: 0.35 }); break;
       case 'vault': play('cloth', { gain: 3 }); break;
-      case 'radio': play('radio', { gain: 2 }); break;
       default:
     }
   }

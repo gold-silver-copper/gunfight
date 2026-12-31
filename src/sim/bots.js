@@ -82,7 +82,6 @@ function mind(world, p, m) {
   const pinned = p.suppressed > 0.1;
   if (p.state === 'down') return crawl(world, p, m);
   if (m.foe && restless(world, p, m)) return;
-  if (p.task?.kind === 'radio' && m.foe) return callIn(world, p, m);
   if (m.order?.do === 'fall' && m.foe) return withdraw(world, p, m, m.order);
   if (m.foe && (!armed || shaken || (pinned && m.plan !== 'peek') || p.task?.kind === 'treat')) return fallBack(world, p, m, pinned);
   if (m.foe?.seen) return fight(world, p, m);
@@ -569,15 +568,6 @@ function breach(world, p, m, o) {
   return o.do === 'breach';
 }
 
-/** Calls for others from behind whatever there is, gun down, saying so first. */
-function callIn(world, p, m) {
-  const o = m.order;
-  m.plan = 'call';
-  if (o && !o.said) o.said = shout(world, p, 'call', null, true);
-  face(p, m.foe.x, m.foe.y);
-  p.intent.stance = getAway(world, p, m, 'run') ? 'crouch' : 'stand';
-}
-
 /** Does a squad's bidding toward a foe out of sight. Returns whether there was any. */
 function obey(world, p, m, o, d) {
   const f = m.foe, i = p.intent;
@@ -995,7 +985,7 @@ function go(world, p, m, x, y, pace, shun = null) {
   if (!m.foe) face(p, p.x + dx * 6, p.y + dy * 6);
   for (let d = 0.2; d < 0.65; d += 0.15) if (world.nav.fineAt(p.x + dx * d, p.y + dy * d) === LOW) i.vault = true;
   // A shut leaf in the way is pushed, or kicked in a fight.
-  if (m.foe && pace === 'run' && p.task?.kind !== 'radio') {
+  if (m.foe && pace === 'run') {
     for (const d of world.doors) {
       if (d.gone || Math.abs(d.swing) > 0.5) continue;
       const { x: mx, y: my } = along(d, 0.5), far = Math.hypot(mx - p.x, my - p.y);
@@ -1009,7 +999,7 @@ function go(world, p, m, x, y, pace, shun = null) {
 
 const WORDS = {
   spotted: ['Contact!', 'There!', 'I see one!'], underFire: ['Taking fire!', 'I\'m hit!'], flanking: ['Going round!', 'On the flank!'], reloading: ['Reloading!'],
-  manDown: ['Man down!'], fragOut: ['Frag out!'], breach: ['Breaching!', 'Through the wall!'], call: ['Calling it in!', 'Get us some help!'], grenade: ['Grenade!'],
+  manDown: ['Man down!'], fragOut: ['Frag out!'], breach: ['Breaching!', 'Through the wall!'], grenade: ['Grenade!'],
 };
 
 /** A shout: a real sound that friends and the player hear by the same rule. Returns whether there was breath for it. */
