@@ -79,7 +79,8 @@ export function hitDoor(world, d, i, k, energy, by = null) {
   for (let r = 0; r < 14 && left > 1; r++) {
     for (let dk = -r; dk <= r && left > 1; dk++) {
       for (let di = -r; di <= r && left > 1; di++) {
-        if (Math.max(Math.abs(di), Math.abs(dk)) !== r || di * di + dk * dk > r * r + 1) continue;
+        // Ring by ring, so that nothing within reach is passed over.
+        if (Math.round(Math.hypot(di, dk)) !== r) continue;
         const a = i + di, b = k + dk;
         if (a < 0 || b < 0 || a >= d.w || b >= d.h) continue;
         const c = a + d.w * b;
