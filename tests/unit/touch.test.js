@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { World } from '../../src/sim/world.js';
+import { apart } from '../../src/core/math.js';
 import { explode } from '../../src/sim/blasts.js';
+import { hurt } from '../../src/sim/health.js';
 import { hold } from '../../src/sim/items.js';
 import { launch } from '../../src/sim/rounds.js';
 import { MAT } from '../../src/sim/materials.js';
@@ -90,4 +92,70 @@ test('the crouch key: a tap to a knee and up, held to lie down and to get up', (
   press('Space', 'vault');
   const up = i.intent(last, { x: 0, y: 0 });
   assert.ok(up.stance === 'stand' && !up.vault);
+});
+
+/** Someone shot dead, and lying still. */
+function corpse(w, x, y) {
+  const o = w.add({ team: 'hostile', x, y });
+  hurt(w, o, { damage: 1000, part: 'torso', dx: 1, dy: 0 });
+  run(w, 3);
+  return o;
+}
+const grip = (w, p) => { p.intent.act = { do: 'grip' }; run(w, 0.7); };
+
+test('a body is dragged round a corner with both hands, bleeds on the way, and lies where it is let go', () => {
+  const { w, me } = field((q) => q.vox.box(10, 0, 0, 16, 9, 2.7, MAT.concrete));
+  const o = corpse(w, 12, 9.7), gun = w.items.make('gun.maple_m4');
+  hold(w, me, gun);
+  Object.assign(me, { x: o.x - 1, y: 9.7, face: 0 });
+  grip(w, me);
+  assert.equal(me.grip?.body, o.id);
+  assert.equal(me.hands, null, 'the gun is still in hand');
+  const marks = w.stains.length, steps = [];
+  for (const [walk, there] of [[[-1, 0], () => me.x < 9.3], [[0, -1], () => me.y < 5]]) {
+    [me.intent.walkX, me.intent.walkY] = walk;
+    let k = 0;
+    while (!there() && k++ < 900) {
+      const { x, y } = o;
+      w.step();
+      steps.push(Math.hypot(o.x - x, o.y - y));
+      assert.ok(me.grip, `lost at ${o.x.toFixed(1)}, ${o.y.toFixed(1)}`);
+    }
+    assert.ok(there(), `got to ${me.x.toFixed(1)}, ${me.y.toFixed(1)}`);
+  }
+  assert.ok(o.x < 10 && o.y < 8 && apart(o, me) < 1.9, `it is at ${o.x.toFixed(1)}, ${o.y.toFixed(1)}`);
+  assert.ok(Math.max(...steps) < 0.2, `it jumped ${Math.max(...steps).toFixed(2)} m`);
+  assert.ok(w.stains.length > marks + 5 && me.tired > 0 && me.stamina < 1);
+  Object.assign(me.intent, { walkX: 0, walkY: 0, act: { do: 'grip' } });
+  run(w, 2);
+  assert.equal(me.grip, null);
+  assert.equal(me.hands, gun, 'the gun did not come back to hand');
+  const at = { x: o.x, y: o.y };
+  me.intent.walkY = -1;
+  run(w, 2);
+  assert.ok(apart(o, at) < 0.05);
+  assert.ok(w.finite());
+});
+
+test('a hit makes one let go; nobody drags who is on their feet', () => {
+  const { w, me } = field(), o = w.add({ team: 'hostile', x: 6.8, y: 10 });
+  grip(w, me);
+  assert.equal(me.grip, null);
+  o.surrendered = true;
+  grip(w, me);
+  assert.equal(me.grip?.body, o.id);
+  me.intent.walkX = -1;
+  run(w, 2);
+  assert.ok(apart(o, me) < 1 && o.x < 6, `left behind at ${o.x.toFixed(1)}`);
+  hurt(w, me, { damage: 20, part: 'torso' });
+  run(w, 0.1);
+  assert.equal(me.grip, null);
+});
+
+test('a body on the ground stops a round meant for whoever lies behind it', () => {
+  const { w } = field(), o = corpse(w, 12, 10), [x, y, z] = o.parts[2].a;
+  let struck = false;
+  launch(w, { id: 99, team: 'hostile' }, 'gun.maple_m4', 'ammo.9x19_fmj', [x, y - 4, z], [0, 1, 0], 380);
+  run(w, 0.1, () => { struck ||= w.events.some((e) => e.kind === 'struckBody' && e.person === o.id); });
+  assert.ok(struck);
 });

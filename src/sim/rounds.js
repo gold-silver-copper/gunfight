@@ -87,7 +87,8 @@ function fly(world, r, dt) {
 function nearestBody(world, r, dx, dy, dz, most) {
   let best = null;
   for (const p of world.people) {
-    if (p.state === 'dead' || p.id === r.by || r.passed.has(p.id)) continue;
+    // The dead stop rounds as well as anyone.
+    if (p.id === r.by || r.passed.has(p.id)) continue;
     const ex = p.x - r.x, ey = p.y - r.y;
     const along = ex * dx + ey * dy;
     if (along < -1.5 || along > most + 1.5 || Math.abs(ex * dy - ey * dx) > 1.3) continue;

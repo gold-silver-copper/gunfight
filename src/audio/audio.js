@@ -182,6 +182,7 @@ export class Audio {
       case 'smokePop': play('hiss', { gain: 2 }); break;
       case 'clink': play('clink', { gain: 1.6 }); break;
       case 'thud': play(e.mass > 25 ? `fall.${family}` : `hit.${family}`, { gain: 1.4, rate: e.mass > 25 ? 0.7 : 0.85 }); break;
+      case 'shove': play(`fall.${family}`, { gain: own ? 1.6 : 1.4, rate: 0.6 }); break;
       case 'case': this.play(e.shell ? 'shellCase' : 'case', { gain: own ? 0.5 : 0.2, pan: side, late: 0.35 + Math.random() * 0.2 }); break;
       case 'shout': play(`voice.${e.what}`, { gain: 1.7, take: e.voice }); break;
       case 'surrender': play('voice.surrender', { gain: 1.7 }); break;

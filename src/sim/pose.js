@@ -128,7 +128,7 @@ function holding(p, d) {
   switch (p.task?.kind) {
     case 'reload': case 'rack': case 'mode': return d?.long ? OPENED : RAISED;
     case 'shells': return d?.action === 'break' || d?.action === 'revolver' ? BROKEN : OPENED;
-    case 'draw': case 'putAway': case 'take': return SLUNG;
+    case 'draw': case 'putAway': case 'take': case 'grip': return SLUNG;
     case 'treat': case 'load': case 'carry': case 'radio': return LOWERED;
     default: return p.body.after?.kind === 'cycle' ? CYCLED : AIMED;
   }
@@ -322,6 +322,8 @@ export function pose(world, p, dt = 0) {
     left = real(follow(b.handL, off(lf, ll, Math.max(0.07, lz)), 220, 0.55, dt));
     if (floor > 0) { right = mix(right, at(0.32, -0.24, 0.07), floor); left = mix(left, at(0.32, 0.24, 0.07), floor); }
     if (t && !p.surrendered) left = mix(left, t.target ? [t.target.x, t.target.y, p.z + 1.15] : belt, busy);
+    const held = p.grip && world.person(p.grip.body);
+    if (held) left = right = held.ragdoll?.at[p.grip.joint] ?? [held.x, held.y, held.z + 0.6];
     if (b.after?.kind === 'throw') right = mix(at(0.5, 0, shZ + 0.05), right, smooth(b.after.t / AFTER.throw));
   }
   // The shoulders turn against the hips.

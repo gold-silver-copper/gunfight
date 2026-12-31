@@ -155,8 +155,9 @@ export class Hud {
     const own = session.prompt();
     const near = w.people.find((p) => p !== me && (p.state === 'dead' || p.surrendered) && apart(p, me) < 1.4);
     if (own) return own.replace(/\[(use|call)\]/, (_, id) => `[${keyName(this.input.keys[id])}]`);
-    if (near || w.stores.some((s) => apart(s.place, me) < 1.5)) return `[${keyName(this.input.keys.kit)}] SEARCH`;
-    return '';
+    const grip = session.grips && `[${keyName(this.input.keys.grip)}] ${session.grips}`;
+    if (near || w.stores.some((s) => apart(s.place, me) < 1.5)) return [`[${keyName(this.input.keys.kit)}] SEARCH`, grip].filter(Boolean).join('   ');
+    return grip;
   }
 
   /** The crosshair opens to where a shot may go. */

@@ -45,13 +45,13 @@ export function after(p, dt) {
   };
 }
 
-/** One step of a body, running or not. */
-export function live(p, dt, runs) {
+/** One step of a body: `effort` is 1 for a run, less for hauling, 0 for anything else. */
+export function live(p, dt, effort) {
   const now = after(p, dt);
   p.suppressed = now.suppressed;
   p.shock = now.shock;
-  p.stamina = runs ? Math.max(0, p.stamina - dt / (SPRINT_S * lerp(0.35, 1, use(p, 'lung')))) : now.stamina;
-  p.tired = runs ? Math.min(1, now.tired + (dt * (1 + p.load / 30)) / RUN_OUT_S) : now.tired;
+  p.stamina = effort > 0 ? Math.max(0, p.stamina - (effort * dt) / (SPRINT_S * lerp(0.35, 1, use(p, 'lung')))) : now.stamina;
+  p.tired = effort > 0 ? Math.min(1, now.tired + (effort * dt * (1 + p.load / 30)) / RUN_OUT_S) : now.tired;
 }
 
 export function frighten(p, much) {
@@ -66,6 +66,12 @@ export function ache(p, points) {
 
 /** How fast the legs go, against a whole and rested pair with nothing to carry. */
 export const swiftness = (p) => lerp(0.45, 1, legs(p)) * clamp(1.08 - p.load / 90, 0.45, 1) * (1 + 0.1 * fear(p) - 0.15 * felt(p) - 0.15 * tiredness(p));
+
+/** The most one person with two good arms can shift along the ground (kg). */
+export const STRONG = 700;
+/** How much of their pace is left to someone hauling a weight, and how hard that is on them against a run. */
+export const heave = (p, kg) => 0.45 * clamp(1 - kg / (STRONG * (1 - 0.6 * arms(p))), 0, 1) * (p.stamina > 0 ? 1 : 0.5);
+export const strive = (kg) => 0.15 + kg / STRONG;
 
 /** How much longer than whole hands these take over anything. */
 export const slowness = (p) => 1 + 0.75 * arms(p) + 0.3 * felt(p) + 0.2 * tiredness(p);

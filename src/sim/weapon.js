@@ -8,6 +8,7 @@ import { addRound, canReach, chamberless, count, dropAt, giveRounds, has, hold, 
 import { apply, hurt, treats } from './health.js';
 import { arms, legs, slowness, tremble, unsteady } from './body.js';
 import { eyeHeight, flat, gunHeight } from './people.js';
+import { letGo, take, within } from './grip.js';
 import { launch } from './rounds.js';
 import { release } from './blasts.js';
 import { strike } from './matter.js';
@@ -121,7 +122,8 @@ function trigger(world, p, dt) {
   if (!item) {
     if (pull && !p.pulled && !p.task) {
       p.pulled = true;
-      if (!p.hands) begin(world, p, { do: 'melee' });
+      if (p.grip) letGo(world, p);
+      else begin(world, p, { do: 'melee' });
     }
     return;
   }
@@ -222,6 +224,11 @@ function fire(world, p, gun, d, ammoId) {
 export function begin(world, p, a) {
   const gun = heldGun(p), item = p.hands;
   if (p.vault) return;
+  // Both hands are on what is held on to: anything else lets it go first.
+  if (p.grip && a.do !== 'torch') {
+    letGo(world, p);
+    if (a.do !== 'slot') return;
+  }
   if (p.task && !['reload', 'slot', 'kick', 'melee'].includes(a.do)) return;
   switch (a.do) {
     case 'reload':
@@ -255,6 +262,9 @@ export function begin(world, p, a) {
       p.meleeHit = false;
       p.stamina = Math.max(0, p.stamina - 0.07);
       world.sound(p, 'whoosh', 1.2);
+      break;
+    case 'grip':
+      if (within(world, p)) p.task = { kind: 'grip', t: 0, time: 0.5, slow: 0.4 };
       break;
     case 'throw':
       if (item) p.task = { kind: 'toss', item, t: 0, time: 0.12 };
@@ -409,6 +419,11 @@ function task(world, p, dt) {
       putAway(world, p);
       hold(world, p, it);
       break;
+    case 'grip':
+      if (heldGun(p)) p.lastGun = p.hands;
+      putAway(world, p);
+      take(world, p);
+      break;
     case 'rig':
       put(it, { at: 'door', in: door, side: sideOf(door, p), armed: world.time + 1.5, lost: door.lost, setter: p.id });
       rearm(world, p);
@@ -503,8 +518,8 @@ function draw(world, p, n) {
   world.sound(p, 'cloth', 1);
 }
 
-/** After a throw, the gun last held comes back to hand. */
-function rearm(world, p) {
+/** After a throw, or letting go of something, the gun last held comes back to hand. */
+export function rearm(world, p) {
   const n = p.slots.findIndex((i) => i && i === p.lastGun);
   const k = n >= 0 ? n : p.slots.findIndex(Boolean);
   if (k >= 0) p.task = { kind: 'draw', n: k, t: 0, time: 0.5 };
