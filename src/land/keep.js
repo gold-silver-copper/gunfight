@@ -3,6 +3,7 @@
 
 import { Rng } from '../core/rng.js';
 import { Sky } from '../region/sky.js';
+import { die } from '../sim/health.js';
 import { CONTENT, packState, unpackState } from '../sim/save.js';
 import { World } from '../sim/world.js';
 import { Ahead, key } from './ahead.js';
@@ -25,7 +26,7 @@ export function keepLand(s) {
   };
 }
 
-export function openLand(data) {
+export function openLand(data, died = false) {
   if (data?.format !== FORMAT || data.content !== CONTENT) throw new Error('this land belongs to another version');
   const { seed, x, y, tiles, sky, life, towns, world, ...own } = structuredClone(data);
   const s = Object.assign(Object.create(Walk.prototype), { kind: 'land', options: { seed }, g: {}, land: planLand(seed), changed: tiles, coming: [], waiting: [], met: [], ahead: new Ahead(seed), ...own });
@@ -38,5 +39,9 @@ export function openLand(data) {
   s.world = unpackState(world, bare);
   s.world.source = s.source();
   if (!s.me || (s.me.state === 'dead') !== (s.over === 'dead')) throw new Error('the saved person is missing or damaged');
+  if (died && s.over !== 'dead') {
+    die(s.world, s.me);
+    s.over = 'dead';
+  }
   return s;
 }

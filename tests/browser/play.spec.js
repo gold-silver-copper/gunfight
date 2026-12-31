@@ -30,7 +30,7 @@ test('the title opens a fight, which is walked and shot in', async ({ page }) =>
   await page.goto('./');
   await expect(page.locator('#quick')).toBeVisible();
   await shot(page, 'title');
-  await page.keyboard.press('Enter');
+  await page.locator('#quick').click();
   await page.locator('#fight').click();
   await steps(page, 10);
   await page.mouse.move(900, 400);

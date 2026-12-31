@@ -71,11 +71,11 @@ export class Pages {
     const a = this.app;
     return h('main.title', h('header', h('h1', 'Gunfight'), h('p', 'One life. Walls that do not hold.')), message ? h('p.message', { role: 'alert' }, message) : null,
       h('nav', { 'aria-label': 'Menu' },
-        this.item('Quick fight', () => this.show('quick'), { first: true, id: 'quick', note: 'A district full of people. Leave when you like' }),
+        a.land ? this.item('Continue land', () => a.load('land'), { first: true, id: 'continue-land', note: a.land.over ? 'Dead' : `${clock(a.land.time)} since you came` }) : null,
+        this.item('Open land', () => a.begin('land'), { first: !a.land, id: 'land', note: 'One land, six towns, and the country between' }),
+        this.item('Quick fight', () => this.show('quick'), { id: 'quick', note: 'A district full of people. Leave when you like' }),
         a.region ? this.item('Continue region', () => a.load('region'), { id: 'continue-region', note: a.region.name + (a.region.over ? ', dead' : '') }) : null,
-        a.land ? this.item('Continue land', () => a.load('land'), { id: 'continue-land', note: a.land.over ? 'Dead' : `${clock(a.land.time)} since you came` }) : null,
         this.item('Region', () => a.begin('region'), { id: 'region', note: 'Six districts joined by roads' }),
-        this.item('Open land', () => a.begin('land'), { id: 'land', note: 'One land, six towns, and the country between' }),
         this.item('Sandbox', () => this.show('box'), { id: 'sandbox', note: 'Choose the place, the light and the trouble' }),
         this.item('Character', () => this.show('character'), { id: 'character', note: 'Your skin, hair and eyes' }),
         this.item('Settings', () => this.show('settings', 'title')), this.item('Controls', () => this.show('controls', 'title'))));

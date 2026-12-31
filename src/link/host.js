@@ -52,13 +52,27 @@ export class Host {
       if (s?.kind === 'region' && (ask === 'saveRegion' || ask === 'another' || ask === 'waitHere' || world !== s.world || (!dead && s.over))) {
         if (ask === 'begin') this.stamp = rest.previous;
         this.busy = saveRegion(this, !dead && !!s.over).then((save) => answer({ ...out, save })).catch(fail).finally(() => { this.busy = null; });
-      } else if (s?.kind === 'land' && (ask === 'saveLand' || ask === 'begin' || ask === 'another' || (!dead && s.over) || (ask === 'go' && !s.over && !s.world.sliding && s.world.steps - this.savedAt >= KEEPS))) {
-        if (ask === 'begin') this.stamp = rest.previous;
-        this.busy = saveLand(this).then((save) => answer({ ...out, save })).catch(fail).finally(() => { this.busy = null; });
-      } else answer(out);
+      } else if (s?.kind === 'land' && (ask === 'saveLand' || ask === 'begin' || ask === 'another' || (!dead && s.over))) {
+        this.busy = Promise.resolve(this.writing).then(() => {
+          if (ask === 'begin') this.stamp = rest.previous;
+          return saveLand(this, !dead && !!s.over);
+        }).then((save) => answer({ ...out, save })).catch(fail).finally(() => { this.busy = null; });
+      } else {
+        if (ask === 'go' && s?.kind === 'land') this.keep(out);
+        answer(out);
+      }
     } catch (e) {
       fail(e);
     }
+  }
+
+  /** Keeps the land now and then. The fight waits while it is packed, not while it is written; how that went is told with a later step. */
+  keep(out) {
+    const { over, world: w } = this.session;
+    if (this.wrote) out.save = this.wrote;
+    this.wrote = null;
+    if (over || w.sliding || this.writing || w.steps - this.savedAt < KEEPS) return;
+    this.writing = saveLand(this).then((save) => { this.wrote = save; }).finally(() => { this.writing = null; });
   }
 
   begin({ kind, options, look = null }) {
