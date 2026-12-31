@@ -8,11 +8,18 @@ import { RES, Voxels } from './voxels.js';
 import { Rng, hash } from '../core/rng.js';
 import { ITEMS } from '../data/catalogue.js';
 
-export const FORMAT = 2;
 /** Changes whenever an item is added, dropped or changed. */
 export const CONTENT = hash(...[...ITEMS.values()].map((d) => JSON.stringify(d)));
 
 const SKIP = new Set(['nav', 'onInteract', 'probe', 'vox', 'rng', 'events', 'sounds']);
+
+/** The moving part of a world, for grounds whose matter is kept separately. */
+export function packState(world) {
+  const out = {};
+  for (const [k, v] of Object.entries(world)) if (!SKIP.has(k) && k !== 'ground' && k !== 'roof') out[k] = v;
+  out.rng = world.rng.s;
+  return number(structuredClone(out), world.vox);
+}
 
 export function pack(world) {
   const out = {};
@@ -40,7 +47,7 @@ export function unpack(data) {
 }
 
 /** Everything in a world that points at an item, bar where items are: [object, key]. */
-function* links(world) {
+export function* links(world) {
   const all = function* (o, keys = Object.keys(o ?? {})) { for (const k of keys) if (o?.[k] !== undefined) yield [o, k]; };
   for (const i of world.items.list.values()) {
     yield* all(i, ['mag']);
@@ -63,7 +70,7 @@ function* links(world) {
 const bricksOf = ({ w, h }) => ({ bx: Math.round((w * RES) / 8), by: Math.round((h * RES) / 8) });
 
 /** Turns what a world's copy points at into numbers. */
-function number(world) {
+function number(world, vox = world.vox) {
   for (const i of world.items.list.values()) {
     const { in: on, ...rest } = i.place ?? {};
     if (on) i.place = { ...rest, [on.worn ? 'by' : 'in']: on.id };
@@ -73,7 +80,7 @@ function number(world) {
   for (const [o, k] of links(world)) o[k] = o[k]?.id ?? null;
   const { player, asking, loosened, squads, ...rest } = world;
   // Kept as voxels, every one of the bricks still to be asked about.
-  const { bx, by } = bricksOf(world.vox), cells = [];
+  const { bx, by } = bricksOf(vox), cells = [];
   for (const b of new Set([...loosened, ...(asking ? [...asking.bricks, ...[...asking.starts, ...asking.seen.keys()].map((n) => Math.floor(n / 256))] : [])])) {
     for (let i = 0; i < 512; i++) cells.push([(b % bx) * 8 + (i & 7), (Math.floor(b / bx) % by) * 8 + ((i >> 3) & 7), Math.floor(b / (bx * by)) * 8 + (i >> 6)]);
   }
@@ -90,21 +97,6 @@ function unnumber({ playerId, ...world }) {
     else if (rest.in !== undefined) i.place.in = rest.at === 'door' ? world.doors.find((d) => d.id === rest.in) : item(rest.in);
   }
   const { bx, by } = bricksOf(world.vox);
-  for (const p of world.people) {
-    // In a build before this one those who got away were out of the fight for good.
-    if (p.escaped) p.surrendered = true;
-    delete p.escaped;
-  }
   const loosened = new Set(world.loosened.map(([x, y, z]) => (x >> 3) + bx * ((y >> 3) + by * (z >> 3))));
   return { squads: [], ...world, loosened, asking: null, player: person(playerId) };
-}
-
-/** Says why a saved journey cannot be opened, or '' if it can. */
-export function refused(data) {
-  if (!data || typeof data !== 'object') return 'there is no saved journey';
-  if (data.format !== FORMAT) return 'it was saved by another version of the game';
-  if (data.content !== CONTENT) return 'the game\'s items have changed since it was saved';
-  if (!Array.isArray(data.storeys) || data.storeys.length === 0) return 'the save is damaged';
-  if (!(data.day >= 1 && data.day <= 10)) return 'the save is damaged';
-  return '';
 }

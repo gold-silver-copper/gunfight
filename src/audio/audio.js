@@ -3,6 +3,8 @@
 // by the speed of sound.
 
 import { apart, clamp } from '../core/math.js';
+import { strain } from '../sim/body.js';
+import { bleeding } from '../sim/health.js';
 import { BREAK, MATERIALS } from '../sim/materials.js';
 import { RATE, recipes } from './synth.js';
 
@@ -181,13 +183,13 @@ export class Audio {
       case 'smokePop': play('hiss', { gain: 2 }); break;
       case 'clink': play('clink', { gain: 1.6 }); break;
       case 'thud': play(e.mass > 25 ? `fall.${family}` : `hit.${family}`, { gain: 1.4, rate: e.mass > 25 ? 0.7 : 0.85 }); break;
+      case 'shove': play(`fall.${family}`, { gain: own ? 1.6 : 1.4, rate: 0.6 }); break;
       case 'case': this.play(e.shell ? 'shellCase' : 'case', { gain: own ? 0.5 : 0.2, pan: side, late: 0.35 + Math.random() * 0.2 }); break;
       case 'shout': play(`voice.${e.what}`, { gain: 1.7, take: e.voice }); break;
       case 'surrender': play('voice.surrender', { gain: 1.7 }); break;
       case 'down': play('voice.pain', { gain: 1.6 }); break;
       case 'died': play('voice.death', { gain: 1.4 }); play('thump', { late: 0.35 }); break;
       case 'vault': play('cloth', { gain: 3 }); break;
-      case 'radio': play('radio', { gain: 2 }); break;
       default:
     }
   }
@@ -202,7 +204,7 @@ export class Audio {
     this.bed('ring', this.calm ? 0 : me.deaf * 0.16, 20000);
     this.bed('breath', this.calm || me.state === 'dead' ? 0 : clamp((0.55 - me.stamina) * 0.5 + me.limbs.lung * 0.3, 0, 0.3), 2400);
     this.dull.frequency.setTargetAtTime(this.calm ? 19000 : 19000 * Math.exp(-me.deaf * 3.4), this.ctx.currentTime, 0.05);
-    const pulse = me.state === 'dead' ? 0 : clamp(Math.max(me.shock - 0.12, (45 - me.hp) / 60), 0, 1);
+    const pulse = me.state === 'dead' ? 0 : clamp(Math.max(strain(me) - 0.12, (55 - me.hp) / 60, bleeding(me) * 0.5), 0, 1);
     if (!this.calm && pulse > 0.05 && now > this.beatAt) {
       this.beatAt = now + 0.95 - pulse * 0.42;
       this.play('beat', { gain: 0.25 + pulse * 0.6 });

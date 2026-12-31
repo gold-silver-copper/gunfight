@@ -18,8 +18,8 @@ for (const seed of seeds.split(',').map(Number)) {
   adopt(s);
   let theirs = 0, was = new Map();
   for (let k = 1; k <= seconds * 60; k++) {
-    // Whole again each step, and the holds never all taken, so it goes on.
-    Object.assign(me, { hp: 100, wounds: [], shock: 0, stamina: 1, state: 'up' });
+    // Whole again each step, so it goes on. Fear is left to them, so that they still duck.
+    Object.assign(me, { hp: 100, wounds: [], shock: 0, stamina: 1, tired: 0, state: 'up' });
     s.over = null;
     lead(s);
     w.view = { x: me.x, y: me.y, hw: 16, hh: 10 };

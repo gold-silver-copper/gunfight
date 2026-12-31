@@ -6,8 +6,11 @@ import { ARCHETYPES } from '../data/minds.js';
 import { CLASSES } from '../data/guns.js';
 import { spec } from '../data/catalogue.js';
 import { MATERIALS } from './materials.js';
-import { CELL, LOW, OPEN } from './nav.js';
-import { eyeHeight, gunHeight, use } from './people.js';
+import { CELL, LOW, OPEN, SHUT } from './nav.js';
+import { RES } from './voxels.js';
+import { thingAt } from './things.js';
+import { use } from './body.js';
+import { eyeHeight, gunHeight } from './people.js';
 import { canReload, heldGun, loaded } from './weapon.js';
 import { chamberless, dropAt } from './items.js';
 import { command } from './squads.js';
@@ -19,6 +22,10 @@ const EVERY = 4, STEP = EVERY / 60;
 /** Cells looked at for a way out of sight, and for any way across the ground. */
 const SLY = 9000, FAR = 60000;
 const NOTICE = 0.75, ALERT_NOTICE = 0.35, ACQUIRE = 0.5, SURPRISED = 1.5, FORGET = 25, LOOK_ROUND = 5, ALERT_FOR = 35;
+/** For how long a door found blocked is remembered (s), and how far round is gone sooner than through it: cells for each of its own. */
+const BLOCKED = 60, ROUND = 30;
+/** What a cell costs that has to be cleared first. */
+const THROUGH = 40;
 /** One with a shotgun who sees someone within so far (m) racks it first, which takes so long (s). */
 const RACKED = 14, RACKING = 0.35;
 
@@ -41,28 +48,21 @@ export function think(world) {
     const m = p.mind;
     if (!m || p.state === 'dead') continue;
     if ((world.steps + k) % EVERY === 0) mind(world, p, m);
-    if (p.intent.trigger && !fair(world, p) && !harmless(p)) p.intent.trigger = false;
   }
-}
-
-/** Whether someone is in the player's picture, or round them, give or take `by` metres. */
-const pictured = (world, p, by) => [[world.view, world.view], [world.player, world.fallback]].some(([at, { hw, hh }]) => Math.abs(p.x - at.x) < hw + by && Math.abs(p.y - at.y) < hh + by);
-
-/**
- * Nobody is shot by someone they could not have seen: a hostile fires only
- * from inside the player's picture and while the player's eyes can find it.
- */
-export function fair(world, p) {
-  if (!world.player || p.team === 'player') return true;
-  return pictured(world, p, -1.5) && (p.shown ?? 0) > 0.08;
 }
 
 const grenadeOf = (p) => (p.hands && spec(p.hands).kind === 'grenade' ? spec(p.hands) : null);
 const smoking = (p) => !!grenadeOf(p)?.smoke;
-/** What may be thrown from anywhere: smoke, and what is set against the far side of a wall. */
-const harmless = (p) => smoking(p) || (!!grenadeOf(p) && p.mind.order?.do === 'breach');
+/** Whether one person is against another: those of another band are, unless the two bands are at peace and this one bears that one no grudge. */
+export const against = (world, p, o) => o.team !== p.team && (!atPeace(world, p, o) || !!p.mind?.grudges?.has(o.id));
+const atPeace = (world, p, o) => !!world.peace && world.peace.includes(p.team) && world.peace.includes(o.team);
+/** Whether someone unseen may be one they have nothing against. */
+const unsure = (world, p) => p.mind.foe?.id === null && !!world.peace?.includes(p.team);
+const resent = (m, id) => (m.grudges ??= new Set()).add(id);
 
-const enemies = (world, p) => world.people.filter((o) => o.team !== p.team && o.state !== 'dead' && !o.surrendered);
+const enemies = (world, p) => world.people.filter((o) => against(world, p, o) && o.state !== 'dead' && !o.surrendered);
+/** Those who are not to be hit: their own, and whoever they have nothing against. */
+const bystanders = (world, p) => world.people.filter((o) => o !== p && !against(world, p, o));
 const friends = (world, p) => world.people.filter((o) => o !== p && o.team === p.team && o.mind);
 
 function mind(world, p, m) {
@@ -81,8 +81,9 @@ function mind(world, p, m) {
   const shaken = world.time < m.shakenUntil;
   const pinned = p.suppressed > 0.1;
   if (p.state === 'down') return crawl(world, p, m);
+  // Whoever is in plain sight needs no hole made to get at them.
+  if (m.foe?.seen && m.order?.do === 'breach' && !m.order.set) m.order.do = 'assault';
   if (m.foe && restless(world, p, m)) return;
-  if (p.task?.kind === 'radio' && m.foe) return callIn(world, p, m);
   if (m.order?.do === 'fall' && m.foe) return withdraw(world, p, m, m.order);
   if (m.foe && (!armed || shaken || (pinned && m.plan !== 'peek') || p.task?.kind === 'treat')) return fallBack(world, p, m, pinned);
   if (m.foe?.seen) return fight(world, p, m);
@@ -141,7 +142,7 @@ function restless(world, p, m) {
   return false;
 }
 
-/** A foe as heard or felt but not seen: who, and roughly where, `edge` metres in from the ground's. */
+/** A foe as heard or felt but not seen: who, or null when nothing tells, and roughly where, `edge` metres in from the ground's. */
 export const suspect = (world, id, x, y, { edge = -Infinity, far = false } = {}) => ({ id, x: clamp(x, edge, world.w - edge), y: clamp(y, edge, world.h - edge), vx: 0, vy: 0, at: world.time, seen: false, far });
 
 /** What the eyes make of every foe, and what is remembered. */
@@ -152,10 +153,6 @@ function look(world, p, m) {
   for (const o of enemies(world, p)) {
     const s = shows(world, p, o, sight);
     if (s > share) { share = s; best = o; }
-  }
-  if (best && p.team === 'hostile') {
-    // It notices only from inside what the player's picture could show.
-    if (world.player && !pictured(world, p, 1)) best = null;
   }
   if (best) {
     const d = Math.max(0.5, apart(best, p));
@@ -170,7 +167,7 @@ function look(world, p, m) {
           m.aimedAt = world.time + (idle ? SURPRISED : ACQUIRE);
           m.poor = 1;
           // One blast of theirs from near by kills, so it is heard coming.
-          if (p.team === 'hostile' && gunClass(p) === CLASSES.shotgun && d < RACKED) {
+          if (gunClass(p) === CLASSES.shotgun && d < RACKED) {
             m.aimedAt += RACKING;
             world.sound(p, 'handled', 1.3, { what: 'bolt', db: 74 });
           }
@@ -204,6 +201,7 @@ function look(world, p, m) {
     m.poor = 1;
     m.alertUntil = world.time + ALERT_FOR;
     const by = world.person(p.lastHit?.by);
+    if (by && by.team !== p.team) resent(m, by.id);
     if (by && !m.foe && by.team !== p.team) {
       const d = apart(by, p);
       m.foe = suspect(world, by.id, by.x + world.rng.normal() * d * 0.08, by.y + world.rng.normal() * d * 0.08);
@@ -216,6 +214,9 @@ function look(world, p, m) {
     if (d > 12) continue;
     if (f.state === 'dead' && !m[`mourned${f.id}`] && d < 9 && world.clearLine(p.x, p.y, 1.5, f.x, f.y, 0.4)) {
       m[`mourned${f.id}`] = true;
+      // Blamed is whoever did it, if they are there to be seen.
+      const by = world.person(f.killedBy?.by);
+      if (by && by.team !== p.team && shows(world, p, by, sight) > 0) resent(m, by.id);
       m.bereavedUntil = world.time + 12;
       m.alertUntil = world.time + ALERT_FOR;
       shout(world, p, 'manDown', null);
@@ -224,11 +225,11 @@ function look(world, p, m) {
 }
 
 function nerves(world, p, m) {
-  if (p.team !== 'hostile') return;
+  if (m.a.shaken === 0) return;
   const pinned = p.suppressed > 0.1 || world.time < m.shakenUntil;
   const alone = world.time - m.sawFriend > 3;
   const bereaved = world.time < m.bereavedUntil;
-  if (pinned) m.nerve = Math.max(0, m.nerve - STEP * (0.17 + (alone ? 0.1 : 0) + (bereaved ? 0.28 : 0)));
+  if (pinned) m.nerve = Math.max(0, m.nerve - STEP * (0.17 + (alone ? 0.1 : 0) + (bereaved ? 0.12 : 0)));
   else m.nerve = Math.min(1, m.nerve + STEP * 0.14);
   const broken = m.nerve < 0.22 && (pinned || bereaved);
   const dry = !canFight(world, p);
@@ -266,7 +267,7 @@ function flee(world, p, m) {
   face(p, f.x, f.y);
   const there = apart(p, f) < 1.2;
   if (!there && world.time < f.until) return;
-  if ((p.shown ?? 0) < 0.05 && world.time - p.seenAt > 2) {
+  if (!enemies(world, p).some((o) => shows(world, o, p) > 0.05)) {
     // Away: they collect themselves, and are in it again when they next hear of anyone.
     m.fleeing = null;
     m.foe = null;
@@ -345,12 +346,6 @@ function fight(world, p, m) {
   torch(world, p, m, true);
   const i = p.intent;
   i.pace = m.a.pace === 'run' && d > c.ideal ? 'run' : m.a.pace === 'creep' ? 'creep' : 'walk';
-  const allowed = fair(world, p);
-  // Close in when it may not fire: from the fog it walks into view first.
-  if (!allowed) {
-    go(world, p, m, f.x, f.y, 'walk');
-    return;
-  }
   const spot = coverSpot(world, p, m, false);
   const usesCover = spot && d > c.ideal * 0.45 && !(m.a.holds && d < c.ideal * 0.55);
   if (usesCover) {
@@ -416,7 +411,7 @@ function shoot(world, p, m, d) {
     return false;
   }
   m.blockedFor = 0;
-  for (const f of friends(world, p)) {
+  for (const f of bystanders(world, p)) {
     if (f.state !== 'dead' && pointSegment(f.x, f.y, p.x, p.y, m.foe.x, m.foe.y) < 0.4) return false;
   }
   if (world.time < m.holdUntil) return true;
@@ -568,20 +563,11 @@ function breach(world, p, m, o) {
     [i.aimX, i.aimY] = o.wall;
     face(p, i.aimX, i.aimY);
     const ready = !p.task && Math.abs(turn(p.face, Math.atan2(i.aimY - p.y, i.aimX - p.x))) < 0.25;
-    // Never without a word first: it may come from outside the player's picture.
+    // Never without a word first: whoever is behind the wall cannot see it coming.
     i.trigger = ready && (o.set || shout(world, p, 'breach', null, true));
     o.set ||= i.trigger;
   } else if (!live && !p.task && !takeGrenade(world, p, (g) => g.blast)) o.do = 'assault';
   return o.do === 'breach';
-}
-
-/** Calls for others from behind whatever there is, gun down, saying so first. */
-function callIn(world, p, m) {
-  const o = m.order;
-  m.plan = 'call';
-  if (o && !o.said) o.said = shout(world, p, 'call', null, true);
-  face(p, m.foe.x, m.foe.y);
-  p.intent.stance = getAway(world, p, m, 'run') ? 'crouch' : 'stand';
 }
 
 /** Does a squad's bidding toward a foe out of sight. Returns whether there was any. */
@@ -662,7 +648,7 @@ function withdraw(world, p, m, o) {
 /** Fires at a place without seeing who is there; `often` for those told to. */
 function suppress(world, p, m, d, often = 1) {
   const g = heldGun(p);
-  if (!g || p.task || loaded(g) < 3) return false;
+  if (!g || p.task || loaded(g) < 3 || d > gunClass(p).engage * 1.35 || unsure(world, p)) return false;
   if (m.suppressing < world.time && !world.rng.chance(Math.max(m.a.suppress, often > 1 ? 0.15 : 0) * 2.5 * often * STEP)) return false;
   const f = m.foe, ux = (f.x - p.x) / d, uy = (f.y - p.y) / d;
   // Two thin layers at most, never masonry.
@@ -674,8 +660,8 @@ function suppress(world, p, m, d, often = 1) {
     solid += (b - a) * row.fill * (row.density / 600) * (row.brittle && row.density > 1500 ? 6 : 1);
     return solid > 0.35 || layers > 2;
   });
-  if (solid > 0.35 || layers > 2 || !fair(world, p)) return false;
-  if (friends(world, p).some((o) => o.state !== 'dead' && pointSegment(o.x, o.y, p.x, p.y, f.x, f.y) < 0.6)) return false;
+  if (solid > 0.35 || layers > 2) return false;
+  if (bystanders(world, p).some((o) => o.state !== 'dead' && pointSegment(o.x, o.y, p.x, p.y, f.x, f.y) < 0.6)) return false;
   if (m.suppressing < world.time) m.suppressing = world.time + 0.4;
   m.poor = 0.85;
   aimAt(world, p, m, d);
@@ -690,8 +676,8 @@ function throwAt(world, p, m, d, age) {
   if (live) {
     if (p.task) return true;
     const smoke = smoking(p);
-    // Too near, or not to be thrown from here: away with it, not stood with.
-    if (smoke ? d < 2 : d < 9.5 || !fair(world, p)) {
+    // Too near: away with it, not stood with.
+    if (d < (smoke ? 2 : 9.5)) {
       p.intent.act = { do: 'putAway' };
       return true;
     }
@@ -704,8 +690,8 @@ function throwAt(world, p, m, d, age) {
     }
     return true;
   }
-  if (p.task || age > 6 || d < 10 || d > 25 || world.time - m.threwAt < 15 || !fair(world, p) || !world.rng.chance(0.33 * STEP)) return false;
-  if (friends(world, p).some((o) => o.state === 'up' && apart(o, f) < 13)) return false;
+  if (p.task || age > 6 || d < 10 || d > 25 || world.time - m.threwAt < 15 || unsure(world, p) || !world.rng.chance(0.33 * STEP)) return false;
+  if (bystanders(world, p).some((o) => o.state === 'up' && apart(o, f) < 13)) return false;
   if (!lobClears(world, p, f, d)) return false;
   return takeGrenade(world, p, (g) => g.blast);
 }
@@ -876,6 +862,52 @@ function grope(world, p, x, y) {
   i.vault = true;
 }
 
+/** The middles of the doors someone has found blocked. */
+const blockedDoors = (world, m) => world.doors.filter((d) => !d.gone && world.time - (m.blocked?.[d.id] ?? -Infinity) < BLOCKED).map((d) => along(d, 0.5));
+
+/** What has been shoved about that someone knows nothing of: not found in their way, nor seen from where they stand now. */
+function unknown(world, p, m) {
+  return (world.things ?? []).filter((t) => {
+    if (!t.moved || m.knows?.[t.id]) return false;
+    const x = (t.x0 + t.x1) / 2 / RES, y = (t.y0 + t.y1) / 2 / RES;
+    if (Math.hypot(x - p.x, y - p.y) > 10 || !world.clearLine(p.x, p.y, p.z + eyeHeight(p), x, y, (t.z1 - world.vox.ground) / RES + 0.1)) return true;
+    (m.knows ??= {})[t.id] = true;
+    return false;
+  });
+}
+
+/**
+ * At a door that will not open, or at what somebody put in the way. The first
+ * time they learn of the door and look for another way; there again, there is
+ * none, and it is kicked until it gives. Returns whether they are at that.
+ */
+function forces(world, p, m, dx, dy) {
+  const before = (q) => apart(q, p) < 1.1 && (q.x - p.x) * dx + (q.y - p.y) * dy > 0.1;
+  const d = world.doors.find((l) => !l.gone && l.held && before(along(l, 0.5)));
+  let at = d && along(d, 0.5);
+  if (d && !(world.time - (m.blocked?.[d.id] ?? -Infinity) < BLOCKED)) {
+    (m.blocked ??= {})[d.id] = world.time;
+    if (d.behind !== null) (m.knows ??= {})[d.behind] = true;
+    m.path = null;
+    return true;
+  }
+  if (!d) {
+    at = { x: p.x + dx * 0.6, y: p.y + dy * 0.6 };
+    const t = thingAt(world, at.x, at.y);
+    if (!t?.moved || world.nav.fineAt(at.x, at.y) !== SHUT) return false;
+    if (!m.knows?.[t.id]) {
+      (m.knows ??= {})[t.id] = true;
+      m.path = null;
+      return true;
+    }
+  }
+  m.went = null;
+  face(p, at.x, at.y);
+  p.intent.stance = 'stand';
+  if (p.kick === 0 && !p.intent.act && Math.abs(turn(p.face, Math.atan2(at.y - p.y, at.x - p.x))) < 0.5) p.intent.act = { do: 'kick' };
+  return true;
+}
+
 /** Walks a route to a place, looking where it goes if nothing else holds the eye. */
 function go(world, p, m, x, y, pace, shun = null) {
   const i = p.intent;
@@ -909,9 +941,12 @@ function go(world, p, m, x, y, pace, shun = null) {
         return world.vox.clear(cx, cy, 1.4, shun.x, shun.y, 1.4) ? 5 : 0;
       };
     }
-    const vault = use(p, 'legL') < 0.4 ? 60 : 5;
-    // Out of sight if there is such a way, by any way if not.
-    m.path = (price && world.nav.route(p.x, p.y, x, y, { price, most: SLY, vault })) || world.nav.route(p.x, p.y, x, y, { most: FAR, vault });
+    const vault = use(p, 'legL') < 0.4 ? 60 : 5, { nav } = world;
+    // What they know nothing of is not there.
+    const news = unknown(world, p, m), route = (more) => nav.route(p.x, p.y, x, y, { most: FAR, vault, soft: news.length > 0 ? (a, b) => (nav.openBut(a, b, news) ? 0 : null) : null, ...more });
+    const moved = world.things?.filter((t) => t.moved) ?? [], shut = blockedDoors(world, m), round = shut.length > 0 ? (a, b) => (shut.some((q) => Math.hypot((a + 0.5) / CELL - q.x, (b + 0.5) / CELL - q.y) < 0.7) ? ROUND : 0) : null;
+    // Out of sight if there is such a way, by any way if not, and at the last through what was put in it.
+    m.path = (price && route({ price: round ? (a, b) => price(a, b) + round(a, b) : price, most: SLY })) || route({ price: round }) || (moved.length > 0 ? route({ price: round, soft: (a, b) => (nav.openBut(a, b, moved) ? THROUGH : null) }) : null);
     m.leg = 0;
     if (!m.path) {
       m.pathAt = world.time + 1;
@@ -934,6 +969,7 @@ function go(world, p, m, x, y, pace, shun = null) {
   let dx = w[0] - p.x, dy = w[1] - p.y;
   const l = Math.hypot(dx, dy) || 1;
   dx /= l; dy /= l;
+  if (p.speed < 0.3 && forces(world, p, m, dx, dy)) return;
   if (p.speed < 0.3) m.stuck += STEP;
   else m.stuck = 0;
   if (world.time < m.backOff) {
@@ -951,7 +987,7 @@ function go(world, p, m, x, y, pace, shun = null) {
   if (!m.foe) face(p, p.x + dx * 6, p.y + dy * 6);
   for (let d = 0.2; d < 0.65; d += 0.15) if (world.nav.fineAt(p.x + dx * d, p.y + dy * d) === LOW) i.vault = true;
   // A shut leaf in the way is pushed, or kicked in a fight.
-  if (m.foe && pace === 'run' && p.task?.kind !== 'radio') {
+  if (m.foe && pace === 'run') {
     for (const d of world.doors) {
       if (d.gone || Math.abs(d.swing) > 0.5) continue;
       const { x: mx, y: my } = along(d, 0.5), far = Math.hypot(mx - p.x, my - p.y);
@@ -965,13 +1001,13 @@ function go(world, p, m, x, y, pace, shun = null) {
 
 const WORDS = {
   spotted: ['Contact!', 'There!', 'I see one!'], underFire: ['Taking fire!', 'I\'m hit!'], flanking: ['Going round!', 'On the flank!'], reloading: ['Reloading!'],
-  manDown: ['Man down!'], fragOut: ['Frag out!'], breach: ['Breaching!', 'Through the wall!'], call: ['Calling it in!', 'Get us some help!'], grenade: ['Grenade!'],
+  manDown: ['Man down!'], fragOut: ['Frag out!'], breach: ['Breaching!', 'Through the wall!'], grenade: ['Grenade!'],
 };
 
 /** A shout: a real sound that friends and the player hear by the same rule. Returns whether there was breath for it. */
 function shout(world, p, what, about, urgent = false) {
   const m = p.mind;
-  if (p.team !== 'hostile' || p.state !== 'up' || world.time - m.shoutAt < (urgent ? 2.5 : 4.5)) return false;
+  if (p.state !== 'up' || world.time - m.shoutAt < (urgent ? 2.5 : 4.5)) return false;
   m.shoutAt = world.time;
   const a = about ? Math.atan2(about.y - p.y, about.x - p.x) : m.foe ? Math.atan2(m.foe.y - p.y, m.foe.x - p.x) : p.face;
   world.emit({ kind: 'shout', what, words: world.rng.pick(WORDS[what]), x: p.x, y: p.y, z: 1.6, by: p.id, db: 88, toward: a, team: p.team, voice: p.id % 5 });
@@ -988,28 +1024,34 @@ export function sendAfter(world, p, { id, x, y }, off = 0) {
 
 /** Whether a sound would mean anything to someone, were it to reach them. */
 export function heeds(world, p, e, db) {
-  if (p.surrendered) return false;
-  if (e.kind === 'shout') return e.team === p.team;
-  const by = e.by !== undefined && e.by !== null ? world.person(e.by) : null;
-  if (by ? by.team === p.team : e.kind !== 'blast' && e.kind !== 'broke') return false;
+  if (p.surrendered || e.by === p.id) return false;
+  const { foe, alertUntil, posture, a } = p.mind, left = alertUntil - world.time;
+  if (e.kind === 'shout') {
+    if (e.team !== p.team) return false;
+    return left < ALERT_FOR - 1 || (!foe && e.what !== 'reloading' && e.what !== 'grenade') || ((e.what === 'manDown' || e.what === 'underFire') && posture !== 'free' && !a.holds);
+  }
+  if (e.kind === 'case' || e.kind === 'cloth' || e.kind === 'plate' || e.kind === 'whoosh') return false;
+  if (e.by == null && e.kind !== 'blast' && e.kind !== 'broke') return false;
   // Nor what would tell them no more than they know: it is dear to follow a sound through walls.
-  const { foe, alertUntil } = p.mind, left = alertUntil - world.time, loud = db >= 80;
-  if (e.kind === 'struck') return left < 9;
-  if (foe?.seen) return loud && left < ALERT_FOR - 1;
-  return !foe || world.time - foe.at >= (loud ? 0.2 : 1.5);
+  const loud = db >= 80;
+  if (e.kind === 'struck') { if (left >= 9) return false; }
+  else if (foe?.seen) { if (!loud || left >= ALERT_FOR - 1) return false; }
+  else if (foe && world.time - foe.at < (loud ? 0.2 : 1.5)) return false;
+  // Minds keep no map of where their own band stands, so own-band sounds are skipped by team.
+  const by = e.by != null ? world.person(e.by) : null;
+  return by ? by.team !== p.team : e.kind === 'blast' || e.kind === 'broke';
 }
 
 /** A bot hears something it heeds: it may learn roughly where a foe is. */
 export function heard(world, p, e, db) {
   const m = p.mind;
-  const by = e.by !== undefined && e.by !== null ? world.person(e.by) : null;
   if (e.kind === 'shout') {
     m.alertUntil = world.time + ALERT_FOR;
     const d = apart(e, p);
     if ((e.what === 'manDown' || e.what === 'underFire') && d < 18 && !m.a.holds) m.posture = 'free';
     if (!m.foe && e.what !== 'reloading' && e.what !== 'grenade') {
       const a = e.toward + world.rng.normal() * 0.2;
-      m.foe = suspect(world, world.player?.id ?? -1, e.x + Math.cos(a) * 7, e.y + Math.sin(a) * 7, { edge: 1, far: d > 25 });
+      m.foe = suspect(world, null, e.x + Math.cos(a) * 7, e.y + Math.sin(a) * 7, { edge: 1, far: d > 25 });
     }
     return;
   }
@@ -1021,5 +1063,5 @@ export function heard(world, p, e, db) {
   const behind = Math.abs(turn(p.face, a)) / Math.PI;
   const err = 0.035 + (0.35 - 0.035) * behind;
   const at = a + world.rng.normal() * err, r = d * (1 + world.rng.normal() * 0.08);
-  m.foe = suspect(world, by?.id ?? world.player?.id ?? -1, p.x + Math.cos(at) * r, p.y + Math.sin(at) * r, { edge: 0.6, far: d > 25 });
+  m.foe = suspect(world, null, p.x + Math.cos(at) * r, p.y + Math.sin(at) * r, { edge: 0.6, far: d > 25 });
 }

@@ -40,7 +40,10 @@ export function fallen(world, p, hit) {
 /** One step of a fallen body. */
 export function ragdoll(world, p, dt) {
   const r = p.ragdoll;
-  if (!r || r.asleep) return;
+  if (!r || (r.asleep && !r.pull)) return;
+  const { pull } = r;
+  // Hauled along, it is not let lie.
+  if (pull) Object.assign(r, { pull: null, asleep: false, still: 0, age: Math.min(r.age ?? 0, 1) });
   const v = world.vox;
   const g = G * dt * dt;
   r.age = (r.age ?? 0) + dt;
@@ -73,13 +76,19 @@ export function ragdoll(world, p, dt) {
         w[0] += (a[0] - w[0]) * 0.5;
         w[1] += (a[1] - w[1]) * 0.5;
         w[2] = a[2];
-      } else if (v.at(a[0], a[1], a[2]) !== 0) {
+      }
+      if (v.at(a[0], a[1], a[2]) !== 0) {
         // Into matter: up if that frees it, else back the way it came.
         if (v.at(a[0], a[1], a[2] + 0.12) === 0) { a[2] += 0.05; w[2] = a[2]; }
-        else { a[0] = w[0]; a[1] = w[1]; }
+        // Along the matter where it can, so it is dragged round a corner.
+        else if (v.at(a[0], w[1], a[2]) === 0) a[1] = w[1];
+        else if (v.at(w[0], a[1], a[2]) === 0) a[0] = w[0];
+        // One that is in it already is let come out.
+        else if (v.at(w[0], w[1], a[2]) === 0) { a[0] = w[0]; a[1] = w[1]; }
       }
     }
   }
+  if (pull) for (const q of [r.at, r.was]) q[pull[0]] = pull.slice(1);
   r.still = moved < 0.004 ? r.still + dt : 0;
   if (r.still > 0.3 || r.age > 2.4) r.asleep = true;
   p.x = r.at[2][0];

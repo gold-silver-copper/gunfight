@@ -24,21 +24,17 @@ function watch(page) {
 /** Past the first-time hint. */
 const light = (page) => page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ seenHelp: true })));
 
-test('the title opens a journey, and its first day is walked and shot in', async ({ page }) => {
+test('the title opens a fight, which is walked and shot in', async ({ page }) => {
   const errors = watch(page);
   await light(page);
   await page.goto('./');
-  await expect(page.locator('#new-journey')).toContainText('New journey');
+  await expect(page.locator('#quick')).toBeVisible();
   await shot(page, 'title');
   await page.keyboard.press('Enter');
-  await expect(page.locator('#go')).toBeVisible({ timeout: 60_000 });
-  await shot(page, 'day-card');
-  await page.keyboard.press('Enter');
+  await page.locator('#fight').click();
   await steps(page, 10);
-  const a = await status(page);
-  expect(a.day).toBe(1);
   await page.mouse.move(900, 400);
-  // The road is a new one each time, and something may stand on any one side.
+  // The ground is a new one each time, and something may stand on any one side.
   let far = 0;
   for (const key of ['KeyD', 'KeyW', 'KeyA', 'KeyS']) {
     const from = (await status(page)).me;
@@ -55,7 +51,7 @@ test('the title opens a journey, and its first day is walked and shot in', async
   const c = await status(page);
   expect(c.shots).toBeGreaterThan(0);
   expect(c.sounds).toBeGreaterThan(0);
-  await shot(page, 'day-one');
+  await shot(page, 'fight');
   await page.keyboard.press('Tab');
   await expect(page.locator('.inv')).toBeVisible();
   await shot(page, 'kit');
@@ -66,64 +62,6 @@ test('the title opens a journey, and its first day is walked and shot in', async
   await page.waitForTimeout(400);
   expect((await status(page)).steps).toBe(held);
   expect(errors).toEqual([]);
-});
-
-test('a journey is saved, and comes back after the page is opened again', async ({ page }) => {
-  const errors = watch(page);
-  await light(page);
-  await page.goto('./?seed=12');
-  await page.locator('#go').click({ timeout: 60_000 });
-  await steps(page, 30);
-  await page.keyboard.press('F5');
-  await expect(page.locator('.notes')).toContainText('JOURNEY SAVED');
-  const was = await status(page);
-  const context = page.context();
-  await page.close();
-  page = await context.newPage();
-  const reopened = watch(page);
-  await page.goto('./');
-  await page.locator('#continue').click();
-  await expect.poll(async () => (await status(page)).kind).toBe('days');
-  const now = await status(page);
-  expect(Math.abs(now.me.x - was.me.x)).toBeLessThan(2);
-  expect(now.gun).toBe(was.gun);
-  expect(reopened).toEqual([]);
-  expect(errors).toEqual([]);
-});
-
-test('a save that cannot be opened is set aside, not written over', async ({ page }) => {
-  await page.goto('./');
-  const kept = await page.evaluate(async () => {
-    const { get, put } = await import(new URL('src/ui/store.js', document.baseURI).href);
-    const { refused } = await import(new URL('src/sim/save.js', document.baseURI).href);
-    const opens = (old) => !refused(old);
-    const stranger = { format: 1, mine: 'yes' };
-    await put('trial', stranger, opens);
-    await put('trial', { format: 1, mine: 'again' }, opens);
-    await put('trial', { format: 1, mine: 'last' }, () => { throw new Error('stopped'); }).catch(() => {});
-    const all = await new Promise((done) => {
-      const r = indexedDB.open('gunfight', 1);
-      r.onsuccess = () => { const q = r.result.transaction('saves').objectStore('saves').getAllKeys(); q.onsuccess = () => done(q.result); };
-    });
-    const aside = all.find((k) => k.startsWith('trial.unopened.'));
-    return { now: await get('trial'), aside: await get(aside) };
-  });
-  expect(kept.aside.mine).toBe('yes');
-  // A write that fails leaves the save as it was.
-  expect(kept.now.mine).toBe('again');
-});
-
-test('a journey that cannot be opened is told of, and kept', async ({ page }) => {
-  await light(page);
-  await page.goto('./');
-  await page.evaluate(async () => {
-    const { put } = await import(new URL('src/ui/store.js', document.baseURI).href);
-    await put('journey', { format: 1, mine: 'yes' });
-  });
-  await page.reload();
-  await expect(page.locator('.message')).toContainText('cannot be opened');
-  await expect(page.locator('#continue')).toHaveCount(0);
-  expect(await page.evaluate(async () => (await (await import(new URL('src/ui/store.js', document.baseURI).href)).get('journey')).mine)).toBe('yes');
 });
 
 test('a place on the screen and a place on the ground agree, lean and all', async ({ page }) => {
@@ -203,7 +141,7 @@ test('the game opens with no connection once it has been seen', async ({ page, c
   }
   if (!server) await context.setOffline(true);
   await page.reload();
-  await expect(page.locator('#new-journey')).toBeVisible();
+  await expect(page.locator('#region')).toBeVisible();
   await page.locator('#quick').click();
   await page.locator('#fight').click();
   await steps(page, 5);
@@ -213,7 +151,7 @@ for (const theme of ['open', 'cqb', 'office', 'home', 'warehouse', 'compound', '
   test(`${theme}, as it looks`, async ({ page }) => {
     const errors = watch(page);
     await page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ seenHelp: true })));
-    await page.goto(`./?here&theme=${theme}&seed=4&room=1`);
+    await page.goto(`./?here&theme=${theme}&seed=4`);
     await expect.poll(async () => (await status(page)).kind, { timeout: 60_000 }).toBe('quick');
     // Stand in the middle of the first site, everything shown.
     await page.evaluate(() => {
@@ -294,27 +232,22 @@ test('a look is chosen, kept, and worn into the fight', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('the map shows what is to be taken, and M opens and closes it', async ({ page }) => {
+test('a fight is left by its edge, M shows the map, and nothing else is written over the picture', async ({ page }) => {
   const errors = watch(page);
   await light(page);
   await page.goto('./?here&weather=sun&seed=7');
   await steps(page, 20);
   await shot(page, 'district-hud');
-  await expect(page.locator('#order')).toContainText('RADIO POST');
+  await expect(page.locator('#hud .line')).toHaveCount(0);
+  await expect(page.locator('.prompt')).toHaveText('[F] LEAVE');
   await page.keyboard.press('KeyM');
   await expect(page.locator('canvas.ground')).toBeVisible();
   await shot(page, 'map');
   await page.keyboard.press('KeyM');
   await expect(page.locator('canvas.ground')).toHaveCount(0);
   await steps(page, 5);
-  // Close to the set itself, to see that it reads as one.
-  await page.evaluate(() => {
-    const { world: w, me } = globalThis.gunfight.app.far.host.session, [x, y] = w.radio.points[30], near = w.nav.near(x, y, 4);
-    Object.assign(me, { x: near[0], y: near[1], hp: 1e6 });
-    for (const p of w.people) if (p !== me) p.mind = null;
-  });
-  await steps(page, 40);
-  await shot(page, 'radio');
+  await page.keyboard.press('KeyF');
+  await expect(page.locator('h1')).toHaveText('Out');
   expect(errors).toEqual([]);
 });
 
@@ -329,12 +262,12 @@ for (const seed of [3, 4, 7]) {
     // From above and whole: what was laid, not how it is played.
     await page.evaluate(async () => {
       const { app } = globalThis.gunfight, w = app.far.host.session.world, { plan } = await import(new URL('src/ui/plan.js', document.baseURI).href), s = app.far.host.session;
-      const c = plan({ g: { arrived: s.g.start, exit: s.g.exit }, world: w, today: {} }, '');
+      const c = plan({ g: s.g, world: w, me: s.me });
       const x = c.getContext('2d');
       x.fillStyle = '#d5402f';
       for (const p of w.people) if (p !== w.player) x.fillRect(p.x * 4 - 2, (w.h - p.y) * 4 - 2, 5, 5);
       x.strokeStyle = '#e0b13e'; x.lineWidth = 3; x.font = '14px sans-serif'; x.fillStyle = '#fff';
-      for (const r of s.g.rooms) { if (r.hold) x.strokeRect(r.x0 * 4, (w.h - r.y1) * 4, (r.x1 - r.x0) * 4, (r.y1 - r.y0) * 4); x.fillText(r.name, r.x0 * 4 + 6, (w.h - r.y1) * 4 + 16); }
+      for (const r of s.g.rooms) { x.fillText(r.name, r.x0 * 4 + 6, (w.h - r.y1) * 4 + 16); }
       Object.assign(c.style, { position: 'fixed', inset: 0, zIndex: 99, background: '#000', maxWidth: '100vw', maxHeight: '100vh' });
       document.body.append(c);
     });
@@ -428,11 +361,10 @@ test('the last fight plays on the dead page and stops on Again', async ({ page }
   expect(errors).toEqual([]);
 });
 
-test('a journey ends with a still picture when steady is on', async ({ page }) => {
+test('a fight ends with a still picture when steady is on', async ({ page }) => {
   const errors = watch(page);
   await page.addInitScript(() => localStorage.setItem('gunfight', JSON.stringify({ steady: true, seenHelp: true })));
-  await page.goto('./?here&seed=12');
-  await page.locator('#go').click();
+  await page.goto('./?here&theme=home&seed=12');
   await steps(page, 5);
   await page.evaluate(() => {
     const { me } = globalThis.gunfight.app.far.host.session;
@@ -442,7 +374,7 @@ test('a journey ends with a still picture when steady is on', async ({ page }) =
   await expect(page.locator('.replay canvas')).toHaveAttribute('aria-label', 'You bled to death.');
   expect(await page.evaluate(() => globalThis.gunfight.app.pages.playReplay)).toBeNull();
   await page.keyboard.press('KeyN');
-  await expect(page.locator('#go')).toBeVisible();
+  await expect(page.locator('#pages')).toBeHidden();
   await expect(page.locator('.replay')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -467,8 +399,8 @@ test('brick dust spreads and thins after a blast', async ({ page }) => {
   });
   for (const [i, count] of [8, 76, 122].entries()) {
     const target = await page.evaluate(async (count) => {
-      const { app } = globalThis.gunfight, { view, fallback } = app.session.world;
-      const { news } = await app.far.ask('go', { intents: Array(count).fill(null), view, fallback });
+      const { app } = globalThis.gunfight;
+      const { news } = await app.far.ask('go', { intents: Array(count).fill(null) });
       app.told.push(...news);
       return app.far.host.session.world.steps;
     }, count);
@@ -583,5 +515,48 @@ test('a crowd with torches at night is drawn without lights going missing, and w
   expect(cost.lamp).toBe(true);
   expect(cost.n).toBeGreaterThan(12);
   expect(cost.n).toBeLessThanOrEqual(40);
+  expect(errors).toEqual([]);
+});
+
+test('the HUD hides exact rounds and hit points, and checking shows words', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = watch(page);
+  await light(page);
+  await page.goto('./?here&theme=home&seed=2&weather=sun');
+  await steps(page, 5);
+  await page.evaluate(() => {
+    const { world, me } = globalThis.gunfight.app.far.host.session;
+    for (const p of world.people) if (p !== me) p.mind = null;
+    me.hp = 100;
+  });
+  await steps(page, 3);
+  await expect(page.locator('.hp, .ammo, .rounds, .wind')).toHaveCount(0);
+  expect(await page.locator('.body').innerText()).not.toMatch(/\d/);
+  await expect(page.locator('.gun-said')).toHaveText('');
+  await page.keyboard.press('KeyY');
+  await expect(page.locator('.gun-said')).toHaveText(/^(FULL|NEARLY FULL|ABOUT HALF|LIGHT|NEARLY EMPTY|EMPTY|\d+ OF \d+)/, { timeout: 30_000 });
+  await page.evaluate(async () => {
+    const { world, me } = globalThis.gunfight.app.far.host.session;
+    const { hurt } = await import(new URL('src/sim/health.js', document.baseURI).href);
+    world.probe = (stage) => {
+      if (stage !== 'rounds') return;
+      world.probe = null;
+      hurt(world, me, { damage: 30, part: 'thighL', flat: true });
+      me.hp = 100;
+      me.shock = 0;
+      me.suppressed = 0;
+      me.tired = 0;
+      me.limbs = { armL: 0, armR: 0, legL: 0, legR: 0, lung: 0 };
+    };
+  });
+  await expect(page.locator('.state')).toContainText('HIT', { timeout: 20_000 });
+  await expect(page.locator('.wounds')).toHaveText('');
+  await page.keyboard.press('KeyU');
+  await expect(page.locator('.wounds')).toContainText('LEFT THIGH: BAD', { timeout: 60_000 });
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.inv')).toBeVisible();
+  const mag = page.locator('.inv .k-magazine .n.feel').first();
+  if (await mag.count() > 0) await expect(mag).toHaveText(/^(full|nearly full|about half|light|nearly empty|empty)$/i);
+  await page.keyboard.press('Tab');
   expect(errors).toEqual([]);
 });

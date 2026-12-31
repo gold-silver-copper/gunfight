@@ -257,7 +257,7 @@ export class Renderer {
       const dead = p.state === 'dead';
       const fade = p === me || this.seeAll || dead ? 1 : p.vis;
       if (fade < 0.05) continue;
-      const more = { alone: dead ? -1 : p === me ? 1 : 0, fade, glow: p.quarry && !dead ? 0.5 : 0, mask: 1 };
+      const more = { alone: dead ? -1 : p === me ? 1 : 0, fade, mask: 1 };
       const now = this.between(p, t);
       person(p, now, this.put, more);
       if (p.held && now.hold && !dead) {
@@ -455,7 +455,7 @@ export class Renderer {
    * Draws one frame. `cam` is { x, y, px }: the middle of the picture and the
    * screen pixels to a voxel. `t` is how far this is between two steps.
    */
-  draw(world, fx, cam, hurt = {}, time = 0, t = 1) {
+  draw(world, fx, cam, contrast = false, time = 0, t = 1) {
     const { gl, canvas } = this;
     if (gl.isContextLost()) return;
     if (this.of !== world) this.adopt(world);
@@ -522,8 +522,7 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.picture.tex);
     const open = me && (world.roofed(me.x, me.y) || s.indoors) ? 0 : 1;
     this.fill(this.final, {
-      uPlace: [(left - ox) * px, (low - oy) * px, px], uGrade: [1.06, s.warmth, s.green, 0], uAir: [open * s.rain, open * s.snow, 0, 0], uTime: time % 1000, uPixels: [canvas.width, canvas.height],
-      uHurt: [hurt.shock ?? 0, hurt.pulse ?? 0, hurt.contrast ? 1.25 : 1, fx.calm ? 0 : fx.flash * 0.35],
+      uPlace: [(left - ox) * px, (low - oy) * px, px], uGrade: [1.06, s.warmth, s.green, contrast ? 1.25 : 1], uAir: [open * s.rain, open * s.snow, 0, 0], uTime: time % 1000,
     });
     gl.bindVertexArray(null);
   }

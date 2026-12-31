@@ -386,11 +386,9 @@ void main() {
 export const FINAL = `${HEAD}
 uniform sampler2D uPicture;
 uniform vec4 uGrade;
-uniform vec4 uHurt;
 uniform vec4 uAir;
 uniform float uTime;
 uniform vec3 uPlace;
-uniform vec2 uPixels;
 out vec4 oColour;
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float mask(ivec2 p) { return texelFetch(uPicture, clamp(p, ivec2(0), textureSize(uPicture, 0) - 1), 0).a; }
@@ -411,11 +409,6 @@ void main() {
     vec2 f = q + vec2(floor(uTime * 9.0), floor(uTime * 22.0)), i = floor(f / 11.0);
     if (h2(i) < uAir.y * 0.3 && all(lessThan(abs(f - i * 11.0 - floor(vec2(h2(i + 3.0), h2(i + 9.0)) * 10.0)), vec2(0.6)))) c = vec3(0.93, 0.95, 1.0);
   }
-  // Shock closes the edges in, a step at a time, with the pulse.
-  float rim = length((gl_FragCoord.xy / uPixels - 0.5) * vec2(1.0, 0.92));
-  rim = floor(smoothstep(0.3, 0.72, rim) * (0.86 + 0.14 * sin(uTime * uHurt.y)) * 5.0) / 5.0;
-  c *= 1.0 - rim * uHurt.x * 0.8;
-  c = mix(c, vec3(dot(c, vec3(0.33))), uHurt.x * 0.4);
-  c = (c - 0.5) * uHurt.z + 0.5 + uHurt.w;
+  c = (c - 0.5) * uGrade.w + 0.5;
   oColour = vec4(c, 1.0);
 }`;

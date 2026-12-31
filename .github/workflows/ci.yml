@@ -36,9 +36,6 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
-      - name: The build people have played, whose journeys must still open
-        uses: actions/checkout@v5
-        with: { ref: 2fdbb4c268c5581a1980bce98c72a5e42b1dcaf6, path: played }
       - run: node --test --test-reporter=spec 'tests/unit/*.test.js'
 
   fights:
@@ -65,7 +62,6 @@ jobs:
               node tools/sim.mjs quick --seed $seed --seconds 180 >> artifacts/district.jsonl
               node tools/sim.mjs quick --seed $seed --seconds 180 --alone >> artifacts/alone.jsonl
             done
-            for day in 1 5 9; do node $tree/tools/sim.mjs days --seed 4 --day $day --seconds 90 >> $out; done
             node $tree/tools/bank.mjs artifacts/sounds${tree#.} && (cd artifacts/sounds${tree#.} && sha256sum * > ../sounds${tree#.}.txt); rm -r artifacts/sounds${tree#.}
           done
           node tools/compare.mjs artifacts/fights.jsonl artifacts/fightsbase.jsonl
@@ -111,7 +107,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { what: [radio, stand] }
+      matrix: { what: [fight, war] }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -150,11 +146,11 @@ jobs:
           cp -R index.html style.css icon.svg manifest.webmanifest sw.js src _site/gunfight/
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - name: Save and reopen a journey, then play offline
+      - name: Keep and reopen a region, then play offline
         env:
           PAGES_BROWSER: ${{ matrix.browser }}
           LIBGL_ALWAYS_SOFTWARE: '1'
-        run: xvfb-run -a npx playwright test --headed --browser="$PAGES_BROWSER" --grep 'a journey is saved|opens with no connection'
+        run: xvfb-run -a npx playwright test --headed --browser="$PAGES_BROWSER" --grep 'close the tab and keep playing|opens with no connection'
       - uses: actions/upload-pages-artifact@v5
         if: matrix.browser == 'firefox' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.repository.has_pages
         with:

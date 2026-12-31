@@ -44,6 +44,8 @@ export class World {
     this.items = new Items();
     /** Lockers and crates that hold things. */
     this.stores = [];
+    /** Loose things, each the box of matter it is. A ground from an older save has none. */
+    this.things = [];
     this.doors = [];
     this.lamps = [];
     this.rounds = [];
@@ -73,9 +75,6 @@ export class World {
     this.shots = 0;
     this.sightVersion = 0;
     this.sky = { name: 'noon', daylight: 0.9, cloud: 0.3, warmth: 0, green: 0, fog: 0, rain: 0, snow: 0, indoors: false };
-    /** What the player's picture shows, for the fairness rule (half extents). */
-    this.view = { x: 0, y: 0, hw: 16, hh: 10 };
-    this.fallback = { hw: 16, hh: 10 };
     /** Set by a mode to answer F where there is no item or door. */
     this.onInteract = null;
     /** Called with each stage's name as it ends, when something measures. */
@@ -366,22 +365,8 @@ export class World {
     this.probe?.('sight');
     hear(this);
     this.probe?.('hearing');
-    this.judge();
     this.steps++;
     this.time = this.steps * DT;
-  }
-
-  /** Marks rooms clear once nobody of theirs can fight. */
-  judge() {
-    if (this.steps % 6 !== 0) return;
-    for (const r of this.rooms) {
-      if (r.clear) continue;
-      const left = this.people.filter((p) => p.room === r.n && fighting(p)).length;
-      if (left > 0) continue;
-      r.clear = true;
-      r.at = this.time;
-      this.emit({ kind: 'roomClear', x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, z: 1, n: r.n });
-    }
   }
 
   /** Every place still a number: what the soak tests ask. */
@@ -403,5 +388,5 @@ export class World {
   }
 }
 
-/** Whether a hostile still counts against clearing a place. */
+/** Whether someone of the band that holds a place can still fight. */
 export const fighting = (p) => p.team === 'hostile' && p.state !== 'dead' && !p.surrendered;

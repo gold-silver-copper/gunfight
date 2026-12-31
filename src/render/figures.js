@@ -42,7 +42,7 @@ export function dressed(p) {
   const coat = worn('coat'), top = worn('top'), under = worn('under'), legs = worn('legs');
   const sleeve = coat && coat.id !== 'clothing.hivis' && coat.id !== 'clothing.vest_tan' ? coat : top ?? null;
   p.dress = {
-    key, skin, hair: tint(p.look.hair ?? '#33221a'), // Journeys begun before cuts had names keep them as numbers, of which 0 is none.
+    key, skin, hair: tint(p.look.hair ?? '#33221a'),
     style: p.look.style === 0 ? 'shaved' : p.look.style ?? 'short', beard: p.look.beard ?? 'none', eyes: tint(p.look.eyes ?? '#3b2314'),
     chest: colour(coat ?? top ?? under, skin), chestP: PATTERNS[(coat ?? top)?.look] ?? 0,
     arm: colour(sleeve, skin), armP: PATTERNS[sleeve?.look] ?? 0, bareArm: !sleeve,
@@ -242,11 +242,6 @@ export function thing(item, at, f, put, more) {
       break;
     case 'melee':
       box(d.length / 2 - 0.1, 0, 0.02, d.length / 2, 0.02, 0.02, d.id.includes('bat') ? [0.62, 0.45, 0.28] : STEEL);
-      break;
-    case 'goal':
-      box(0, 0, 0.09, 0.17, 0.12, 0.09, c, { glow: 0.12 });
-      box(-0.08, 0, 0.183, 0.02, 0.122, 0.004, [0.93, 0.89, 0.76], { glow: 0.12 });
-      box(0.08, 0, 0.183, 0.02, 0.122, 0.004, [0.93, 0.89, 0.76], { glow: 0.12 });
       break;
     default:
       box(0, 0, 0.03, 0.05, 0.035, 0.03, c);

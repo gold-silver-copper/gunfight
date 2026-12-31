@@ -6,6 +6,7 @@ import { CARTRIDGES, LOADS } from '../data/guns.js';
 import { ITEMS } from '../data/catalogue.js';
 import { BREAK, MATERIALS } from './materials.js';
 import { VOX } from './voxels.js';
+import { NEAR, frighten } from './body.js';
 import { PARTS } from './people.js';
 import { strike } from './matter.js';
 import { hitDoor, nearestDoor } from './doors.js';
@@ -86,7 +87,8 @@ function fly(world, r, dt) {
 function nearestBody(world, r, dx, dy, dz, most) {
   let best = null;
   for (const p of world.people) {
-    if (p.state === 'dead' || p.id === r.by || r.passed.has(p.id)) continue;
+    // The dead stop rounds as well as anyone.
+    if (p.id === r.by || r.passed.has(p.id)) continue;
     const ex = p.x - r.x, ey = p.y - r.y;
     const along = ex * dx + ey * dy;
     if (along < -1.5 || along > most + 1.5 || Math.abs(ex * dy - ey * dx) > 1.3) continue;
@@ -200,7 +202,7 @@ function passes(world, r, dx, dy, dz, most) {
     if (d > 2.7 || r.near === p.id) continue;
     r.near = p.id;
     if (!world.clearLine(r.x + dx * t, r.y + dy * t, r.z + dz * t, h[0], h[1], h[2])) continue;
-    p.suppressed = Math.min(2.8, p.suppressed + 0.9);
+    frighten(p, NEAR);
     world.emit({ kind: 'nearMiss', x: r.x + dx * t, y: r.y + dy * t, z: h[2], person: p.id, by: r.by, fast: Math.hypot(r.vx, r.vy) > 343, dx, dy, from: [r.ox, r.oy] });
   }
 }

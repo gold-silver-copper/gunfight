@@ -1,13 +1,11 @@
 // A mind plays the player, for soak tests and measurements.
 
-import { Days } from '../src/modes/days.js';
 import { QuickFight } from '../src/modes/quick.js';
 import { adopt, lead } from '../src/modes/auto.js';
 
-export function autoplay({ mode, seed, theme = null, day = 1, seconds = 60, column = false, alone = false, watch = null }) {
+export function autoplay({ seed, theme = null, seconds = 60, alone = false, watch = null }) {
   const made = performance.now();
-  const s = mode === 'days' ? new Days(seed, { practice: day, column }) : new QuickFight({ seed, theme });
-  if (mode === 'days') s.begin();
+  const s = new QuickFight({ seed, theme });
   const makeMs = performance.now() - made;
   const me = s.me;
   adopt(s);
@@ -25,7 +23,6 @@ export function autoplay({ mode, seed, theme = null, day = 1, seconds = 60, colu
   };
   for (let k = 0; k < seconds * 60 && !s.over; k++) {
     lead(s);
-    s.world.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
     stage = {};
     s.world.probe = k > 60 ? probe : null;
     const t = (last = performance.now());
@@ -49,12 +46,11 @@ export function autoplay({ mode, seed, theme = null, day = 1, seconds = 60, colu
     }
     if (k % 60 === 0 && !s.world.finite()) finite = false;
     watch?.(s, k);
-    if (s.met && s.at() === 'out') s.leave();
   }
   const sorted = [...times].sort((a, b) => a - b), at = (q) => +(sorted[Math.floor(q * (sorted.length - 1))] ?? 0).toFixed(2);
   const w = s.world, foes = w.people.filter((p) => p.team === 'hostile');
   return {
-    mode, seed, theme, day: mode === 'days' ? day : undefined, over: s.over, seconds: +(times.length / 60).toFixed(1), people: began, dead: foes.filter((p) => p.state === 'dead').length, gaveUp: foes.filter((p) => p.surrendered).length,
+    seed, theme, over: s.over, seconds: +(times.length / 60).toFixed(1), people: began, dead: foes.filter((p) => p.state === 'dead').length, gaveUp: foes.filter((p) => p.surrendered).length,
     hp: +me.hp.toFixed(1), shots: w.shots, theirs, near, pressed: +(pressed / 4).toFixed(0), sides: +(sides / Math.max(1, pressed)).toFixed(2), worstWas, most, edits: w.vox.edits, finite, longestQuiet: +longest.toFixed(1), makeMs: Math.round(makeMs), stepMs: { median: at(0.5), p95: at(0.95), p99: at(0.99), worst: at(1) }, bricks: w.vox.used, digest: w.digest(),
   };
 }

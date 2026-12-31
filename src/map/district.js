@@ -1,6 +1,5 @@
 // One district: streets first, then a site in each block they leave, a market
-// in the middle, and a way round behind everything. Some of its sites are what
-// holds it; those are taken in any order.
+// in the middle, and a way round behind everything.
 
 import { apart } from '../core/math.js';
 import { hash, Rng } from '../core/rng.js';
@@ -8,26 +7,20 @@ import { THEMES } from '../data/themes.js';
 import { World } from '../sim/world.js';
 import { issue } from '../sim/loadout.js';
 import { muster } from '../sim/squads.js';
-import { addHostile, edge, garrison, makeGround, skyFor } from './ground.js';
+import { BANDS, addHostile, edge, garrison, makeGround, skyFor } from './ground.js';
 import { Lay } from './lay.js';
 import { scatter, site } from './sites.js';
 import { stock } from './stock.js';
 
 /** The built part (m), and the open strip round it. */
 const WIDE = [118, 130], HIGH = [90, 100], ROUND = 6;
-/** What the three key buildings are: what stands in each, and how much better armed those in it are. */
-const ROLES = {
-  radio: { title: 'radio post', props: [['radio', 1]] },
-  arms: { title: 'armoury', props: [['weapons_crate', 3]], armed: 0.8 },
-  aid: { title: 'aid post', props: [['aid_chest', 2]] },
-};
 /** The least and most a block may be. */
 const LEAST = [26, 20], MOST = [42, 31];
 const PAVEMENT = 1;
-/** At most this many people: so many in each hold, so many squads of so many in the streets, the rest about the other blocks. */
-const MOST_PEOPLE = 60, IN_HOLD = 8, PATROLS = 4, PATROL = 3;
-/** What a kind of site is called by those who fight over it, where its name will not do. */
-const TITLES = { home: 'houses', office: 'offices', ward: 'clinic', cqb: 'training house', cells: 'police cells', ruin: 'ruins', base: 'barracks' };
+/** At most this many people: so many squads of so many in the streets, the rest about the blocks. */
+const MOST_PEOPLE = 60, PATROLS = 4, PATROL = 3;
+/** Besides them, the squads of another band, at war with those who hold the place and with nobody else. */
+const OTHERS = 2, OF_THEM = 4;
 /** What a block may hold, and how likely where it fits. */
 const BLOCKS = { home: 2, farmhouse: 0.8, office: 1.6, ward: 0.7, cqb: 1, cells: 0.6, ruin: 1, warehouse: 1.4, shelter: 0.6, works: 0.8, compound: 1, base: 0.4 };
 
@@ -82,7 +75,6 @@ function lay(rng, { seed, quarter, mirrored }) {
   for (const b of sites) {
     b.name = b === heart ? 'market' : themeFor(rng, b, used);
     used.push(b.name);
-    b.title = TITLES[b.name];
     Object.assign(b, { x: b.x + PAVEMENT, y: b.y + PAVEMENT, w: b.w - PAVEMENT * 2, h: b.h - PAVEMENT * 2 });
     const first = L.zones.length;
     site(L, b, THEMES[b.name], rng);
@@ -98,63 +90,60 @@ function lay(rng, { seed, quarter, mirrored }) {
   const ends = (x) => streets.filter((s) => Math.abs(s[x] - inner[x]) < 0.01 && s[2] - s[0] > s[3] - s[1]).map((s) => (s[1] + s[3]) / 2);
   const start = { x: 2.6, y: rng.pick(ends(0)) }, exit = { x: L.w - 2.6, y: rng.pick(ends(2)) };
   L.box(start.x + 1.5, start.y - 2, 0, start.x + 1.8, start.y + 2, 2.7, 'concrete');
-  const lacks = hold(L, new Rng(hash(seed, 'holds')), sites, start);
-  return { world, L, start, exit, sites, streets, lacks };
+  return { world, L, start, exit, sites, streets };
 }
 
-/** Gives the sites that hold the district their parts: those far from the start and from each other. Says what had no room, if anything. */
-function hold(L, rng, sites, start) {
-  const at = (s) => ({ x: s.x + s.w / 2, y: s.y + s.h / 2 }), chosen = [];
-  for (const role of rng.shuffle(Object.keys(ROLES))) {
-    const far = (s) => Math.min(...[start, ...chosen.map(at)].map((q) => apart(q, at(s))));
-    const s = sites.filter((o) => !chosen.includes(o)).sort((a, b) => far(b) - far(a))[0], { title, props } = ROLES[role];
-    chosen.push(s);
-    Object.assign(s, { role, title });
-    const rooms = rng.shuffle(s.zones.filter((z) => z.inside).map((z) => z.r));
-    for (const [name, n] of props) {
-      let left = n;
-      for (const r of [...rooms, [s.x, s.y, s.x + s.w, s.y + s.h]]) if (left > 0) left -= scatter(L, rng, r, name, 1, 0.45);
-      if (left > 0) return `no room for ${name} in the ${title}`;
-    }
-  }
-  return '';
-}
-
-/** The key buildings as places in the world. */
-function holds(g) {
-  const out = g.rooms.filter((r) => g.sites[r.n].role);
-  for (const r of out) {
-    const { role } = g.sites[r.n];
-    r.hold = { role, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, taken: false, held: 0 };
-    r.armed = ROLES[role].armed ?? 0;
-  }
-  return out;
-}
-
-/** Quick play's own ground: the player at its edge and everyone who holds it. */
-export function district({ seed, kit = 'operator', weather = null }) {
+/** A district before anyone comes to it. */
+export function streetsOf(seed, weather = null) {
   const rng = new Rng(hash(seed, 'district'));
   const g = makeGround({ seed, names: ['district'], quarter: rng.int(0, 3), mirrored: rng.chance(0.5), build: lay }), { world } = g;
   world.sky = skyFor(seed, weather);
-  g.holds = holds(g);
+  return { g, rng };
+}
+
+/** Quick play's own ground: the player at its edge and everyone who holds it. */
+export function district({ seed, kit = 'operator', weather = null, others = true }) {
+  const { g, rng } = streetsOf(seed, weather), { world } = g;
   const me = world.add({ team: 'player', x: g.start.x, y: g.start.y, player: true, face: Math.atan2(g.exit.y - g.start.y, g.exit.x - g.start.x) });
   issue(world, me, kit, { rng, band: 'armband.blue' });
-  let left = MOST_PEOPLE - PATROLS * PATROL - g.holds.length * IN_HOLD;
-  const counts = g.rooms.map((r) => {
-    if (r.hold) return IN_HOLD;
-    const n = Math.min(left, rng.int(3, 5));
+  let left = MOST_PEOPLE - PATROLS * PATROL;
+  const counts = g.rooms.map(() => {
+    const n = Math.min(left, rng.int(5, 8));
     left -= n;
     return n;
   });
   garrison(g, { rng, counts, minimum: 24 });
-  patrol(g, rng);
-  stock(world, rng, g.holds);
+  patrol(g, rng, { squads: PATROLS, size: PATROL, team: 'hostile', band: g.band });
+  if (others) {
+    world.peace = ['player', 'others'];
+    const dice = new Rng(hash(seed, 'others'));
+    g.others = { band: dice.pick(BANDS.slice(1).filter((b) => b !== g.band)), at: dice.range(45, 90), dice, came: false };
+  }
+  stock(world, rng);
   if (world.sky.daylight < 0.2) for (const p of world.people) p.torch = p === me;
   return g;
 }
 
-/** Squads that walk the streets, from crossing to crossing. */
-function patrol(g, rng) {
+/** The other band comes in together, at the edge of the ground: where the player neither is near nor sees, seen by as few as may be and far from them all. Returns whether there was such a place. */
+export function comeIn(g) {
+  const { world: w, others } = g, me = w.player, up = w.people.filter((p) => p !== me && p.state !== 'dead'), spots = [];
+  for (let d = 4; d < w.w + w.h; d += 5) {
+    for (const [x, y] of d < w.w ? [[d, 2.5], [d, w.h - 2.5]] : [[2.5, d - w.w], [w.w - 2.5, d - w.w]]) {
+      const near = w.nav.near(x, y, 3), at = near && { x: near[0], y: near[1] };
+      if (!at || !w.nav.reached(g.reach, at.x, at.y) || apart(at, me) < 45 || w.clearLine(me.x, me.y, 1.6, at.x, at.y, 1.6)) continue;
+      const seen = up.filter((p) => w.clearLine(p.x, p.y, 1.6, at.x, at.y, 1.6)).length;
+      spots.push({ ...at, seen, far: Math.min(Infinity, ...up.map((p) => apart(p, at))) });
+    }
+  }
+  const [from] = spots.sort((a, b) => a.seen - b.seen || b.far - a.far);
+  if (!from) return false;
+  patrol(g, others.dice, { squads: OTHERS, size: OF_THEM, team: 'others', band: others.band, from });
+  others.came = true;
+  return true;
+}
+
+/** Squads of a band that walk the streets, from crossing to crossing, or first of all come in together `from` a place. */
+function patrol(g, rng, { squads, size, team, band, from = null }) {
   const { world, L } = g, spots = [];
   for (const [x0, y0, x1, y1] of g.streets) {
     const n = Math.max(1, Math.round(Math.max(x1 - x0, y1 - y0) / 9)), along = x1 - x0 > y1 - y0;
@@ -164,12 +153,12 @@ function patrol(g, rng) {
     }
   }
   const open = rng.shuffle(spots.filter((q) => apart(q, g.start) > 34 && !world.clearLine(g.start.x, g.start.y, 1.6, q.x, q.y, 1.6)));
-  for (let k = 0; k < PATROLS && open.length > 0; k++) {
-    const at = open.pop(), round = [...spots].sort((a, b) => apart(a, at) - apart(b, at)).slice(2, 14);
+  for (let k = 0; k < squads && open.length > 0; k++) {
+    const at = from ?? open.pop(), round = [...spots].sort((a, b) => apart(a, at) - apart(b, at)).slice(2, 14);
     const beat = [at, ...Array.from({ length: 3 }, () => rng.pick(round))].map((q) => [q.x, q.y]);
-    const squad = Array.from({ length: PATROL }, () => {
+    const squad = Array.from({ length: size }, () => {
       const [x, y] = world.nav.near(at.x + rng.range(-2, 2), at.y + rng.range(-2, 2), 4) ?? [at.x, at.y];
-      return addHostile(world, rng, { x, y, kind: rng.weighted([['rifleman', 3], ['militia', 2], ['smg_rusher', 1.5]]), boost: 0.4, band: g.band, room: -1, beat });
+      return addHostile(world, rng, { x, y, kind: rng.weighted([['rifleman', 3], ['militia', 2], ['smg_rusher', 1.5]]), boost: 0.4, band, room: -1, beat, team });
     });
     // One leads; the others go where that one goes.
     for (const p of squad.slice(1)) p.mind.beat = null;

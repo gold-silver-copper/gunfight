@@ -23,7 +23,6 @@ for (const people of [16, 16, 40, 80, 120]) {
     me.hp = 100;
     me.wounds = [];
     lead(s);
-    world.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
     let last = performance.now();
     const t = last;
     world.probe = (name) => { const now = performance.now(); (stages[name] ??= []).push(now - last); last = now; };

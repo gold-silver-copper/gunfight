@@ -275,11 +275,6 @@ const other = [
   { id: 'salvage.iron', name: 'Wrecking bar', kind: 'melee', blow: 46, kg: 1.8, length: 0.75, cells: [3, 1], tier: 0, tags: ['civ', 'work'] },
   { id: 'furniture.stool', name: 'Wooden stool', kind: 'furniture', kg: 4, cells: [12, 12], tier: 0, tags: [] },
   { id: 'furniture.bed', name: 'Single bed', kind: 'furniture', kg: 32, cells: [12, 12], tier: 0, tags: [] },
-  { id: 'journey.insulin', name: 'Insulin cold box', kind: 'goal', kg: 0.9, cells: [1, 1], tier: 0, tags: [] },
-  { id: 'journey.antibiotics', name: 'Case of antibiotics', kind: 'goal', kg: 0.7, cells: [1, 1], tier: 0, tags: [] },
-  { id: 'journey.filter', name: 'Water filter', kind: 'goal', kg: 1.1, cells: [1, 1], tier: 0, tags: [] },
-  { id: 'journey.radio', name: 'Field radio', kind: 'goal', kg: 1.4, cells: [1, 1], tier: 0, tags: [] },
-  { id: 'journey.pass', name: 'Transit pass', kind: 'goal', paper: true, kg: 0.02, cells: [1, 1], tier: 0, tags: [] },
 ];
 
 export const GEAR_ITEMS = [

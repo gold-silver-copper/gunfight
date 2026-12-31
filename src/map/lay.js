@@ -6,8 +6,11 @@ import { put } from '../sim/items.js';
 import { GROUND, MAT } from '../sim/materials.js';
 import { hang } from '../sim/doors.js';
 import { PROPS } from '../data/props.js';
+import { RES } from '../sim/voxels.js';
 
 export const WALL_H = 2.7;
+/** What takes more ground than this (m2) is not moved by anyone. */
+const MOVES = 3;
 
 export class Lay {
   /** A frame over a ground `w` by `h` metres before it is turned. */
@@ -130,6 +133,7 @@ export class Lay {
   prop(name, cx, cy, turn = 0, rng = null) {
     const p = PROPS[name];
     const spin = (x, y) => [[x, y], [-y, x], [-x, -y], [y, -x]][turn & 3];
+    this.loose(name, p, cx, cy, spin);
     if (p.drum) {
       const [r, h, shell, fill] = p.drum;
       const [x, y] = this.at(cx, cy);
@@ -146,20 +150,28 @@ export class Lay {
       const [x, y] = this.at(cx + f[0], cy + f[1]);
       this.world.fuel.set(`${x.toFixed(2)},${y.toFixed(2)}`, { x, y, r: name === 'drum' ? 0.35 : 0.5, gone: false, lit: 0 });
     }
-    if (p.radio) {
-      const [x0, y0, z0, x1, y1, z1] = p.radio, points = [];
-      for (let k = 0; k < 60; k++) {
-        const s = spin(x0 + ((x1 - x0) * ((k % 5) + 0.5)) / 5, y0 + ((y1 - y0) * ((Math.floor(k / 5) % 3) + 0.5)) / 3);
-        points.push([...this.at(cx + s[0], cy + s[1]), z0 + ((z1 - z0) * (Math.floor(k / 15) + 0.5)) / 4]);
-      }
-      this.world.radio = { points, on: true };
-    }
     const [x, y] = this.at(cx, cy);
     if (p.stores) {
       const store = this.world.items.make(p.stores);
       put(store, { at: 'fixture', x, y });
       this.world.stores.push(store);
     }
+  }
+
+  /** Notes a thing that is not built in, before it is laid: the box it will be in, if nothing else is. */
+  loose(name, p, cx, cy, spin) {
+    if (p.fixed || p.tree || p.size[0] * p.size[1] > MOVES) return;
+    const { vox, things } = this.world, [r, h] = p.drum ?? [], at = [Infinity, Infinity, -Infinity, -Infinity, 1];
+    for (const [x0, y0, , x1, y1, z1] of p.drum ? [[-r, -r, 0, r, r, h]] : p.boxes) {
+      const a = spin(x0, y0), b = spin(x1, y1), q = this.rect(cx + a[0], cy + a[1], cx + b[0], cy + b[1]);
+      // A drum's round is cut to whole voxels outward; boxes to the nearest.
+      const [lo, hi] = p.drum ? [Math.floor, (v) => Math.ceil(v) + 1] : [Math.round, Math.round];
+      for (const k of [0, 1]) { at[k] = Math.min(at[k], lo(q[k] * RES)); at[k + 2] = Math.max(at[k + 2], hi(q[k + 2] * RES), at[k] + 1); }
+      at[4] = Math.max(at[4], Math.round(z1 * RES));
+    }
+    const [x0, y0, x1, y1, z1] = at, g = vox.ground;
+    for (let z = g; z < g + z1; z += 3) for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) if (vox.raw(x, y, z) !== 0) return;
+    things.push({ id: things.length, name: name.replace('_', ' '), x0, y0, x1, y1, z1: g + z1 });
   }
 
   tree(cx, cy, rng) {

@@ -19,7 +19,6 @@ export class LastFight {
     const frame = { events, people: [] };
     if (dead || world.steps % 4 === 0 || events.some((e) => e.kind !== 'flew')) {
       for (const p of world.people) {
-        if (p !== me && p.team !== 'hostile') continue;
         const { id, x, y, face, mind } = p, order = mind?.order?.do;
         const squad = order === 'pin' || order === 'flank' ? world.squads.find((q) => q.of.includes(id))?.id : null;
         frame.people.push({ id, x, y, face, order, squad, near: fighting(p) && apart(me, p) < 2.5, aims: mind?.foe?.id === me.id });

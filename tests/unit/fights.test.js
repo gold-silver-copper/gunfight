@@ -4,13 +4,10 @@ import { THEMES } from '../../src/data/themes.js';
 import { district } from '../../src/map/district.js';
 import { addHostile, quickFight } from '../../src/map/ground.js';
 import { QuickFight, PRESETS, Sandbox } from '../../src/modes/quick.js';
-import { fair } from '../../src/sim/bots.js';
 import { strike } from '../../src/sim/matter.js';
 import { hold, put, stow } from '../../src/sim/items.js';
-import { hurt } from '../../src/sim/health.js';
 import { makeGun } from '../../src/sim/loadout.js';
 import { muster, patrolTo } from '../../src/sim/squads.js';
-import { explode } from '../../src/sim/blasts.js';
 import { def } from '../../src/data/catalogue.js';
 import { MAT } from '../../src/sim/materials.js';
 import { Rng } from '../../src/core/rng.js';
@@ -34,7 +31,7 @@ test('every theme lays a ground that can be crossed, with nobody in sight at the
   }
 });
 
-test('a district is one place: every block is reached, by streets, and its holds are apart', () => {
+test('a district is one place: and every block of it is reached by streets', () => {
   for (let seed = 1; seed <= 12; seed++) {
     const g = district({ seed }), w = g.world, me = w.player, foes = w.people.filter(fighting);
     assert.ok(g.rooms.length >= 6, `${seed}: ${g.rooms.length} blocks`);
@@ -44,8 +41,6 @@ test('a district is one place: every block is reached, by streets, and its holds
       assert.ok(w.nav.reached(g.reach, p.x, p.y), `${seed}: someone cannot be reached`);
       assert.ok(!(w.clearLine(me.x, me.y, 1.6, p.x, p.y, 1.6) && w.clearLine(me.x, me.y, 1.6, p.x, p.y, 1)), `${seed}: someone is in sight`);
     }
-    assert.equal(g.holds.length, 3);
-    for (const a of g.holds) for (const b of g.holds) if (a !== b) assert.ok(Math.hypot(a.hold.x - b.hold.x, a.hold.y - b.hold.y) > 25, `${seed}: holds side by side`);
     assert.ok(g.streets.length >= 4);
   }
 });
@@ -60,7 +55,7 @@ function field(more = () => {}) {
   const squad = [[12, 28], [12, 30], [12, 32], [10, 30]].map(([x, y]) => addHostile(w, rng, { x, y, kind: 'rifleman', posture: 'free' }));
   for (const p of squad) p.face = 0;
   muster(w, squad, { reach: 99 });
-  return { w, me, squad, run: (s, each = () => {}) => { for (let k = 0; k < s * 60; k++) { w.view = { x: me.x, y: me.y, hw: 30, hh: 30 }; w.fallback = { hw: 30, hh: 30 }; w.step(); each(); } } };
+  return { w, me, squad, run: (s, each = () => {}) => { for (let k = 0; k < s * 60; k++) { w.step(); each(); } } };
 }
 
 test('one who sees tells the squad, half pin and half come round the side', () => {
@@ -132,25 +127,6 @@ test('a crowd keeps walking while walls break and few may ask the way', () => {
   assert.ok(worst <= 4, `someone stood for ${worst} s with somewhere to go: ${who}`);
 });
 
-test('nobody out of the picture stands with a grenade they may not throw', () => {
-  for (const kind of ['frag', 'smoke']) {
-    const { w, me, squad: [p] } = field(), g = w.items.make(`grenade.${kind}`), gun = p.hands;
-    w.squads = [];
-    w.sky.fog = 1;
-    put(gun, { at: 'sling', in: p, n: 0 });
-    hold(w, p, g);
-    const from = [p.x, p.y];
-    for (let k = 0; k < 8 * 60; k++) {
-      p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: false };
-      w.view = { x: me.x, y: me.y, hw: 6, hh: 4 };
-      w.fallback = { hw: 6, hh: 4 };
-      w.step();
-    }
-    assert.notEqual(p.hands, g, `still holds the ${kind}`);
-    assert.ok(Math.hypot(p.x - from[0], p.y - from[1]) > 1, `stood with the ${kind}`);
-  }
-});
-
 test('a squad opens a thin wall on someone indoors, and is not caught by its own blast; masonry it leaves', () => {
   for (const [m, opens] of [['drywall', true], ['concrete', false]]) {
     // A hut whose one door is on the far side.
@@ -161,6 +137,8 @@ test('a squad opens a thin wall on someone indoors, and is not caught by its own
     for (const p of squad) stow(w, p, w.items.make('grenade.frag'));
     const said = new Set();
     run(16, () => {
+      // Kept from firing: rounds would open it too, and they would see in by the holes.
+      for (const p of squad) p.mind.aimedAt = 99;
       for (const p of squad) if (!p.mind.foe?.seen) p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: false };
       for (const e of w.events) if (e.kind === 'shout') said.add(e.what);
     });
@@ -240,32 +218,6 @@ test('one sent to open a wall sees it through when the rest lose sight of whoeve
   assert.ok(said, 'never got to it');
 });
 
-test('a call for help can be stopped by hitting whoever makes it, and by nothing less', () => {
-  for (const [what, act, comes] of [
-    ['left alone', () => {}, true],
-    ['shot past', (w, p) => { p.suppressed = 1; }, true],
-    ['hit', (w, p) => hurt(w, p, { damage: 8, part: 'torso', dx: 1, dy: 0 }), false],
-  ]) {
-    const { w, me, squad, run } = field((q) => q.vox.box(20, 0, 0, 20.4, 60, 2.7, MAT.concrete)), rng = new Rng(4);
-    const others = [50, 53, 56].map((y) => addHostile(w, rng, { x: 4, y, kind: 'rifleman', posture: 'guard' }));
-    muster(w, others);
-    const [q, near] = w.squads, heard = [];
-    let caller = null, done = false;
-    run(5.6, () => {
-      for (const p of squad) p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: false };
-      for (const e of w.events) if (e.kind === 'radio' || e.what === 'call') heard.push(e.what ?? (e.done ? 'done' : 'begun'));
-      // They hear no shouting, which would bring them without a call.
-      if (!heard.includes('done')) { Object.assign(near, { news: null, plan: 'calm' }); for (const p of others) p.mind.foe = null; }
-      caller ??= q.calling && w.person(q.calling.by);
-      if (caller?.task?.t > 1 && !done) { done = true; act(w, caller); }
-    });
-    assert.ok(caller, `${what}: nobody called`);
-    assert.ok(heard.includes('begun') && heard.includes('call'), `${what}: it could not be heard: ${heard}`);
-    assert.equal(heard.includes('done'), comes, `${what}: ${heard}`);
-    assert.equal(!!near.news, comes, `${what}: ${comes ? 'nobody was told' : 'they were told all the same'}`);
-  }
-});
-
 test('something tossed draws a squad to where it lands, and not to whoever tossed it', () => {
   const w = new World({ w: 70, h: 40, seed: 5 }), rng = new Rng(3);
   // A wall between them, which it goes over.
@@ -300,7 +252,6 @@ test('a shotgun is racked before it is fired at someone just seen, and there is 
     p.mind.alertUntil = 99;
     let racked = null, fired = null;
     for (let k = 0; k < 8 * 60 && fired === null; k++) {
-      w.view = { x: me.x, y: me.y, hw: 16, hh: 10 };
       w.step();
       for (const e of w.events) if (e.by === p.id) {
         if (e.kind === 'handled' && e.db === 74) racked ??= w.time;
@@ -311,6 +262,16 @@ test('a shotgun is racked before it is fired at someone just seen, and there is 
     assert.equal(racked !== null, racks, id);
     if (racks) assert.ok(fired - racked > 0.75, `${(fired - racked).toFixed(2)} s from the one to the other`);
   }
+});
+
+test('one sent to open a wall drops it for whoever comes into plain sight', () => {
+  const { w, me, squad: [p], run } = field();
+  stow(w, p, w.items.make('grenade.frag'));
+  p.mind.order = { do: 'breach', x: p.x + 2, y: p.y, wall: [p.x + 3, p.y], done: false };
+  p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: false };
+  run(3);
+  assert.ok(p.mind.foe?.seen, 'never saw them');
+  assert.notEqual(p.mind.order?.do, 'breach');
 });
 
 test('squads that cannot press give up their turn to those who can', () => {
@@ -357,94 +318,24 @@ test('what is left of a squad falls back on another and joins it', () => {
   assert.ok(w.squads[0].of.includes(squad[0].id));
 });
 
-test('a hold is taken by standing in it with nobody left there, in any order', () => {
-  const s = new QuickFight({ seed: 3 }), order = [2, 0, 1];
-  for (const p of s.world.people) if (p !== s.me) p.mind = null;
-  for (const n of order) {
-    const r = s.g.holds[n], at = r.open[r.open.length >> 1];
-    s.me.x = at.x;
-    s.me.y = at.y;
-    for (let k = 0; k < 60; k++) s.step();
-    assert.equal(r.hold.taken, false, 'held while someone there can fight');
-    for (const p of s.world.people) if (p !== s.me && p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1) p.surrendered = true;
-    for (let k = 0; k < 240; k++) s.step();
-    assert.equal(r.hold.taken, true, r.name);
-  }
-  assert.equal(s.over, null, 'the last is still to be kept');
-  assert.equal(s.stand.r, s.g.holds[order[2]]);
-  // Out of it the time stands still; in it, it runs out.
-  const { left } = s.stand, { x, y } = s.me;
-  Object.assign(s.me, { x: s.g.start.x, y: s.g.start.y, hp: 1e6 });
-  for (let k = 0; k < 60; k++) s.step();
-  assert.ok(Math.abs(s.stand.left - left) < 0.05, 'kept from afar');
-  for (let k = 0; k < 75 * 60 && !s.over; k++) { Object.assign(s.me, { x, y, hp: 1e6, wounds: [], state: 'up' }); s.step(); }
-  assert.equal(s.over, 'cleared');
-  assert.ok(s.stand.sent >= 2, 'nobody came for it');
-  assert.ok(s.stand.from.length < 2 || apart(s.stand.from[0], s.stand.from[1]) > 25, 'they came the same way twice');
-});
-
-test('the three key buildings are what they are called, and hold what they should', () => {
-  for (let seed = 1; seed <= 24; seed++) {
-    const g = district({ seed }), w = g.world, role = (name) => g.holds.find((r) => r.hold.role === name);
-    assert.deepEqual(g.holds.map((r) => r.hold.role).sort(), ['aid', 'arms', 'radio']);
-    const has = (r) => w.stores.filter((s) => s.place.x > r.x0 && s.place.x < r.x1 && s.place.y > r.y0 && s.place.y < r.y1).flatMap((s) => w.items.ownedBy(s)).map((i) => def(i.def));
-    assert.ok(has(role('arms')).filter((d) => d.kind === 'gun' && d.tier > 2).length >= 1, `${seed}: no good gun in the armoury`);
-    assert.ok(has(role('aid')).some((d) => d.treats === 'kit'), `${seed}: no kit in the aid post`);
-    assert.ok(w.radio.on, `${seed}: no radio`);
-    for (const s of w.stores.filter((q) => q.def === 'container.weapons_crate' || q.def === 'container.cabinet')) {
-      const r = g.holds.find((q) => s.place.x > q.x0 && s.place.x < q.x1 && s.place.y > q.y0 && s.place.y < q.y1);
-      if (!r) continue;
-      let near = false;
-      for (let a = 0; a < 6.28; a += 0.3) for (const d of [0.5, 0.8, 1.1, 1.4]) near ||= w.nav.reached(g.reach, s.place.x + Math.cos(a) * d, s.place.y + Math.sin(a) * d);
-      assert.ok(near, `${seed}: a store in the ${r.title} cannot be got at`);
-    }
-    const [x, y] = w.radio.points[0], r = role('radio');
-    assert.ok(x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1, `${seed}: the radio is somewhere else`);
-    assert.ok(w.radio.points.every((p) => w.vox.at(...p) !== 0), `${seed}: the set is not where it is thought to be`);
-  }
-});
-
-test('while the radio lives a call brings squads from anywhere; blown up, it brings nobody', () => {
-  for (const dead of [false, true]) {
-    const g = district({ seed: 4 }), w = g.world, [q] = w.squads, me = w.player;
-    if (dead) {
-      const [x, y, z] = w.radio.points[30];
-      explode(w, { x, y, z, charge: 0.4 });
-      for (let k = 0; k < 40; k++) w.step();
-      assert.equal(w.radio.on, false, 'it came through a blast');
-    }
-    // One squad fights someone it cannot reach yet; everyone else hears nothing.
-    const others = w.squads.filter((o) => o !== q);
-    for (let k = 0; k < 12 * 60; k++) {
-      me.hp = 1e6;
-      const at = w.person(q.of[0]);
-      if (at?.mind) q.news = { id: me.id, x: at.x + 12, y: at.y, at: w.time };
-      w.step();
-    }
-    const told = others.filter((o) => o.reach === Infinity).length;
-    if (dead) assert.equal(told, 0, `${told} came`);
-    else assert.ok(told >= 1, 'nobody came');
-  }
-});
-
 test('the same seed is the same fight, step for step', () => {
-  const a = autoplay({ mode: 'quick', seed: 6, theme: 'home', seconds: 12 }), b = autoplay({ mode: 'quick', seed: 6, theme: 'home', seconds: 12 });
+  const a = autoplay({ seed: 6, theme: 'home', seconds: 12 }), b = autoplay({ seed: 6, theme: 'home', seconds: 12 });
   assert.equal(a.digest, b.digest);
-  assert.notEqual(autoplay({ mode: 'quick', seed: 7, theme: 'home', seconds: 12 }).digest, a.digest);
+  assert.notEqual(autoplay({ seed: 7, theme: 'home', seconds: 12 }).digest, a.digest);
 });
 
-test('fights happen, stay finite, and no shot is ever unfair', () => {
+test('fights happen, stay finite, and nobody fires who knows of nobody', () => {
   let shots = 0, theirs = 0, dead = 0;
   for (const [seed, theme] of [[1, 'office'], [2, 'cqb'], [3, 'market']]) {
-    const unfair = [];
-    const r = autoplay({ mode: 'quick', seed, theme, seconds: 60, watch: (s) => {
+    const blind = [];
+    const r = autoplay({ seed, theme, seconds: 60, watch: (s) => {
       for (const e of s.world.events) if (e.kind === 'shot') {
         const p = s.world.person(e.by);
-        if (p.team === 'hostile' && !fair(s.world, p)) unfair.push(e.step);
+        if (p.mind && !p.mind.foe) blind.push(e.step);
       }
     } });
     assert.ok(r.finite, `${theme}: a place that is no number`);
-    assert.deepEqual(unfair, [], `${theme}: fired from outside the picture`);
+    assert.deepEqual(blind, [], `${theme}: fired at nobody they knew of`);
     shots += r.shots;
     theirs += r.theirs;
     dead += r.dead + (r.over === 'dead' ? 1 : 0);
@@ -465,13 +356,20 @@ test('the sandbox makes what it is asked for', () => {
   assert.equal(new Sandbox({ ...PRESETS.practice, enemies: 0, seed: 5 }).world.people.length, 1);
 });
 
-test('a quick fight is won when its last room is clear', () => {
-  const s = new QuickFight({ seed: 9, theme: 'open' });
-  s.step();
-  assert.equal(s.over, null);
-  for (const p of s.world.people) if (p.team === 'hostile') p.state = 'dead';
-  for (let k = 0; k < 30; k++) s.step();
-  assert.equal(s.over, 'cleared');
+test('a fight is left by either end, whoever is still in it, and from nowhere else', () => {
+  for (const options of [{ seed: 9, theme: 'open' }, { seed: 3 }]) {
+    for (const [where, out] of [['start', true], ['exit', true], ['middle', false]]) {
+      const s = new QuickFight(options), { me, g, world: w } = s, at = g[where] ?? w.nav.near(w.w / 2, w.h / 2, 6);
+      for (const p of w.people) if (p !== me) p.mind = null;
+      if (me.hands) put(me.hands, { at: 'floor', x: 1, y: 1, a: 0 });
+      Object.assign(me, { x: at.x ?? at[0], y: at.y ?? at[1] });
+      s.step();
+      assert.equal(s.prompt() !== '', out, where);
+      s.world.onInteract(me);
+      s.step();
+      assert.equal(s.over, out ? 'left' : null, where);
+    }
+  }
 });
 
 test('a fight that goes quiet comes to you', () => {

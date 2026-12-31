@@ -2,7 +2,7 @@
 // wall, the way out, and the people who hold it.
 
 import { Rng, hash } from '../core/rng.js';
-import { apart, clamp } from '../core/math.js';
+import { apart } from '../core/math.js';
 import { ARCHETYPES } from '../data/minds.js';
 import { THEMES } from '../data/themes.js';
 import { World } from '../sim/world.js';
@@ -14,66 +14,45 @@ import { Lay } from './lay.js';
 import { scatter, site } from './sites.js';
 
 const EDGE = 5, GAP = 8;
-const BANDS = ['armband.blue', 'armband.white', 'armband.red', 'armband.yellow'];
+export const BANDS = ['armband.blue', 'armband.white', 'armband.red', 'armband.yellow'];
 
-/** Lays sites out in a row, round a corner, or side by side. */
-function arrange(rng, names, shape) {
+/** Lays sites out in a row. */
+function arrange(rng, names) {
+  let x = 9;
   const sites = names.map((name) => {
-    const [a, b] = THEMES[name].size;
-    return { name, w: rng.range(a[0], b[0]), h: rng.range(a[1], b[1]) };
+    const [a, b] = THEMES[name].size, s = { name, w: rng.range(a[0], b[0]), h: rng.range(a[1], b[1]), x };
+    x += s.w + GAP;
+    return s;
   });
-  const place = (s, x, y) => { s.x = x; s.y = y; };
-  let w, h;
-  if (shape === 'abreast' && sites.length > 1) {
-    w = Math.max(...sites.map((s) => s.w)) + 14;
-    let y = EDGE;
-    for (const s of sites) { place(s, 9, y); y += s.h + GAP; }
-    h = y - GAP + EDGE;
-  } else {
-    const row = shape === 'elbow' && sites.length > 1 ? sites.slice(0, -1) : sites;
-    h = Math.max(...row.map((s) => s.h)) + EDGE * 2;
-    let x = 9;
-    for (const s of row) { place(s, x, EDGE + (h - EDGE * 2 - s.h) / 2); x += s.w + GAP; }
-    w = x - GAP + EDGE;
-    if (row !== sites) {
-      const last = sites[sites.length - 1], before = row[row.length - 1];
-      place(last, clamp(before.x + before.w / 2 - last.w / 2, 9, 1e9), h - EDGE + GAP);
-      w = Math.max(w, last.x + last.w + EDGE);
-      h = last.y + last.h + EDGE;
-    }
-  }
-  return { sites, w: Math.ceil(w), h: Math.ceil(h) };
+  const h = Math.max(...sites.map((s) => s.h)) + EDGE * 2;
+  for (const s of sites) s.y = EDGE + (h - EDGE * 2 - s.h) / 2;
+  return { sites, w: Math.ceil(x - GAP + EDGE), h: Math.ceil(h) };
 }
 
 /**
  * Builds a ground. `names` are its sites' themes. Tries again on another roll
  * of the same dice until every part can be walked to.
  */
-export function makeGround({ seed, names, shape = 'row', quarter = 0, mirrored = false, build = null }) {
+export function makeGround({ seed, names, quarter = 0, mirrored = false, build = null }) {
   let why = '';
   for (let tryNo = 0; tryNo < 8; tryNo++) {
     const rng = new Rng(hash(seed, 'ground', tryNo));
-    const made = build ? build(rng, { seed, quarter, mirrored }) : lay(rng, { seed, names, shape, quarter, mirrored });
+    const made = build ? build(rng, { seed, quarter, mirrored }) : lay(rng, { seed, names, quarter, mirrored });
     why = finish(made);
     if (!why) return made;
   }
   throw new Error(`no ground for seed ${seed} (${names}): ${why}`);
 }
 
-function lay(rng, { seed, names, shape, quarter, mirrored }) {
-  const plan = arrange(rng, names, shape);
+function lay(rng, { seed, names, quarter, mirrored }) {
+  const plan = arrange(rng, names);
   const L = new Lay(plan.w, plan.h, quarter, mirrored);
   const world = new World({ w: L.size[0], h: L.size[1], seed });
   L.world = world;
   // The tracks between sites, and earth banked up round the edge.
   const start = { x: 3, y: plan.sites[0].y + plan.sites[0].h / 2 };
-  if (shape === 'abreast') start.y = plan.h / 2;
   const track = rng.chance(0.45) ? 'asphalt' : 'gravel';
   L.surface(0, start.y - 1.6, plan.w, start.y + 1.6, track);
-  if (shape === 'elbow') {
-    const last = plan.sites[plan.sites.length - 1];
-    L.surface(last.x + last.w / 2 - 1.6, start.y, last.x + last.w / 2 + 1.6, plan.h, track);
-  }
   for (const s of plan.sites) {
     const first = L.zones.length;
     site(L, s, THEMES[s.name], rng);
@@ -86,7 +65,7 @@ function lay(rng, { seed, names, shape, quarter, mirrored }) {
     const between = [Math.min(a.x + a.w, b.x) - 1, Math.min(a.y, b.y) + 2, Math.max(a.x + a.w, b.x) + 1, Math.max(a.y + a.h, b.y + b.h) - 2];
     for (const name of ['barrier', 'tree', 'crate', 'barrel']) if (rng.chance(0.6)) scatter(L, rng, between, name, 1, 0.8);
   }
-  const exit = shape === 'elbow' ? { x: plan.sites[plan.sites.length - 1].x + plan.sites[plan.sites.length - 1].w / 2, y: plan.h - 2.6, side: 'left' } : { x: plan.w - 2.6, y: shape === 'abreast' ? plan.h / 2 : start.y, side: 'ahead' };
+  const exit = { x: plan.w - 2.6, y: start.y };
   return { world, L, start, exit, sites: plan.sites };
 }
 
@@ -104,7 +83,6 @@ export function edge(L, rng, { w, h }) {
 /** Reads the grid, checks the ground can be crossed, turns places to world. */
 function finish(g) {
   const { world, L } = g;
-  if (g.lacks) return g.lacks;
   world.ready();
   const at = (p) => {
     const [x, y] = L.at(p.x, p.y);
@@ -113,15 +91,13 @@ function finish(g) {
   };
   g.start = at(g.start);
   g.exit = at(g.exit);
-  if (g.back) g.back = at(g.back);
-  if (g.on) g.on = at(g.on);
   if (!g.start || !g.exit) return 'start or way out blocked';
   g.reach = world.nav.flood(g.start.x, g.start.y);
   if (!world.nav.reached(g.reach, g.exit.x, g.exit.y)) return 'the way out cannot be walked to';
   g.rooms = g.sites.map((s, n) => {
     const [x0, y0, x1, y1] = L.rect(s.x, s.y, s.x + s.w, s.y + s.h);
     const zones = s.zones.map((z) => ({ ...z, r: L.rect(...z.r) }));
-    return { n, name: s.name, title: s.title ?? s.name, x0, y0, x1, y1, zones, clear: false };
+    return { n, name: s.name, x0, y0, x1, y1, zones };
   });
   for (const r of g.rooms) {
     r.open = places(g, r);
@@ -165,20 +141,20 @@ export function garrison(g, { rng, counts, boost = 0, start = g.start, minimum =
       if (taken.some((o) => apart(o, q) < 1.2)) continue;
       taken.push(q);
       const kind = rng.weighted(t.who);
-      here.push(addHostile(world, rng, { x: q.x, y: q.y, kind, boost: boost + t.tier + (r.armed ?? 0), band, room: n, posture: rng.weighted(t.postures), beat: rng.chance(t.patrols) ? beat(rng, r) : null }));
+      here.push(addHostile(world, rng, { x: q.x, y: q.y, kind, boost: boost + t.tier, band, room: n, posture: rng.weighted(t.postures), beat: rng.chance(t.patrols) ? beat(rng, r) : null }));
     }
-    for (let k = 0; k < here.length; k += 4) muster(world, here.slice(k, k + 4), { stays: !!r.hold && k === 0 });
+    for (let k = 0; k < here.length; k += 4) muster(world, here.slice(k, k + 4), { stays: n % 3 === 0 && k === 0 });
   });
   return taken.length;
 }
 
 const beat = (rng, r) => Array.from({ length: rng.int(2, 4) }, () => rng.pick(r.open)).map((q) => [q.x, q.y]);
 
-export function addHostile(world, rng, { x, y, kind, boost = 0, band = null, room = 0, posture = 'free', beat: walk = null, name = '' }) {
-  const p = world.add({ team: 'hostile', x, y, face: rng.range(-Math.PI, Math.PI), name });
+export function addHostile(world, rng, { x, y, kind, boost = 0, band = null, room = 0, posture = 'free', beat: walk = null, name = '', team = 'hostile' }) {
+  const p = world.add({ team, x, y, face: rng.range(-Math.PI, Math.PI), name });
   p.kind = kind;
   p.room = room;
-  issue(world, p, ARCHETYPES[kind].kit, { rng, boost, band });
+  issue(world, p, ARCHETYPES[kind].kit, { rng, boost, band, marked: team !== 'hostile' });
   giveMind(world, p, kind, { posture: walk ? 'patrol' : posture, beat: walk, post: longestLook(world, p) });
   return p;
 }
@@ -193,19 +169,6 @@ function longestLook(world, p) {
   }
   p.face = best;
   return best;
-}
-
-/** Shares `total` people over sites, at least one to each while they last. */
-export function share(total, n) {
-  const out = [];
-  let left = total;
-  for (let i = 0; i < n; i++) {
-    const rest = n - i;
-    const k = Math.max(0, Math.min(Math.ceil(left / rest), left - (rest - 1)));
-    out.push(k);
-    left -= k;
-  }
-  return out;
 }
 
 const sky = (name, daylight, cloud, warmth, green, more = {}) => ({ name, daylight, cloud, warmth, green, fog: 0, rain: 0, snow: 0, indoors: false, angle: 2.25, ...more });
@@ -223,7 +186,7 @@ export function skyFor(seed, weather) {
 }
 
 /** Two or three sites of one theme in a row, taken one after another. */
-export function quickFight({ seed, theme, room = 0, kit = 'operator', weather = null }) {
+export function quickFight({ seed, theme, kit = 'operator', weather = null }) {
   const rng = new Rng(hash(seed, 'quick'));
   const names = [];
   const n = rng.int(2, 3);
@@ -233,7 +196,7 @@ export function quickFight({ seed, theme, room = 0, kit = 'operator', weather = 
     if (i > 1 && long > 134) break;
     names.push(theme);
   }
-  const g = makeGround({ seed, names, shape: 'row' });
+  const g = makeGround({ seed, names });
   const world = g.world;
   let left = 16;
   const counts = names.map((name) => {
@@ -241,15 +204,9 @@ export function quickFight({ seed, theme, room = 0, kit = 'operator', weather = 
     left -= c;
     return c;
   });
-  let at = g.start;
-  if (room > 1 && room <= names.length) {
-    const r = g.rooms[room - 1];
-    at = [...r.open].sort((a, b) => apart(a, g.start) - apart(b, g.start))[0];
-    for (let i = 0; i < room - 1; i++) { counts[i] = 0; g.rooms[i].clear = true; }
-  }
-  const me = world.add({ team: 'player', x: at.x, y: at.y, face: 0, player: true });
+  const me = world.add({ team: 'player', x: g.start.x, y: g.start.y, face: 0, player: true });
   issue(world, me, kit, { rng, band: 'armband.blue' });
-  garrison(g, { rng, counts, start: at });
+  garrison(g, { rng, counts });
   world.sky = skyFor(seed, weather);
   if (world.sky.daylight < 0.2) for (const p of world.people) p.torch = p === world.player;
   return g;

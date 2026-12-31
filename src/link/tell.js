@@ -2,11 +2,12 @@
 // after each step only what has changed since it was last told.
 
 import { boxes } from '../sim/bodies.js';
+import { STORES } from '../sim/body.js';
 import { count } from '../sim/items.js';
 
 /** What the page knows of everyone, and besides that of the player. */
-const SHOWN = ['x', 'y', 'z', 'face', 'aimX', 'aimY', 'state', 'crouch', 'lean', 'vis', 'torch', 'surrendered', 'quarry', 'hold', 'held', 'carry', 'look', 'name', 'kind', 'team'];
-const MINE = ['hp', 'stamina', 'shock', 'deaf', 'load', 'stance', 'speed', 'ears', 'ready', 'quick', 'killedBy'];
+const SHOWN = ['x', 'y', 'z', 'face', 'aimX', 'aimY', 'state', 'crouch', 'lean', 'vis', 'torch', 'surrendered', 'hold', 'held', 'carry', 'look', 'name', 'kind', 'team'];
+const MINE = ['hp', ...STORES, 'deaf', 'load', 'stance', 'speed', 'ears', 'ready', 'quick', 'killedBy'];
 /** The player's own that change in place, so are told every time. */
 const LIVE = ['wounds', 'limbs', 'recoil'];
 const FACTS = ['n', 'chamber', 'uses', 'wear', 'clean', 'mode', 'cocked', 'loose', 'place'];
@@ -31,6 +32,7 @@ export class Teller {
   ground() {
     const w = this.world, v = w.vox, n = w.nav;
     v.dirty.clear();
+    this.last.sky = w.sky;
     // With room for more, so the first hole does not make the page copy it all.
     const store = new Uint8Array(Math.ceil(v.used * 1.25 + 1024) * 512);
     store.set(v.store.subarray(0, v.used * 512));
@@ -51,9 +53,11 @@ export class Teller {
   tell() {
     const w = this.world, smoke = w.smokes[w.smokes.length - 1];
     let fuel = w.fuel.size * 1000;
-    for (const f of w.fuel.values()) if (f.gone) fuel++;
+    // A tank on the move is news as well.
+    for (const f of w.fuel.values()) fuel += (f.gone ? 1 : 0) + f.x / 7 + f.y / 11;
     return {
       steps: w.steps, time: w.time, shots: w.shots, sightVersion: w.sightVersion, edits: w.vox.edits, mySight: w.mySight, notes: w.notes.splice(0), events: w.events, sounds: w.sounds,
+      sky: this.news('sky', w.sky) ? w.sky : null,
       bricks: this.tellBricks(), items: this.tellItems(), people: this.tellPeople(), doors: this.tellDoors(), lamps: this.tellLamps(), pieces: this.tellPieces(),
       thrown: w.thrown.map((t) => ({ id: t.id, item: t.item.id, x: t.x, y: t.y, z: t.z, spin: t.spin })),
       smokes: this.news('smokes', w.smokes.length) | this.news('smoke', smoke) ? w.smokes : null, fuel: this.news('fuel', fuel) ? [...w.fuel.values()] : null,

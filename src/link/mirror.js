@@ -16,16 +16,8 @@ export class Mirror {
     return this.world.player;
   }
 
-  lines() {
-    return this.said.lines;
-  }
-
   prompt() {
     return this.said.prompt;
-  }
-
-  card() {
-    return this.said.card;
   }
 
   /** Comes to a ground: the one it opens on, or another. */
@@ -47,6 +39,7 @@ export class Mirror {
     Object.assign(this, said.facts);
     const { steps, time, shots, sightVersion, mySight, notes, events, sounds } = n;
     Object.assign(w, { steps, time, shots, sightVersion, mySight, events, sounds });
+    if (n.sky) w.sky = n.sky;
     w.notes.push(...notes);
     for (const e of events) if (e.kind === 'stain') w.stains.push({ ...e, kind: e.mark });
     this.takeBricks(n.bricks);

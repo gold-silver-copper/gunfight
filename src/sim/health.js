@@ -1,13 +1,17 @@
-// Damage, armour, bleeding, shock, and the treatment of all three.
+// Damage, armour, bleeding, and the treatment of wounds.
 
-import { clamp } from '../core/math.js';
+import { apart } from '../core/math.js';
 import { ARMOUR } from '../data/gear.js';
 import { spec } from '../data/catalogue.js';
 import { DOWN_HP, ZONES, ZONE_OF, PARTS, rock, topple } from './people.js';
+import { NEAR, ache, frighten } from './body.js';
+import { letGo } from './grip.js';
 import { dropAt } from './items.js';
 import { fallen } from './ragdoll.js';
 
-const WOUND_MOST = 2.5, DOWN_BLEED = 0.6, PLAYER_TAKES = 0.7;
+const WOUND_MOST = 2.5, DOWN_BLEED = 0.6;
+/** From how near (m) seeing a friend die frightens, and how much. */
+const FRIEND_NEAR = 9, FRIEND_LOST = 0.45;
 const LIMB = { upperArmL: 'armL', forearmL: 'armL', handL: 'armL', upperArmR: 'armR', forearmR: 'armR', handR: 'armR', thighL: 'legL', shinL: 'legL', footL: 'legL', thighR: 'legR', shinR: 'legR', footR: 'legR' };
 
 /** What a person wears over a part, outermost first, facing the way hit. */
@@ -57,7 +61,6 @@ export function hurt(world, p, hit) {
   const part = hit.part ?? 'torso';
   const zone = ZONES[ZONE_OF[PARTS.indexOf(part)]] ?? ZONES.torso;
   let damage = hit.damage * (hit.flat ? 1 : zone.damage);
-  if (p === world.player) damage *= PLAYER_TAKES;
   if (!(damage > 0.05)) return;
   p.hp -= damage;
   const rate = hit.stopped ? 0 : Math.min(WOUND_MOST, damage * zone.bleed * (hit.bleed ?? 1));
@@ -65,7 +68,9 @@ export function hurt(world, p, hit) {
   const limb = LIMB[part];
   if (limb && !hit.stopped) p.limbs[limb] = Math.min(1, p.limbs[limb] + damage / 45);
   if (part === 'torso' && !hit.stopped && damage > 12) p.limbs.lung = Math.min(1, p.limbs.lung + damage / 90);
-  p.shock = Math.min(1, p.shock + damage / 260);
+  ache(p, damage);
+  // A round that hits has mostly frightened as it came, and does not twice.
+  frighten(p, Math.max(0, NEAR - p.suppressed));
   p.flinch = 0.3;
   rock(p, hit.dx ?? 0, hit.dy ?? 0, damage);
   // It drives them back a step, and a leg that is hit hard gives way.
@@ -79,8 +84,7 @@ export function hurt(world, p, hit) {
   world.emit({ kind: 'wounded', x: hit.x ?? p.x, y: hit.y ?? p.y, z: hit.z ?? p.z + 1, person: p.id, by: hit.by ?? null, damage, dx: hit.dx ?? 0, dy: hit.dy ?? 0, stopped: !!hit.stopped });
   // A hit breaks off what the hands were doing to a wound.
   if (p.task?.kind === 'treat') p.task = null;
-  // The player hangs on to the last point; others are done for just over it.
-  if (p.hp <= (p === world.player ? 0 : 2)) return die(world, p, hit);
+  if (p.hp <= 0) return die(world, p, hit);
   if (p.hp <= DOWN_HP && p.state === 'up') goDown(world, p);
 }
 
@@ -97,27 +101,38 @@ export function die(world, p, hit = {}) {
   p.hp = 0;
   p.task = null;
   p.torch = false;
+  letGo(world, p);
   p.killedBy = p.lastHit ?? { cause: hit.cause ?? 'blood loss', part: null, at: world.time };
   p.diedAt = world.time;
   if (p.hands) dropAt(world, p.hands, p.x + Math.cos(p.face) * 0.4, p.y + Math.sin(p.face) * 0.4);
   fallen(world, p, hit);
+  for (const o of world.people) if (o !== p && o.team === p.team && o.state !== 'dead' && apart(o, p) < FRIEND_NEAR && world.clearLine(o.x, o.y, 1.5, p.x, p.y, 0.4)) frighten(o, FRIEND_LOST);
   world.emit({ kind: 'died', x: p.x, y: p.y, z: 0.5, person: p.id, by: hit.by ?? p.lastHit?.by ?? null });
 }
 
 export const bleeding = (p) => p.wounds.reduce((s, w) => s + (w.open && !w.tied ? w.rate : 0), 0);
 export const openWounds = (p) => p.wounds.filter((w) => w.open && !w.tied).length;
+/** How hard a single open wound bleeds, in words. */
+export const woundWord = (rate) => (rate < 0.25 ? 'a graze' : rate < 0.65 ? 'bad' : 'pouring');
 
-/** Bleeding, shock and recovery for one step. */
+/** Every wound on a person, open worst first, as found by looking over them. */
+export function inspectBody(p) {
+  return [...p.wounds]
+    .sort((a, b) => Number(b.open && !b.tied) - Number(a.open && !a.tied) || b.rate - a.rate)
+    .map((w) => ({ part: w.part, open: w.open && !w.tied, tied: !!w.tied, state: w.tied ? 'tied off' : w.open ? woundWord(w.rate) : 'dressed' }));
+}
+
+/** Bleeding and getting up again for one step. */
 export function vitals(world, p, dt) {
   if (p.state === 'dead') return;
   const rate = bleeding(p);
   let loss = rate;
-  if (p.state === 'down' && p.team !== 'player') {
+  if (p.state === 'down') {
     // Someone down who is bleeding goes on bleeding hard until dressed.
     if (rate > 0) loss = Math.max(DOWN_BLEED, rate);
   }
   p.hp -= loss * dt;
-  p.shock = clamp(p.shock + (rate > 0 ? rate * dt * 0.012 : -dt * 0.03), 0, 1);
+  ache(p, loss * dt);
   if (rate > 0) {
     p.dripped = (p.dripped ?? 0) + dt * (0.6 + rate * 1.6);
     if (p.dripped > 1) {

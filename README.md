@@ -13,6 +13,3 @@ node tools/serve.mjs          # http://localhost:8080
 hosted under any path, over HTTPS or on localhost. It needs WebGL2 and module
 workers. Once seen it opens with no connection. Saves and settings stay in the
 browser.
-
-What is and isn't there yet, against the game it follows, is in
-[docs/parity](docs/parity/README.md).

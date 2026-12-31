@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keepJourney, openJourney } from '../../src/campaign/keep.js';
-import { Days } from '../../src/modes/days.js';
 import { handle, hang, hitDoor, tear } from '../../src/sim/doors.js';
 import { die } from '../../src/sim/health.js';
 import { hold } from '../../src/sim/items.js';
+import { pack, unpack } from '../../src/sim/save.js';
 import { World } from '../../src/sim/world.js';
 
 function start(id = 'grenade.frag') {
@@ -134,14 +133,12 @@ test('shooting a patch away or tearing off the leaf trips a smoke grenade once',
   }
 });
 
-test('a journey keeps the hands at the door, then the grenade on it', () => {
-  const days = new Days(12), room = start();
-  days.g.world = room.world;
-  const halfway = openJourney(keepJourney(days));
-  assert.equal(halfway.me.task.door, room.door.id);
-  assert.deepEqual(halfway.me.task.target, room.me.task.target);
-  run(halfway.world, 75);
-  const { world } = openJourney(keepJourney(halfway));
+test('a kept world keeps the hands at the door, then the grenade on it', () => {
+  const room = start(), halfway = unpack(pack(room.world));
+  assert.equal(halfway.player.task.door, room.door.id);
+  assert.deepEqual(halfway.player.task.target, room.me.task.target);
+  run(halfway, 75);
+  const world = unpack(pack(halfway));
   const door = world.doors[0], item = world.items.get(room.item.id);
   assert.equal(door.grenade, item);
   assert.equal(item.place.in, door);
