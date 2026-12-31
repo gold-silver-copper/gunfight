@@ -125,7 +125,7 @@ export class Roam {
 
   get canRest() {
     const w = this.world, p = this.me;
-    if (!able(p) || p.held || w.rounds.length || w.thrown.some((t) => t.live) || w.waves.length) return false;
+    if (!able(p) || w.rounds.length || w.thrown.some((t) => t.live) || w.waves.length) return false;
     if (w.holder !== 'others' && w.people.some((o) => o !== p && able(o))) return false;
     return !w.people.some((o) => able(o) && against(w, o, p) && (o.mind?.foe?.id === p.id || w.squads.some((q) => q.news?.id === p.id && q.of.includes(o.id))));
   }

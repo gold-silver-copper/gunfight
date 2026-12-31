@@ -426,6 +426,7 @@ test('the holder removes old bodies only out of sight and leaves their kit', () 
 
 test('four hours on the map, or until somebody comes for the sleeper', () => {
   const s = new Roam({ seed: 22 }), r = s.region, w = s.world, p = s.me;
+  assert.ok(p.held && s.canRest);
   const enemy = w.people[0];
   enemy.mind.grudges = new Set([p.id]);
   enemy.mind.foe = { id: p.id };
