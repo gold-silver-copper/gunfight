@@ -5,7 +5,7 @@ import { Mirror } from '../../src/link/mirror.js';
 import { Teller } from '../../src/link/tell.js';
 import { wake } from '../../src/region/district.js';
 import { shut } from '../../src/region/matter.js';
-import { Marks } from '../../src/render/marks.js';
+import { Marks, PATCH } from '../../src/render/marks.js';
 import { hang } from '../../src/sim/doors.js';
 import { put } from '../../src/sim/items.js';
 import { MAT } from '../../src/sim/materials.js';
@@ -229,14 +229,16 @@ test('feet, routes, rounds, blasts, falling wood and a shove straddle the wrap',
 });
 
 function memory(t, w, label) {
-  const v = w.vox, marks = new Marks(w).data.byteLength;
+  const v = w.vox, pages = new Marks(w);
+  pages.all(w);
+  const marks = pages.w * pages.h * 4, painted = pages.pages.size * PATCH * PATCH * 4;
   const nav = w.nav.way.byteLength + w.nav.level.byteLength + w.nav.fine.byteLength;
   const terrain = w.ground.byteLength + w.roof.byteLength, index = v.index.byteLength;
   const stores = [v.store.length, Math.ceil(v.used * 1.25 + 1024) * 512, Math.ceil((v.used * 1.25 + 2048) / 2048) * 1048576];
-  const search = w.nav.way.length * 24, total = (terrain + index) * 3 + (marks + nav) * 2 + search + stores.reduce((a, b) => a + b);
+  const search = w.nav.way.length * 24, total = (terrain + index) * 3 + marks + painted + nav * 2 + search + stores.reduce((a, b) => a + b);
   let mixed = 0;
   for (const slot of v.index) if (slot > 0) mixed++;
-  t.diagnostic(`${label} grid bytes ${JSON.stringify({ index, terrain, nav, search, marks, stores, total, uniqueStore: v.used * 512, withoutSharing: mixed * 512 })}`);
+  t.diagnostic(`${label} grid bytes ${JSON.stringify({ index, terrain, nav, search, marks, painted, stores, total, oldDistrict: !w.source ? total + marks - painted + search : undefined, usedStore: v.used * 512, withoutSharing: mixed * 512 })}`);
 }
 
 test('straight and diagonal runs at six metres a second keep up with both axes', (t) => {

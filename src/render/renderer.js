@@ -12,9 +12,10 @@ import { eyeHeight } from '../sim/people.js';
 import { BEAM, HALF_BEAM, LAMPLIGHT, outline, outlook, torchAt, torchesFor } from '../sim/sight.js';
 import { Target, program, rgb, texture } from './gl.js';
 import { BOX_F, BOX_V, FINAL, FULL, LIGHT_F, LIGHT_V, PUFF_F, PUFF_V, VOXELS } from './shaders.js';
-import { Marks } from './marks.js';
+import { Marks, PATCH } from './marks.js';
 import { fresh, frame as boneFrame, gun, person, thing, tint } from './figures.js';
 
+const CLEAN = new Uint8Array(PATCH * PATCH * 4);
 const VIEWS = 1024, RAYS = 256, ROWS = 40, BOXES = 9000, PUFFS = 1200;
 /** Torches drawn at once. */
 const TORCHES = 12;
@@ -130,7 +131,6 @@ export class Renderer {
     this.marks.all(world);
     this.marksTex = texture(gl, gl.TEXTURE_2D);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.marks.w, this.marks.h);
-    this.marks.dirty = [[0, 0, this.marks.w - 1, this.marks.h - 1]];
     this.lampRows = new Map();
   }
 
@@ -198,24 +198,19 @@ export class Renderer {
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
     gl.bindTexture(gl.TEXTURE_3D, this.brickTex);
     for (const s of slots) gl.texSubImage3D(gl.TEXTURE_3D, 0, (s & 63) * 8, ((s >> 6) & 31) * 8, (s >> 11) * 8, 8, 8, 8, gl.RED_INTEGER, gl.UNSIGNED_BYTE, v.store, s * 512);
-    for (let j = y * 4; j < (y + h) * 4; j++) {
-      const at = (x * 4 + j * this.marks.w) * 4;
-      this.marks.data.fill(0, at, at + w * 16);
-    }
-    this.sendPart(this.marksTex, this.marks, [x * 4, y * 4, (x + w) * 4 - 1, (y + h) * 4 - 1]);
+    this.marks.clear(x, y, w, h);
   }
 
-  /** Sends one rectangle of a picture kept in memory. */
-  sendPart(tex, from, [x0, y0, x1, y1]) {
-    const { gl } = this;
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, from.w);
-    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y0);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1, gl.RGBA, gl.UNSIGNED_BYTE, from.data);
+  sendMarks() {
+    const { gl, marks } = this;
+    gl.bindTexture(gl.TEXTURE_2D, this.marksTex);
+    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, PATCH);
+    for (const page of marks.dirty) {
+      const x = page % marks.w, y = Math.floor(page / marks.w);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, Math.min(PATCH, marks.w - x), Math.min(PATCH, marks.h - y), gl.RGBA, gl.UNSIGNED_BYTE, marks.pages.get(page) ?? CLEAN);
+    }
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
-    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    marks.dirty.clear();
   }
 
   /** Paints and sends what changed since the last frame. */
@@ -234,8 +229,7 @@ export class Renderer {
       this.sendSome(world.vox);
       dirty.clear();
     }
-    for (const rect of this.marks.dirty) this.sendPart(this.marksTex, this.marks, rect);
-    this.marks.dirty.length = 0;
+    if (this.marks.dirty.size) this.sendMarks();
   }
 
   /** Notes how all stands before a step, so frames can be drawn between. */
