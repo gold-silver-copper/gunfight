@@ -59,7 +59,6 @@ kbd { font: inherit; }
 /* Pages. */
 #pages { position: fixed; inset: 0; overflow: auto; background: #14181ae0; display: grid; }
 #pages[data-page="title"], #pages[data-page="wait"], #pages[data-page="broken"] { background: var(--ink); }
-#pages[data-page="dead"] { background: linear-gradient(#14181a99, #1d0f0de6); }
 main { margin: auto; padding: 2.4rem clamp(1.2rem, 4vw, 3.4rem); width: min(100%, 34rem); }
 main.wide { width: min(100%, 58rem); }
 h1 { font-size: 2.5rem; font-weight: 600; line-height: 1.08; margin-bottom: 0.9rem; text-wrap: balance; }
