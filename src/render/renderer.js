@@ -183,7 +183,8 @@ export class Renderer {
   /** A strip arrives in short boxes, each contiguous in the ring. */
   sendBox(world, { x, y, w, h, slots }) {
     const { gl } = this, v = world.vox;
-    x &= v.mx; y &= v.my;
+    const at = v.brickAt(x, y, 0);
+    x = at % v.bx; y = Math.floor(at / v.bx);
     gl.bindTexture(gl.TEXTURE_3D, this.indexTex);
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, v.bx);
     gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, v.by);

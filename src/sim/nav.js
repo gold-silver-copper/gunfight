@@ -28,6 +28,15 @@ export class Nav {
     this.way = new Uint8Array(this.w * this.h);
     this.version = 0;
     const n = this.w * this.h;
+    vox.columns.clear();
+    if (read) return void Object.assign(this, read);
+    for (let i = 0; i < vox.bx * vox.by; i++) this.column(i);
+    for (let i = 0; i < n; i++) this.widen(vox.brickX(i), vox.brickY(i));
+  }
+
+  /** A page looking at the ground need not keep a search of its own. */
+  search() {
+    const n = this.w * this.h;
     this.cost = new Float32Array(n);
     this.from = new Int32Array(n);
     this.mark = new Uint32Array(n);
@@ -36,10 +45,6 @@ export class Nav {
     this.toll = new Float32Array(n);
     this.heap = new Heap();
     this.turn = 0;
-    vox.columns.clear();
-    if (read) return void Object.assign(this, read);
-    for (let i = 0; i < vox.bx * vox.by; i++) this.column(i);
-    for (let i = 0; i < n; i++) this.widen(vox.brickX(i), vox.brickY(i));
   }
 
   outside(a, b) {
@@ -72,12 +77,17 @@ export class Nav {
         let low = 0, high = 0;
         for (let z = g + STEP_TOP; z < g + HEAD; z++) {
           // Nothing in all the brick: on to the next.
-          if (v.index[v.brickAt(bx, by, z >> 3)] === 0) { z |= 7; continue; }
-          let here = 0;
-          for (let k = 0; k < 16; k++) if (v.raw(x0 + (k & 3), y0 + (k >> 2), z) !== 0) here++;
+          const slot = v.index[v.brickAt(bx, by, z >> 3)];
+          if (slot === 0) { z |= 7; continue; }
+          let here = slot < 0 ? 16 : 0;
+          if (slot > 0) {
+            const at = slot * 512 + cx * 4 + cy * 32 + (z & 7) * 64;
+            for (let k = 0; k < 16; k++) if (v.store[at + (k & 3) + (k >> 2) * 8] !== 0) here++;
+          }
           if (here === 0) continue;
           if (z < g + VAULT_TOP) low += here;
           else high += here;
+          if (high >= 5) break;
         }
         this.fine[fi] = high >= 5 ? SHUT : low >= 5 ? LOW : OPEN;
       }
@@ -190,6 +200,7 @@ export class Nav {
   route(ax, ay, bx, by, { price = null, vault = 5, most = 40000, soft = null } = {}) {
     const start = this.near(ax, ay, 1.5), goal = this.near(bx, by, 2.5);
     if (!start || !goal) return null;
+    if (!this.heap) this.search();
     const { vox, way, cost, from, mark, done } = this;
     const turn = ++this.turn;
     const s = vox.brickAt(Math.floor(start[0] * CELL), Math.floor(start[1] * CELL), 0);

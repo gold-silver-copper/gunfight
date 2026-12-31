@@ -110,13 +110,13 @@ export function burst(world, { x, y, z, todo }, energy, most) {
       const m = raw & 127, h = Math.imul((a >> 1) * 73856093 ^ (b >> 1) * 19349663 ^ (c >> 1) * 83492791, 1274126177);
       const got = (face / d2) * (0.72 + 0.56 * (((h ^ (h >>> 15)) & 255) / 255));
       if (got >= HOLDS[m]) {
-        if (own === 0) own = v.slotFor(brick);
+        if (own === 0 || own === slot) own = v.slotFor(brick);
         v.store[own * 512 + i] = 0;
         count++;
         main = m;
         fuel ||= m === MAT.fuel;
       } else if (got > HOLDS[m] * 0.35 && !(raw & CRACK)) {
-        if (own === 0) own = v.slotFor(brick);
+        if (own === 0 || own === slot) own = v.slotFor(brick);
         v.store[own * 512 + i] = m | CRACK;
       }
     }

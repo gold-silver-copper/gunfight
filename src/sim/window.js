@@ -95,19 +95,19 @@ function* boxes(rect, tile, height) {
 function install(world, box) {
   const v = world.vox, { x, y, index, cells } = box;
   surface(world, box, x, y, ROWS, true);
-  const slots = [];
+  const slots = [], patterns = new Int32Array(cells.length / 512 + 1);
   let i = 0;
   for (let z = 0; z < v.bz; z++) for (let j = 0; j < ROWS; j++) {
     const at = v.brickAt(x, y + j, z);
     for (let k = at; k < at + SIDE; k++) {
       const code = index[i++];
-      if (v.index[k] > 0) v.free.push(v.index[k]);
-      v.index[k] = 0;
+      if (v.index[k] > 0) v.release(v.index[k]);
       if (code <= 0) v.index[k] = code;
       else {
-        const slot = v.slotFor(k);
-        v.store.set(cells.subarray((code - 1) * 512, code * 512), slot * 512);
-        slots.push(slot);
+        if (!patterns[code]) patterns[code] = v.pattern(cells.subarray((code - 1) * 512, code * 512), slots);
+        const slot = patterns[code];
+        v.shared.get(slot).count++;
+        v.index[k] = slot;
       }
     }
   }
@@ -118,7 +118,7 @@ function install(world, box) {
 
 export function load(world, source) {
   const { x, y, right, top, vox } = world;
-  if (vox.mx < 0 || vox.my < 0 || [x, y, right, top].some((n) => n % TILE)) throw new RangeError('Moving grounds need whole tiles and power-of-two sides');
+  if ([x, y, right, top].some((n) => n % TILE)) throw new RangeError('Moving grounds need whole tiles');
   const rects = tiles(x, y, right, top), data = rects.map((r) => source.read(r));
   if (data.includes(null)) return false;
   world.source = source;
@@ -187,6 +187,7 @@ function retire(world) {
  * either closed edge during the move, less the distance walked while loading. */
 export function slide(world, dx, dy) {
   if (!world.source || world.moving || !((Math.abs(dx) === TILE && dy === 0) || (Math.abs(dy) === TILE && dx === 0))) return false;
+  if ((dx && world.w <= TILE) || (dy && world.h <= TILE)) return false;
   const { x, y, right, top } = world;
   const bounds = [x + dx, y + dy, right + dx, top + dy];
   const overlap = [x + Math.max(dx, 0), y + Math.max(dy, 0), right + Math.min(dx, 0), top + Math.min(dy, 0)];

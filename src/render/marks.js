@@ -1,6 +1,7 @@
 // Marks on the ground, painted once into a buffer the shader reads: blood in
 // red, soot and dirt in green, rubble in blue with its kind in alpha.
 
+import { wrap } from '../sim/voxels.js';
 import { BREAK, MATERIALS } from '../sim/materials.js';
 
 const PER_M = 16;
@@ -39,7 +40,7 @@ export class Marks {
         const d = Math.hypot(u, v) / Math.max(0.6, r);
         const n = next();
         if (d > 1 || n < d * d * 0.8) continue;
-        const i = ((x & (world.vox.mx * 4 + 3)) + this.w * (y & (world.vox.my * 4 + 3))) * 4;
+        const i = (wrap(x, world.vox.mx * 4 + 3, this.w) + this.w * wrap(y, world.vox.my * 4 + 3, this.h)) * 4;
         if (blood) this.data[i] = Math.min(255, this.data[i] + 90 + 120 * (1 - d));
         else if (soot) this.data[i + 1] = Math.min(255, this.data[i + 1] + 235 * (1 - d) ** 0.7);
         else if (rubble) {
@@ -50,9 +51,9 @@ export class Marks {
     }
     // A mark straddling both seams touches four small rectangles.
     for (let y = y0; y <= y1;) {
-      const b = y & (world.vox.my * 4 + 3), h = Math.min(y1 - y + 1, this.h - b);
+      const b = wrap(y, world.vox.my * 4 + 3, this.h), h = Math.min(y1 - y + 1, this.h - b);
       for (let x = x0; x <= x1;) {
-        const a = x & (world.vox.mx * 4 + 3), w = Math.min(x1 - x + 1, this.w - a);
+        const a = wrap(x, world.vox.mx * 4 + 3, this.w), w = Math.min(x1 - x + 1, this.w - a);
         this.dirty.push([a, b, a + w - 1, b + h - 1]);
         x += w;
       }
