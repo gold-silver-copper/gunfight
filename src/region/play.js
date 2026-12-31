@@ -3,10 +3,11 @@
 import { apart } from '../core/math.js';
 import { hash, Rng } from '../core/rng.js';
 import { clock } from '../modes/quick.js';
+import { bleeding } from '../sim/health.js';
 import { issue } from '../sim/loadout.js';
 import { idle } from '../sim/people.js';
 import { Region, rest } from './clock.js';
-import { bury, holder, join, sleep, wake } from './district.js';
+import { able, bury, holder, join, sleep, wake } from './district.js';
 import { arrive, crossing, gate, leave } from './road.js';
 import { settle } from './settle.js';
 
@@ -59,25 +60,26 @@ export class Roam {
 
   /** An ally here or elsewhere, including one still on a road. */
   another() {
-    const r = this.region, friend = (p) => p.team === 'others' && p.state !== 'dead';
-    const local = this.here.people.find(friend);
+    const r = this.region;
+    const rank = (p) => !able(p) ? 2 : p.wounds && bleeding(p) ? 1 : 0;
+    const friend = (p) => p.team === 'others' && p.state !== 'dead';
+    const local = this.here.people.find((p) => friend(p) && !rank(p));
     if (local) return this.take(local);
     this.sleep();
-    for (const d of r.places) {
-      if (!d.people.some(friend)) continue;
-      r.catchUp(d);
-      if (!d.people.some(friend)) continue;
-      this.enter(d.n);
-      return this.take(this.world.people.find(friend));
-    }
-    const road = r.queue.find((e) => e.party.some(friend));
-    if (road) {
-      // One place at the gate is reserved for the person being followed.
-      const [p] = road.party.splice(road.party.findIndex(friend), 1);
-      r.advance(road.at);
-      this.enter(road.n);
-      join(this.here, this.world, [p]);
-      return this.take(this.world.person(p.id));
+    for (const d of r.places) r.catchUp(d);
+    const [next] = r.everyone.filter(friend).sort((a, b) => rank(a) - rank(b));
+    if (next) {
+      const d = r.places.find((q) => q.people.includes(next));
+      if (d) this.enter(d.n);
+      else {
+        // One place at the gate is reserved for the person being followed.
+        const road = r.queue.find((e) => e.party.includes(next));
+        road.party.splice(road.party.indexOf(next), 1);
+        r.advance(road.at);
+        this.enter(road.n);
+        join(this.here, this.world, [next]);
+      }
+      return this.take(this.world.person(next.id));
     }
     this.enter(this.here.n);
     this.traveller();
@@ -110,7 +112,9 @@ export class Roam {
 
   prompt() {
     const q = this.at();
-    return q ? `[use] WALK TO ${this.chart.names[q.to].toUpperCase()}   ${q.seconds / 60} MIN` : '';
+    if (!q) return '';
+    const warning = bleeding(this.me) * q.seconds >= this.me.hp ? '   WILL BLEED OUT' : '';
+    return `[use] WALK TO ${this.chart.names[q.to].toUpperCase()}   ${q.seconds / 60} MIN${warning}`;
   }
 
   lines() {

@@ -4,6 +4,8 @@ import { hash, Rng } from '../core/rng.js';
 import { streetsOf } from '../map/district.js';
 import { addHostile } from '../map/ground.js';
 import { stock } from '../map/stock.js';
+import { giveMind } from '../sim/bots.js';
+import { pose } from '../sim/pose.js';
 import { die } from '../sim/health.js';
 import { idle } from '../sim/people.js';
 import { pack, unpack } from '../sim/save.js';
@@ -49,6 +51,7 @@ export function join(d, w, party) {
   for (const p of party) {
     const road = d.roads?.find((r) => r.to === p.from), at = road && crossing(w, road);
     const o = p.kit ? arrive(w, p, at) : resident(w, p, at);
+    if (o === p) calm(w, o);
     if (p.state === 'dead') bury(w, o);
     else {
       const key = `${o.team}:${o.room}`;
@@ -72,6 +75,19 @@ export function sleep(d, w) {
   d.people = [...d.kept.people];
 }
 
+/** The post and old grudges remain, not the orders or the unfinished action. */
+function calm(w, p) {
+  if (p.state === 'dead') return;
+  Object.assign(p, { task: null, vault: null, lean: 0, stance: 'stand', crouch: p.state === 'down' ? 1.6 : 0,
+    vx: 0, vy: 0, speed: 0, kick: 0, melee: 0, stagger: 0, toppled: 0, flinch: 0, suppressed: 0, deaf: 0, pulled: false });
+  if (p.mind) {
+    const old = p.mind;
+    giveMind(w, p, old.kind, old);
+    p.mind.grudges = old.grudges;
+  }
+  pose(w, p);
+}
+
 export function wake(d, seconds) {
   const w = d.kept ? unpack(restore(d.kept)) : build(d);
   const gap = seconds - w.time;
@@ -81,9 +97,14 @@ export function wake(d, seconds) {
     w.smokes = w.smokes.filter((s) => seconds - s.born < s.life);
     for (const p of w.people) p.intent = idle();
   }
+  if (gap >= 120) {
+    for (const p of w.people) calm(w, p);
+    for (const q of w.squads) Object.assign(q, { news: null, plan: 'calm', calling: null, called: false });
+  }
   for (const p of w.people) if (p.state === 'dead' && !p.ragdoll) bury(w, p);
   join(d, w, d.people.filter((p) => !w.person(p.id)));
   delete d.kept;
   d.people = w.people;
+  w.holder = holder(d);
   return w;
 }

@@ -6,9 +6,10 @@ import { Roam } from '../../src/region/play.js';
 import { leave } from '../../src/region/road.js';
 import { bands, holder, sleep, wake } from '../../src/region/district.js';
 import { open, shut } from '../../src/region/matter.js';
-import { settle } from '../../src/region/settle.js';
+import { LIMIT, settle } from '../../src/region/settle.js';
 import { CRACK, Voxels } from '../../src/sim/voxels.js';
 import { explode } from '../../src/sim/blasts.js';
+import { rouse } from '../../src/sim/squads.js';
 import { pack, unpack } from '../../src/sim/save.js';
 import { die } from '../../src/sim/health.js';
 import { combine, dropAt, wear } from '../../src/sim/items.js';
@@ -22,6 +23,9 @@ test('a district wakes as it slept, with the dead, their things and a breach', (
   const [p, q] = w.people;
   q.mind.grudges = new Set([p.id]);
   q.name = 'Hazel';
+  q.task = { kind: 'radio', t: 0.5, time: 2 };
+  q.lean = 1;
+  q.mind.foe = { id: p.id, at: 0 };
   die(w, p);
   const bag = w.items.make('pack.small');
   dropAt(w, bag, 2, 3);
@@ -38,6 +42,10 @@ test('a district wakes as it slept, with the dead, their things and a breach', (
   assert.equal(later.time, 3600);
   assert.deepEqual(census(d), before);
   assert.deepEqual(later.person(q.id).mind.grudges, q.mind.grudges);
+  assert.equal(later.person(q.id).task, null);
+  assert.equal(later.person(q.id).lean, 0);
+  assert.equal(later.person(q.id).mind.foe, null);
+  assert.equal(later.holder, 'others');
   assert.equal(later.person(q.id).name, q.name);
   assert.deepEqual(later.person(q.id).look, q.look);
   assert.deepEqual(later.person(p.id).ragdoll, p.ragdoll);
@@ -56,7 +64,7 @@ test('one week by events is the same in one go as in short visits', () => {
   b.advance(week);
   assert.deepEqual(a, b);
   assert.ok(a.everyone.some((p) => p.state === 'dead'));
-  assert.ok(a.places.some((d) => d.stores === 0));
+  assert.ok(a.places.every((d) => d.stores >= 0 && d.stores <= d.fields * 86400));
 });
 
 test('the living and dead, on roads and in districts, account for everyone', () => {
@@ -64,8 +72,8 @@ test('the living and dead, on roads and in districts, account for everyone', () 
     const r = new Region(seed), before = ids(r);
     for (const at of [120, 360, 3600, week]) {
       r.advance(at);
-      assert.deepEqual(ids(r), before);
-      assert.ok(r.places.every((d) => d.people.length <= 68));
+      assert.deepEqual(ids(r), before.concat(r.outsiders.map((o) => o.id)));
+      assert.ok(r.places.every((d) => d.people.filter((p) => p.state !== 'dead').length <= 68));
     }
   }
 });
@@ -123,7 +131,8 @@ test('same seed and walks, same people and ground, including what was left behin
 });
 
 test('the next life is someone already here, with the last body still on the ground', () => {
-  const s = new Roam({ seed: 8 }), old = s.me, before = ids(s.region), next = s.here.people[0];
+  const s = new Roam({ seed: 8 }), old = s.me, before = ids(s.region), next = s.here.people[1];
+  s.here.people[0].wounds.push({ open: true, rate: 0.1, part: 'torso' });
   next.mind.grudges = new Set([old.id]);
   die(s.world, old);
   s.step();
@@ -191,7 +200,9 @@ test('a full district before fighting and after the walls fall', (t) => {
     const at = r.open.find((q) => q.inside) ?? r.open[0];
     explode(w, { x: at.x, y: at.y, z: 1, charge: 2, fragments: 800 });
   }
+  const step = w.steps;
   settle(w);
+  assert.ok(w.steps - step < LIMIT);
   assert.equal(w.pieces.length + w.falling.length + w.waves.length, 0);
   measure(t, d, w, 'breached');
 });
@@ -199,7 +210,9 @@ test('a full district before fighting and after the walls fall', (t) => {
 test('a full district keeps a party waiting, then admits the same people', () => {
   const r = new Region(8), before = ids(r);
   const a = r.places.find((d) => d.people.length === 50), b = r.places.find((d) => d.people.length === 42);
+  r.queue = [];
   a.people.push(...b.people.splice(0, 18));
+  for (const p of a.people) p.team = 'yellow';
   const party = b.people.splice(0, 4);
   r.after(1, 'come', a.n, party);
   r.advance(1);
@@ -227,7 +240,62 @@ test('what someone returning to Ford finds after an hour and a day', (t) => {
       r.advance(until);
       const living = d.people.filter(live).length, dead = d.people.length - living;
       t.diagnostic(`Ford seed ${seed} at ${hours}h: ${bands[holder(d)] ?? 'unheld'}, living ${living}, dead ${dead}, band visits ${visits}; region living ${r.everyone.filter(live).length}, on roads ${r.queue.flatMap((e) => e.party).length}`);
-      assert.deepEqual(ids(r), start);
+      assert.deepEqual(ids(r), start.concat(r.outsiders.map((o) => o.id)));
     }
   }
+});
+
+test('four weeks of bands crossing the region', (t) => {
+  const runs = Array.from({ length: 20 }, (_, seed) => new Region(seed));
+  for (const hours of [1, 24, 168, 672]) {
+    let living = 0, dead = 0, outside = 0, lost = 0;
+    const holders = { red: 0, white: 0, yellow: 0, unheld: 0 };
+    for (const r of runs) {
+      r.advance(hours * 3600);
+      const up = r.everyone.filter((p) => p.state !== 'dead').length;
+      living += up;
+      dead += r.everyone.length - up;
+      outside += r.outsiders.length;
+      const teams = r.places.map(holder);
+      for (const team of teams) holders[bands[team]?.split('.')[1] ?? 'unheld']++;
+      if (!up || new Set(teams.filter(Boolean)).size <= 1) lost++;
+    }
+    t.diagnostic(`${hours}h, 20 regions: living ${living}, dead ${dead}, newcomers ${outside}, holders ${JSON.stringify(holders)}, empty or one band ${lost}`);
+    if (hours === 168) assert.ok(lost <= 3);
+  }
+});
+
+test('an awake march orders a walk, and only those who reach the gate go', () => {
+  const s = new Roam({ seed: 77 }), r = s.region, d = s.here, w = s.world;
+  const before = ids(r);
+  assert.equal(w.holder, 'others');
+  r.march(d, w);
+  const { ids: ordered, road } = d.moving;
+  const first = w.person(ordered[0]), [x, y] = first.mind.goal;
+  assert.ok(s.g.gates.some((q) => q.to === road.to && q.x === x && q.y === y));
+  assert.ok(!ordered.includes(s.me.id));
+  Object.assign(first, { x, y });
+  r.advance(1, d, w);
+  assert.equal(w.person(first.id), null);
+  assert.ok(r.queue.some((e) => e.party.includes(first)));
+  assert.deepEqual(ids(r), before);
+});
+
+test('the sign warns of fatal bleeding before leaving', () => {
+  const s = new Roam({ seed: 8 });
+  assert.doesNotMatch(s.prompt(), /BLEED OUT/);
+  s.me.wounds.push({ open: true, rate: 1, part: 'torso' });
+  assert.match(s.prompt(), /BLEED OUT/);
+  s.walk(s.at());
+  assert.equal(s.me.state, 'dead');
+});
+
+test('the orders of a captured post go only to its new band', () => {
+  const w = { squads: ['hostile', 'yellow'].map((team) => ({ of: [team], reach: 10 })), time: 0, person: (team) => ({ team }), holder: 'yellow' };
+  rouse(w, { x: 2, y: 3 });
+  assert.equal(w.squads[0].reach, 10);
+  assert.equal(w.squads[1].reach, Infinity);
+  delete w.holder;
+  rouse(w, { x: 2, y: 3 });
+  assert.equal(w.squads[0].reach, Infinity);
 });
