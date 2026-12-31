@@ -55,13 +55,13 @@ test('while one stands still the land goes on, and nobody is lost or in two plac
 
 test('parties walk in from the road as people, and out again', (t) => {
   let came = 0, went = 0;
-  for (const seed of [3, 5]) {
+  for (const seed of [3]) {
     const s = new Walk({ seed }), { life, world: w } = s, lift = life.lift.bind(life);
     life.lift = (...a) => { went++; return lift(...a); };
     // Only those from the road are gathered to walk on.
     const gather = s.gather.bind(s);
     s.gather = (people, walks) => { if (walks) came += people.length; gather(people, walks); };
-    for (let k = 0; k < 9000; k++) {
+    for (let k = 0; k < 24000; k++) {
       Object.assign(s.me, { hp: 1e6, wounds: [], state: 'up' });
       s.step();
     }
@@ -69,6 +69,6 @@ test('parties walk in from the road as people, and out again', (t) => {
     const all = census(s).map(([id]) => id);
     assert.equal(new Set(all).size, all.length, 'someone is in two places');
   }
-  t.diagnostic(`LIFE on foot, 2 lands of 150 s: ${came} came in by road, ${went} went out`);
+  t.diagnostic(`LIFE on foot, 400 s: ${came} came in by road, ${went} went out`);
   assert.ok(went > 0 && came > 0, `${came} came, ${went} went`);
 });

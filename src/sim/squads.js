@@ -91,7 +91,8 @@ function decide(world, q) {
   if (grudges.size > 0) for (const p of up) p.mind.grudges = new Set(grudges);
   if (!q.news) return calm(world, q, up);
   const age = now - q.news.at;
-  if (apart(q.news, q.home) > q.reach) return plan(q, 'hold', up, now);
+  // Those on the road leave a fight far off to others.
+  if (apart(q.news, q.home) > q.reach) return q.road ? calm(world, q, up) : plan(q, 'hold', up, now);
   tell(world, q, up);
   if (q.began > 2 && up.length * 2 <= q.began && fallBack(world, q, up)) return;
   if (age > FRESH) return search(world, q, up);

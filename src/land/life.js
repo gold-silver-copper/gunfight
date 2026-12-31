@@ -11,11 +11,11 @@ import { crowd } from './ground.js';
 import { TILE } from './plan.js';
 
 /** How fast a party goes (m/s), how far ahead it looks for its way, and how far one walks behind another (m). */
-const PACE = 1.4, AHEAD = 15, FILE = 1.6;
+const PACE = 2.8, AHEAD = 15, FILE = 1.6;
 /** How near two parties come before they fight (m). */
 const MEET = 25;
 /** How long a town waits between sending parties, and a band before others come for its dead (s). */
-const SENDS = [120, 300], COMES = 240;
+const SENDS = [60, 150], COMES = 240;
 /** How long the dead lie where nobody has seen them (s). */
 const LIE = 1800;
 /** How many of a garrison a raid meets at once, and how much walls are worth to them. */
@@ -128,7 +128,7 @@ export class Life {
     const [kind, { to, line }] = what, trip = { id: this.names++, kind, n: t.n, to, d: 0, line: kind === 'patrol' ? this.beat(line) : line };
     if (this.open(land.places[t.n])) {
       const fit = (p) => p && able(p) && p !== world.player && p.team === team && p.home === t.n && !bleeding(p) && !this.trips.has(p.id);
-      const ready = world.squads.filter((q) => q.plan === 'calm' && q.of.length > 2 && q.of.every((id) => fit(world.person(id))));
+      const ready = world.squads.filter((q) => (q.plan === 'calm' || q.plan === 'hold') && q.of.length > 2 && q.of.every((id) => fit(world.person(id))));
       for (const q of ready.slice(0, kind === 'raid' ? 3 : 1)) {
         q.walks = true;
         for (const id of q.of) this.trips.set(id, { ...trip });
@@ -161,7 +161,8 @@ export class Life {
     const w = this.walk.world;
     for (const q of [...w.squads]) {
       const of = q.of.filter((id) => this.trips.has(id)).map((id) => w.person(id)).filter((p) => p?.mind && able(p));
-      if (of.length === 0 || q.plan !== 'calm') continue;
+      q.road = of.length > 0;
+      if (!q.road || q.plan !== 'calm') continue;
       const [first] = of, trip = this.trips.get(first.id), end = lengthOf(trip.line);
       // Only ever forward, so one on the way back is not taken for one going out.
       let best = Infinity, at = trip.d;
