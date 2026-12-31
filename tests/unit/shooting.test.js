@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Rng } from '../../src/core/rng.js';
 import { def } from '../../src/data/catalogue.js';
-import { hold } from '../../src/sim/items.js';
-import { makeGun } from '../../src/sim/loadout.js';
+import { hold, stow, takeRound, wear } from '../../src/sim/items.js';
+import { fullFeed, makeGun } from '../../src/sim/loadout.js';
 import { World } from '../../src/sim/world.js';
 
 function range(id, mode = null) {
@@ -72,4 +72,59 @@ test('a shot is seen in the gun and the shoulders, and is over before long', (t)
     assert.ok(most > 0.09 && most < 0.3, `${id}: ${most.toFixed(3)} m`);
     assert.ok(over >= 6 && over < 20, `${id}: back for ${over} steps`);
   }
+});
+
+/** Every round there is, in guns, feeds and heaps. */
+const rounds = (w) => [...w.items.list.values()].reduce((n, i) => n + (i.rounds ?? []).reduce((s, [, k]) => s + k, 0) + (i.chamber ? 1 : 0) + (def(i.def).kind === 'ammo' ? i.n : 0), 0);
+function changing() {
+  const r = range('gun.maple_m4'), { w, me, gun } = r;
+  const { feed, ammo } = makeGun(w, new Rng(4), def('gun.maple_m4'), 1);
+  assert.ok(wear(me, w.items.make('rig.light')).ok);
+  assert.ok(stow(w, me, fullFeed(w, feed, ammo)) && takeRound(gun.mag));
+  const step = (n, trigger = false) => { let shots = 0; for (let k = 0; k < n; k++) { me.intent.trigger = trigger; w.step(); shots += w.events.filter((e) => e.kind === 'shot').length; } return shots; };
+  me.intent.act = { do: 'reload' };
+  step(1);
+  assert.equal(me.task?.kind, 'reload');
+  return { ...r, step };
+}
+
+test('a reload is broken off to fire what is in the gun, and not in its last moment', () => {
+  // With the old feed still in, and with one in the chamber only.
+  for (const [wait, seated] of [[20, true], [75, false]]) {
+    const { w, me, gun, step } = changing(), had = rounds(w);
+    step(wait);
+    assert.equal(!!gun.mag, seated);
+    assert.equal(step(6, true), 1, `after ${wait} steps`);
+    assert.equal(me.task, null);
+    assert.equal(rounds(w), had - 1);
+    if (!seated) assert.equal(step(30, true) + step(1), 0, 'there was only the one');
+  }
+  const { me, gun, step } = changing();
+  step(115);
+  assert.equal(step(3, true), 0);
+  assert.equal(me.task?.kind, 'reload');
+  step(30);
+  assert.ok(gun.mag && !me.task);
+});
+
+test('a reload broken off with the feed out is gone on with, not begun again', (t) => {
+  const takes = (broken) => {
+    const { w, me, gun, step } = changing(), had = rounds(w);
+    if (broken) {
+      step(75);
+      me.intent.act = { do: 'kick' };
+      step(60);
+      assert.ok(!gun.mag && !me.task);
+      me.intent.act = { do: 'reload' };
+      step(1);
+    }
+    let n = 0;
+    while (me.task && n < 300) { step(1); n++; }
+    assert.ok(gun.mag);
+    assert.equal(rounds(w), had);
+    return n / 60;
+  };
+  const whole = takes(false), rest = takes(true);
+  t.diagnostic(`RELOAD whole ${whole.toFixed(2)} s, gone on with ${rest.toFixed(2)} s`);
+  assert.ok(rest < whole * 0.8);
 });

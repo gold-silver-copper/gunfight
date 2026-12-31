@@ -459,8 +459,8 @@ export class Renderer {
     const s = world.sky, me = world.player, sight = world.mySight ?? { near: 12, range: 60 };
     return {
       uLow: [world.vox.x0, world.vox.y0], uLimit: [world.vox.x1, world.vox.y1], uMask: [world.vox.mx, world.vox.my],
-      uCam: [cam.x, cam.y], uHalf: [cam.hw, cam.hh], uOrigin: [cam.ox, cam.oy], uMid: [cam.mx, cam.my], uHigh: HIGH, uEye: this.eye,
-      uSight: [me ? Math.atan2(me.aimY - me.y, me.aimX - me.x) : 0, 1.05, sight.near, Math.min(120, sight.range)], uSeeAll: this.seeAll || !me ? 1 : 0,
+      uCam: [cam.x, cam.y], uHalf: [cam.hw, cam.hh], uOrigin: [cam.ox, cam.oy], uMid: [cam.mx, cam.my], uHigh: cam.high, uFine: cam.fine, uEye: this.eye,
+      uSight: [me ? Math.atan2(me.aimY - me.y, me.aimX - me.x) : 0, 1.05, sight.near, sight.range], uSeeAll: this.seeAll || !me ? 1 : 0,
       uSun: sun.sun, uSky: sun.sky, uIndoor: sun.indoor, uFog: [sun.sky[0] * 0.95, sun.sky[1] * 0.97, sun.sky[2], s.fog * 0.16 + s.snow * 0.02],
     };
   }
@@ -479,8 +479,8 @@ export class Renderer {
   }
 
   /**
-   * Draws one frame. `cam` is { x, y, px }: the middle of the picture and the
-   * screen pixels to a voxel. `t` is how far this is between two steps.
+   * Draws one frame. `cam` is { x, y, px, high, dpr }: the middle of the picture,
+   * the screen pixels to a voxel, how high the eye is, and the screen's pixels to the page's. `t` is how far this is between two steps.
    */
   draw(world, fx, cam, contrast = false, time = 0, t = 1) {
     const { gl, canvas } = this;
@@ -488,13 +488,14 @@ export class Renderer {
     if (this.of !== world) this.adopt(world);
     this.follow(world);
     // The picture stands on the ground's own grid, a pixel over on each side.
-    const { px } = cam;
-    const left = cam.x * RES - canvas.width / px / 2, low = cam.y * RES - canvas.height / px / 2;
+    // Its pixels are whole ones of the screen, as near to a voxel as that goes; so many of them make a metre.
+    const px = Math.max(cam.dpr > 1.5 ? 2 : 1, Math.ceil(cam.px - 0.25)), fine = (RES * cam.px) / px;
+    const left = cam.x * fine - canvas.width / px / 2, low = cam.y * fine - canvas.height / px / 2;
     const ox = Math.floor(left), oy = Math.floor(low);
     const w = Math.ceil(canvas.width / px) + 2, h = Math.ceil(canvas.height / px) + 2;
     this.picture.size(w, h);
     this.glow.size(w >> 1, h >> 1);
-    const c = { ox, oy, mx: cam.x, my: cam.y, x: (ox + w / 2) / RES, y: (oy + h / 2) / RES, hw: w / RES / 2, hh: h / RES / 2 };
+    const c = { ox, oy, fine, high: cam.high, mx: cam.x, my: cam.y, x: (ox + w / 2) / fine, y: (oy + h / 2) / fine, hw: w / fine / 2, hh: h / fine / 2 };
     const me = world.player;
     if (me) {
       const now = this.between(me, t), lean = me.lean * 0.42;
