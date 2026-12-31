@@ -2,6 +2,9 @@
 // A tile's index is pairs (count, code), x first, then y, then z. Positive
 // codes number 512-byte patterns from one. Floor and roof are plain bytes.
 
+import { thingById } from './things.js';
+import { letGo } from './grip.js';
+
 const TILE = 32, SIDE = TILE * 4, AREA = SIDE * SIDE, ROWS = 8;
 
 function tiles(x, y, right, top) {
@@ -153,6 +156,7 @@ export function apply(world, change) {
     for (let j = y; j < y + ROWS * 2; j++) for (let i = x; i < x + SIDE; i++) world.nav.widen(i, j);
   } else {
     seam(world, before, change.bounds);
+    world.sightVersion++;
     return;
   }
   world.vox.bounds(...before);
@@ -168,6 +172,11 @@ function clear(world, [x, y, right, top]) {
 
 function retire(world) {
   const { vox: v } = world;
+  for (const p of world.people) if (p.grip?.thing !== undefined && !thingById(world, p.grip.thing)) letGo(world, p);
+  for (const d of world.doors) if (d.behind != null && !thingById(world, d.behind)) {
+    d.behind = null;
+    d.held = 0;
+  }
   for (const [keys, scale] of [[world.strain, 32], [world.glass, 2]]) for (const key of keys.keys()) {
     const [x, y] = key.split(',');
     if (!v.contains(x / scale, y / scale)) keys.delete(key);

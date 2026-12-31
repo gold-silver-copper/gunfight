@@ -137,6 +137,7 @@ export class World {
 
   /** Notes a voxel gone, for asking later what still stands. */
   loosen(x, y, z) {
+    if (!this.vox.contains(x / 32, y / 32)) return;
     this.loosened.add(this.vox.brickAt(x >> 3, y >> 3, z >> 3));
   }
 

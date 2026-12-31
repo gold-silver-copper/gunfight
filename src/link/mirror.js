@@ -40,13 +40,14 @@ export class Mirror {
     this.said = said;
     Object.assign(this, said.facts);
     const { steps, time, shots, sightVersion, mySight, notes, events, sounds } = n;
-    Object.assign(w, { steps, time, shots, sightVersion, mySight, events, sounds });
+    Object.assign(w, { steps, time, shots, mySight, events, sounds });
     if (n.sky) w.sky = n.sky;
     w.notes.push(...notes);
-    for (const e of events) if (e.kind === 'stain') w.stains.push({ ...e, kind: e.mark });
-    if (n.changes) for (const change of n.changes) apply(w, change);
+    if (n.changes) this.takeStrip(n);
+    else for (const e of events) if (e.kind === 'stain') w.stains.push({ ...e, kind: e.mark });
     this.takeBricks(n.bricks);
     w.vox.edits = n.edits;
+    w.sightVersion = sightVersion;
     for (const d of n.doors) {
       const had = this.doors.get(d.id);
       if (had) Object.assign(had, d);
@@ -56,6 +57,7 @@ export class Mirror {
       }
     }
     this.takeThings(n.people, n.items);
+    if (n.edge) for (const id of n.edge.add) w.stores.push(w.items.get(id));
     for (const l of n.lamps) {
       const had = w.lamps.find((q) => q.id === l.id);
       if (had) Object.assign(had, l);
@@ -64,7 +66,38 @@ export class Mirror {
     w.pieces = this.same(w.pieces, n.pieces);
     w.thrown = this.same(w.thrown, n.thrown).map((t) => Object.assign(t, { item: w.items.get(t.item?.id ?? t.item) }));
     if (n.smokes) w.smokes = n.smokes;
-    if (n.fuel) w.fuel = new Map(n.fuel.map((f, k) => [k, f]));
+    if (n.fuel) {
+      for (const key of n.fuel.gone) w.fuel.delete(key);
+      for (const [key, f] of n.fuel.out) w.fuel.set(key, f);
+    }
+  }
+
+  takeStrip({ changes, edge, stains, things }) {
+    const w = this.world;
+    for (const change of changes) apply(w, change);
+    if (edge) {
+      for (const id of edge.doors) this.doors.delete(id);
+      for (const name of ['doors', 'lamps', 'things', 'stores']) {
+        const gone = new Set(edge[name]);
+        w[name] = w[name].filter((o) => !gone.has(o.id));
+      }
+    }
+    if (things.length) {
+      const by = new Map(w.things.map((t) => [t.id, t]));
+      for (const t of things) {
+        if (by.has(t.id)) Object.assign(by.get(t.id), t);
+        else w.things.push(t);
+      }
+    }
+    if (stains) {
+      const gone = new Set(stains.gone);
+      if (gone.size) w.stains = w.stains.filter((_, i) => !gone.has(i));
+      w.stains.push(...stains.add);
+      // Fresh marks are painted from events. Restored marks have no event.
+      const fresh = new Set(w.events.filter((e) => e.kind === 'stain').map((e) => e.seed));
+      const marks = stains.add.filter((m) => !fresh.has(m.seed));
+      if (marks.length) w.paint.push({ marks });
+    }
   }
 
   /** A list as told, each thing in it the object it was before. */

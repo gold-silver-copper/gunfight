@@ -12,7 +12,7 @@ import { letGo, take, within } from './grip.js';
 import { launch } from './rounds.js';
 import { release } from './blasts.js';
 import { strike } from './matter.js';
-import { boot, thingAt } from './things.js';
+import { boot, thingAt, thingById } from './things.js';
 import { doorTask, hitDoor, nearestDoor, sideOf, swing } from './doors.js';
 
 const HANDGUN = (d) => d.cls === 'pistol' || d.cls === 'revolver';
@@ -641,7 +641,7 @@ function kicking(world, p, dt) {
     swing(world, d, -sideOf(d, p) * (d.kind === 'heavy' ? 3.4 : 6), p.id);
     // A leaf that cannot swing takes all of the kick, and passes it on to what holds it.
     if (d.kind !== 'heavy') hitDoor(world, d, leaf.i, leaf.k, d.held ? 800 : 200, p.id);
-    if (d.held && d.behind !== null) boot(world, world.things[d.behind], c, s);
+    if (d.held && d.behind !== null) boot(world, thingById(world, d.behind), c, s);
     world.emit({ kind: 'kick', x: d.x, y: d.y, z, by: p.id, m: d.m, db: 105 });
     // Whoever stands behind the leaf is caught by it.
     for (const o of world.people) if (o !== p && o.state === 'up' && Math.hypot(o.x - p.x - c * 1.3, o.y - p.y - s * 1.3) < 0.8) o.stagger = 0.7;

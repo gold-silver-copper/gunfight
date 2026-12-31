@@ -224,7 +224,10 @@ export class Renderer {
     this.stats.painted = dirty.size;
     if (world.paint.length) {
       if (world.vox.used > this.slabs * 2048) this.sendBricks(world.vox);
-      for (const box of world.paint) this.sendBox(world, box);
+      for (const box of world.paint) {
+        if (box.marks) for (const mark of box.marks) this.marks.paint(mark);
+        else this.sendBox(world, box);
+      }
       world.paint.length = 0;
     }
     if (dirty.size > 0) {

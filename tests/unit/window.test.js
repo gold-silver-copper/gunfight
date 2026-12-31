@@ -6,6 +6,8 @@ import { Teller } from '../../src/link/tell.js';
 import { wake } from '../../src/region/district.js';
 import { shut } from '../../src/region/matter.js';
 import { Marks } from '../../src/render/marks.js';
+import { hang } from '../../src/sim/doors.js';
+import { put } from '../../src/sim/items.js';
 import { MAT } from '../../src/sim/materials.js';
 import { burst, inReach } from '../../src/sim/matter.js';
 import { SHUT } from '../../src/sim/nav.js';
@@ -87,6 +89,53 @@ test('walking back over the same land brings back its holes, on the page too', (
     } while (!done);
     compare(w, big);
     compare(page.world, big);
+  }
+});
+
+test('a tile brings and takes its doors, lamps, stains, furniture, fuel, stores and loose kit', () => {
+  const w = field(0, 0, 64), land = source();
+  const key = ({ x, y }) => 1000 + x + 512 * y;
+  land.enter = (r) => {
+    const x = r.x + 1, y = r.y + 1, id = key(r);
+    hang(w, { x, y, a: 0, length: 1 });
+    w.addLamp(x, y);
+    w.things.push({ id, x0: x * 32, y0: y * 32, x1: x * 32 + 8, y1: y * 32 + 8, z1: 40 });
+    w.stains.push({ x, y, r: 0.5, kind: 'blood', seed: id });
+    w.fuel.set(id, { x, y, gone: false });
+    const store = w.items.make('container.crate');
+    put(store, { at: 'fixture', x, y });
+    w.stores.push(store);
+    put(w.items.make('ammo.556_fmj'), { at: 'floor', x, y });
+  };
+  land.leave = (r) => {
+    const stays = (p) => p.x !== r.x + 1 || p.y !== r.y + 1;
+    for (const name of ['doors', 'lamps', 'stains']) w[name] = w[name].filter(stays);
+    w.things = w.things.filter((t) => t.id !== key(r));
+    w.fuel.delete(key(r));
+    w.stores = w.stores.filter((i) => stays(i.place));
+    for (const i of w.items.list.values()) if (!stays(i.place)) w.items.drop(i);
+  };
+  w.load(land); w.ready();
+  const p = w.add({ x: 36, y: 10, player: true, team: 'player' });
+  p.grip = { thing: 1000, from: { ...w.things[0] } };
+  const door = w.doors[1];
+  Object.assign(door, { held: 1, behind: 1000 });
+  const t = new Teller(w), news = () => ({ said: { facts: {} }, news: t.tell() });
+  const page = new Mirror(structuredClone({ ground: t.ground(), news: news() }));
+  const ids = (list) => list.map((o) => o.id);
+  for (const dx of [32, -32]) {
+    assert.ok(w.slide(dx, 0));
+    let done;
+    do {
+      done = w.advance();
+      page.take(structuredClone(news()));
+      for (const name of ['doors', 'lamps', 'things', 'stores']) assert.deepEqual(ids(page.world[name]), ids(w[name]), name);
+      assert.deepEqual(page.world.fuel, w.fuel);
+      assert.deepEqual(page.world.stains, w.stains);
+      assert.deepEqual([...page.world.items.list.keys()], [...w.items.list.keys()]);
+    } while (!done);
+    assert.equal(p.grip, null);
+    assert.equal(door.held, 0);
   }
 });
 
