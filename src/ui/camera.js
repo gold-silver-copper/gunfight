@@ -2,16 +2,24 @@
 // away from the middle, so a place on the screen is a place on the ground only
 // at one height; the pointer is read at the height the gun is held.
 
-import { clamp } from '../core/math.js';
+import { clamp, lerp, smooth } from '../core/math.js';
 import { eye, eyeHeight, gunHeight } from '../sim/people.js';
 import { HIGH } from '../render/renderer.js';
+
+/** The most ground across the page there is to see (m), and the closest look against the one it opens at. */
+const FARTHEST = 130, CLOSEST = 0.5;
+/** How much further off a notch of the wheel goes. */
+const NOTCH = 1.2;
+/** From this share of the way to the page's edge on, the picture goes further with the pointer, and widens. */
+const CALM = 0.4;
 
 export class Camera {
   constructor(input) {
     this.input = input;
     this.dpr = 1;
-    /** Steps closer or further off than it opens at. */
-    this.closer = 0;
+    /** How much further off than it opens at is asked for, and how far it has got. */
+    this.zoom = 1;
+    this.wide = 1;
     /** Where on the page was last pointed at, in the fight and not in a page over it. */
     this.point = { x: innerWidth / 2, y: innerHeight / 2 };
     this.moveTo({ x: 0, y: 0 });
@@ -24,10 +32,23 @@ export class Camera {
     this.aimed = { x, y, z: null };
   }
 
-  /** Screen pixels to one of the picture's: always whole, so pixels stay square. */
+  /** Screen pixels to a voxel as it opens: whole, so that all is at its sharpest. */
+  get fits() {
+    return clamp(Math.round(Math.max(innerWidth / 26, innerHeight / 16) * (this.dpr / 32)), 1, 8);
+  }
+
+  /** And from as far off as there is. */
+  get least() {
+    return Math.min(this.fits, (innerWidth * this.dpr) / (32 * FARTHEST));
+  }
+
   get px() {
-    const fits = Math.round(Math.max(innerWidth / 26, innerHeight / 16) * (this.dpr / 32));
-    return clamp(fits + this.closer, 1, 8);
+    return clamp(this.fits / this.wide, this.least, 16);
+  }
+
+  /** How high the eye hangs (m): the more is seen, the higher, so that walls lean no more than they do from near by. */
+  get high() {
+    return HIGH * Math.max(1, this.fits / this.px);
   }
 
   /** Page pixels to a metre. */
@@ -36,7 +57,7 @@ export class Camera {
   }
 
   toScreen(x, y, z = 1.4) {
-    const ppc = this.ppc / (1 - z / HIGH);
+    const ppc = this.ppc / (1 - z / this.high);
     return [innerWidth / 2 + (x - this.x) * ppc, innerHeight / 2 - (y - this.y) * ppc];
   }
 
@@ -52,7 +73,7 @@ export class Camera {
 
   /** Reads what is aimed at: a place on the ground, and how high over it. */
   aim(world) {
-    const me = world.player, at = (this.point = this.pointer(me)), k = (1 - (me.z + gunHeight(me)) / HIGH) / this.ppc;
+    const me = world.player, at = (this.point = this.pointer(me)), k = (1 - (me.z + gunHeight(me)) / this.high) / this.ppc;
     const x = this.x + (at.x - innerWidth / 2) * k, y = this.y - (at.y - innerHeight / 2) * k;
     const z = this.personOn(world, x, y) ?? this.tankAt(world, x, y), lamp = z === null ? this.lampAt(world, x, y) : null;
     // A lamp hangs well over that plane, so what is aimed at is where it hangs.
@@ -85,7 +106,7 @@ export class Camera {
    * is lower than the plane the pointer is read on leans less, what is higher more.
    */
   off(me, q, z, x, y) {
-    const k = (1 - (me.z + gunHeight(me)) / HIGH) / (1 - z / HIGH);
+    const k = (1 - (me.z + gunHeight(me)) / this.high) / (1 - z / this.high);
     return Math.hypot(this.x + (q.x - this.x) * k - x, this.y + (q.y - this.y) * k - y);
   }
 
@@ -102,16 +123,22 @@ export class Camera {
   }
 
   /**
-   * Follows someone standing at `at`, leading toward the pointer, further with
-   * a longer look, unless it is `still`.
+   * Follows someone standing at `at`, unless it is `still`. It leads toward the
+   * pointer: a little near the middle, where one aims, and the further and wider
+   * the nearer the pointer is to the page's edge.
    */
   follow(world, at, dt, { still, zooms }) {
-    const { input, ppc } = this, me = world.player, { x, y } = this.point;
-    if (zooms) this.closer = clamp(this.closer - Math.sign(input.wheel), -1, 2);
+    const { input } = this, me = world.player, { x, y } = this.point, hx = innerWidth / 2, hy = innerHeight / 2;
+    if (zooms) this.zoom = clamp(this.zoom * NOTCH ** input.wheel, CLOSEST, this.fits / this.least);
     input.wheel = 0;
+    const looks = input.down('look'), out = Math.max(Math.abs(x - hx) / hx, Math.abs(y - hy) / hy);
+    const edge = still ? 0 : smooth(clamp((out - CALM) / (0.95 - CALM), 0, 1));
+    // Both are eased, the zoom by its ratio, so that it glides as evenly from far off as from close to.
+    this.wide *= ((this.zoom * (1 + (looks ? 0.5 : 0.25) * edge)) / this.wide) ** (1 - Math.exp(-9 * dt));
     // A scope carries a longer look further still.
-    const lead = still ? 0 : input.down('look') ? 0.62 * (me.held?.f?.zoom ?? 1) : 0.3, k = 1 - Math.exp(-10 * dt);
-    this.x += (at.x + ((x - innerWidth / 2) / ppc) * lead - this.x) * k;
-    this.y += (at.y - ((y - innerHeight / 2) / ppc) * lead - this.y) * k;
+    const lead = still ? 0 : looks ? lerp(0.62, 0.88, edge) * (me.held?.f?.zoom ?? 1) : lerp(0.3, 0.74, edge);
+    const k = 1 - Math.exp(-10 * dt), { ppc } = this;
+    this.x += (at.x + ((x - hx) / ppc) * lead - this.x) * k;
+    this.y += (at.y - ((y - hy) / ppc) * lead - this.y) * k;
   }
 }

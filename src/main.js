@@ -120,7 +120,6 @@ class App {
     this.queued = null;
     this.fx.clear();
     this.camera.moveTo(session.me);
-    this.camera.closer = 0;
     this.input.clear();
     this.kit.hide();
     this.hud.clear();
@@ -356,7 +355,7 @@ class App {
     this.kit.refresh(w);
     this.audio.ambient(w, now / 1000);
     if (running) this.meter.add(dt * 1000, cost, shown - began, performance.now() - shown);
-    if (w.steps % 10 === 0) this.meter.show(this.renderer, this.camera.px);
+    if (w.steps % 10 === 0) this.meter.show(this.renderer, this.camera.px.toFixed(2));
     if (running && !this.pages.open) {
       this.owed = Math.min(this.owed + dt, CATCH_UP * DT);
       this.due();

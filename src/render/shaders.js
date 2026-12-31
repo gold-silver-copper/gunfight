@@ -25,6 +25,7 @@ uniform vec2 uHalf;
 uniform ivec2 uOrigin;
 uniform vec2 uMid;
 uniform float uHigh;
+uniform float uFine;
 uniform sampler2D uLight;
 uniform sampler2D uView;
 uniform usampler2D uRoof;
@@ -172,7 +173,7 @@ int boldGround(int g, ivec2 v) {
 }
 void main() {
   ivec2 px = ivec2(gl_FragCoord.xy) + uOrigin;
-  vec2 g = (vec2(px) + 0.5) / RES;
+  vec2 g = (vec2(px) + 0.5) / uFine;
   vec3 o = vec3(uMid * RES, uHigh * RES + float(uBase));
   vec3 d = vec3((g - uMid) * RES, -uHigh * RES);
   d += vec3(equal(d, vec3(0.0))) * 1e-4;
@@ -247,6 +248,7 @@ uniform vec2 uCam;
 uniform vec2 uHalf;
 uniform vec2 uMid;
 uniform float uHigh;
+uniform float uFine;
 out vec3 vWorld;
 out vec2 vLocal;
 flat out float vUp;
@@ -258,7 +260,7 @@ void main() {
   vec3 n = N[gl_VertexID / 6];
   vec2 q = Q[gl_VertexID % 6];
   vec3 a = n.x != 0.0 ? vec3(0,1,0) : vec3(1,0,0);
-  vec3 c = (n + a * q.x + cross(n, a) * q.y) * max(aHalf.xyz, vec3(0.017));
+  vec3 c = (n + a * q.x + cross(n, a) * q.y) * max(aHalf.xyz, vec3(max(0.017, 0.5 / uFine)));
   vec3 y = cross(aZ.xyz, aX.xyz);
   vec3 w = aAt.xyz + aX.xyz * c.x + y * c.y + aZ.xyz * c.z;
   vUp = aX.z * n.x + y.z * n.y + aZ.z * n.z;
@@ -303,6 +305,7 @@ uniform vec2 uCam;
 uniform vec2 uHalf;
 uniform vec2 uMid;
 uniform float uHigh;
+uniform float uFine;
 out vec2 vQ;
 out vec3 vWorld;
 flat out vec4 vColour;
@@ -314,7 +317,7 @@ void main() {
   vec2 side = q * aAt.w;
   if (aMore.z > 0.0) {
     float c = cos(aMore.y), s = sin(aMore.y);
-    side = vec2(c, s) * q.x * aMore.z + vec2(-s, c) * q.y * max(aAt.w, 0.017);
+    side = vec2(c, s) * q.x * aMore.z + vec2(-s, c) * q.y * max(aAt.w, max(0.017, 0.5 / uFine));
   }
   vWorld = vec3(aAt.xy + side, aAt.z);
   vColour = aColour; vMore = aMore;

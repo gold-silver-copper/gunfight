@@ -73,7 +73,7 @@ export class Input {
       this.mouse.y = e.clientY;
       this.mouse.inside = true;
     });
-    target.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
+    target.addEventListener('wheel', (e) => { this.wheel += Math.max(-1, Math.min(1, e.deltaMode === 1 ? e.deltaY / 3 : e.deltaY / 100)); }, { passive: true });
     target.addEventListener('blur', () => this.clear());
     target.addEventListener('contextmenu', (e) => e.preventDefault());
   }
