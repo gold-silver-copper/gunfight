@@ -130,11 +130,16 @@ export class Life {
     if (!team) return;
     const what = this.rng.weighted(t.roads.flatMap((r) => (this.holder(r.to) === team ? [[['visit', r], 3], [['patrol', r], 1]] : [[['patrol', r], 3], [['raid', r], this.dares(t.n, r.to) ? 6 : 0]])));
     const [kind, { to, line }] = what, trip = { id: this.names++, kind, n: t.n, to, d: 0, line: kind === 'patrol' ? this.beat(line) : line };
-    if (kind === 'raid') this.gathered[t.n] = this.time + this.rng.range(...GATHERS);
     if (this.open(land.places[t.n])) {
+      // Nobody leaves a town that is being fought for.
+      if (this.pressed(t.n, team)) return;
       const fit = (p) => p && able(p) && p !== world.player && p.team === team && p.home === t.n && !bleeding(p) && !this.trips.has(p.id);
       const ready = world.squads.filter((q) => (q.plan === 'calm' || q.plan === 'hold') && q.of.length > 2 && q.of.every((id) => fit(world.person(id))));
-      for (const q of ready.slice(0, kind === 'raid' ? 5 : 1)) {
+      let left = this.strength(t.n) - STAY;
+      for (const q of ready.slice(0, kind === 'raid' ? RAID[1] / 4 : 1)) {
+        left -= q.of.length;
+        if (left < 0) break;
+        if (kind === 'raid') this.rested(t.n);
         q.walks = true;
         for (const id of q.of) this.trips.set(id, { ...trip });
       }
@@ -145,12 +150,24 @@ export class Life {
     if (size < (kind === 'raid' ? RAID[0] : 3) || ready.length - size < STAY) return;
     const off = ready.slice(0, size);
     for (const e of off) e.take();
+    if (kind === 'raid') this.rested(t.n);
     this.away.push({ trip, of: off.map((e) => e.ref) });
+  }
+
+  /** A town has sent a raid, and gathers itself. */
+  rested(n) {
+    this.gathered[n] = this.time + this.rng.range(...GATHERS);
+  }
+
+  /** Whether others stand in a place in the window, or by it. */
+  pressed(n, team) {
+    const { x, y, w, h } = this.walk.land.places[n];
+    return this.walk.world.people.some((p) => able(p) && p.team !== team && p.team !== 'player' && p.x > x - MEET && p.x < x + w + MEET && p.y > y - MEET && p.y < y + h + MEET);
   }
 
   /** How many hold a place, seen or not. */
   strength(n) {
-    return this.there(n).length + this.walk.world.people.filter((p) => p.home === n && able(p)).length;
+    return this.there(n).length + this.walk.world.people.filter((p) => p.home === n && able(p) && !this.trips.has(p.id)).length;
   }
 
   /** Whether a town goes against another. Many a raid fails, but it leaves less for the next to beat. */

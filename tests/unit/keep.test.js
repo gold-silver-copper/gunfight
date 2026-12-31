@@ -59,6 +59,15 @@ test('who died stays dead, and another goes on in the same land', () => {
   assert.equal(o.me.state, 'up');
 });
 
+test('a land kept before towns gathered themselves still opens', () => {
+  const kept = structuredClone(keepLand(new Walk({ seed: 3 })));
+  delete kept.life.gathered;
+  const o = openLand(kept);
+  o.life.towns.forEach((q) => { q.at = 0; });
+  go(o, 40);
+  assert.ok(o.life.away.length > 0, 'nobody set out');
+});
+
 test('a land from another version is refused', () => {
   assert.throws(() => openLand({ format: 0 }), /another version/);
 });
