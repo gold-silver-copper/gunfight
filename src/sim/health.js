@@ -71,7 +71,8 @@ export function hurt(world, p, hit) {
   ache(p, damage);
   // A round that hits has mostly frightened as it came, and does not twice.
   frighten(p, Math.max(0, NEAR - p.suppressed));
-  p.flinch = 0.3;
+  // The harder, the longer it checks them; pellets add up.
+  p.flinch = Math.min(0.5, Math.max(p.flinch, 0.1) + damage / 90);
   rock(p, hit.dx ?? 0, hit.dy ?? 0, damage);
   // It drives them back a step, and a leg that is hit hard gives way.
   const push = Math.min(1, damage / 40) * 1.8, had = Math.hypot(p.shoveX, p.shoveY);

@@ -26,6 +26,10 @@ export const ZONE_OF = [
 ];
 
 export const PACE = { creep: 1.3, walk: 3, run: 6 };
+/** How fast the legs gather speed, with nothing carried, and shed it (m/s2). */
+const GATHERS = 24, SHEDS = 34;
+/** A vault asked for this long (s) before what is to be vaulted is reached still comes. */
+const EAGER = 0.25;
 export const DOWN_HP = 20;
 /** How far down flat on the ground is, a knee being 1. */
 const FLAT = 1.6;
@@ -107,7 +111,8 @@ export function walk(world, p, dt) {
   if (lies) top *= 0.35 + 0.95 * Math.max(0, Math.sin(p.stride * 2.4 + world.time * 3.2));
   const gx = len > 0 ? (i.walkX / Math.max(1e-6, Math.hypot(i.walkX, i.walkY))) * top * len : 0;
   const gy = len > 0 ? (i.walkY / Math.max(1e-6, Math.hypot(i.walkX, i.walkY))) * top * len : 0;
-  const acc = PACE.run / 0.16;
+  // Weight is slow to get going; anyone can stop.
+  const acc = Math.hypot(gx, gy) > Math.hypot(p.vx, p.vy) ? GATHERS / (1 + p.load / 50) : SHEDS;
   const dvx = gx - p.vx, dvy = gy - p.vy, dv = Math.hypot(dvx, dvy);
   const k = dv > 0 ? Math.min(1, (acc * dt) / dv) : 0;
   p.vx += dvx * k;
@@ -120,8 +125,9 @@ export function walk(world, p, dt) {
   p.lean = toward(p.lean, leanTo === 0 ? 0 : leanTo * clamp(room - 0.2, 0, 1), dt * 5);
 
   const ox = p.x, oy = p.y;
-  if (i.vault && !lies && !falls && !p.grip) startVault(world, p);
-  if (p.vault) return;
+  if (i.vault) p.leaps = world.time;
+  if (world.time - p.leaps < EAGER && !lies && !falls && !p.grip) startVault(world, p);
+  if (p.vault) return void (p.leaps = -EAGER);
   if (p.grip?.thing !== undefined) bring(world, p, dt);
   else move(world, p, (p.vx + p.shoveX) * dt, (p.vy + p.shoveY) * dt);
   p.shoveX *= Math.exp(-6 * dt);

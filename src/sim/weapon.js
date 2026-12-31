@@ -144,6 +144,8 @@ function line(p) {
 
 /** A pull made this long (s) before the gun is ready again is not lost. */
 const EARLY = 0.15;
+/** From this share of a reload on, a pull waits for the end of it. Where one starts with the old feed already out. */
+const SEATING = 0.8, HALF_DONE = 0.3;
 
 function trigger(world, p, dt) {
   const down = p.intent.trigger && !p.surrendered;
@@ -188,6 +190,8 @@ function trigger(world, p, dt) {
   if (!pull) return;
   // A pull stops shells going in one by one.
   if (p.task?.kind === 'shells' && loaded(item) > 0 && !p.pulled) p.task = null;
+  // So it does a change of feeds, for what is still in the gun, if only in its chamber.
+  if (p.task?.kind === 'reload' && loaded(item) > 0 && !p.pulled && p.task.t < p.task.time * SEATING) p.task = null;
   // A gun that has only just come to hand is not aimed until it is posed.
   if (!p.hold || p.task || p.kick > 0 || p.vault || world.time < (item.next ?? 0)) return;
   const mode = d.modes[item.mode] ?? 'semi';
@@ -394,7 +398,8 @@ function reload(world, p, gun, emergency) {
     const seated = gun.mag;
     if (seated && count(seated) >= spec(seated).rounds && count(next) <= count(seated)) return;
     const belt = d.action === 'belt', drum = spec(next).cells[0] > 1 && !belt;
-    p.task = { kind: 'reload', item: gun, next, emergency, out: false, t: 0, time: (belt ? 6.5 : emergency ? 1.6 : 2.2) + (drum ? 1.2 : 0), slow: belt ? 0.4 : 0.75 };
+    const time = (belt ? 6.5 : emergency ? 1.6 : 2.2) + (drum ? 1.2 : 0), out = !seated;
+    p.task = { kind: 'reload', item: gun, next, emergency, out, t: out ? time * HALF_DONE : 0, time, slow: belt ? 0.4 : 0.75 };
     return;
   }
   if (count(gun) >= d.holds) return;
