@@ -79,7 +79,7 @@ function fly(world, r, dt) {
     } else if (still) {
       if (!intoMatter(world, r, still, dx, dy, dz)) return false;
     }
-    if (r.x < 0 || r.y < 0 || r.x > world.vox.w || r.y > world.vox.h || r.z > 40) return false;
+    if (!world.vox.contains(r.x, r.y) || r.z > 40) return false;
   }
   return true;
 }

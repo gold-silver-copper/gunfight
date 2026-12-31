@@ -25,7 +25,7 @@ export function pack(world) {
   const out = {};
   for (const [k, v] of Object.entries(world)) if (!SKIP.has(k)) out[k] = v;
   const v = world.vox;
-  out.vox = { w: v.w, h: v.h, index: v.index, store: v.store.slice(0, v.used * 512), used: v.used, free: v.free, edits: v.edits };
+  out.vox = { x: world.x, y: world.y, w: v.w, h: v.h, index: v.index, store: v.store.slice(0, v.used * 512), used: v.used, free: v.free, edits: v.edits };
   out.rng = world.rng.s;
   return number(structuredClone(out));
 }
@@ -34,8 +34,8 @@ export function unpack(data) {
   const kept = unnumber(structuredClone(data));
   const world = Object.create(World.prototype);
   Object.assign(world, kept);
-  const { w, h, ...vox } = kept.vox;
-  world.vox = Object.assign(new Voxels(w, h, 1), vox, { dirty: new Set(), columns: new Set() });
+  const { x, y, w, h, ...vox } = kept.vox;
+  world.vox = Object.assign(new Voxels(w, h, 1, x, y), vox, { dirty: new Set(), columns: new Set() });
   world.items = Object.assign(new Items(), kept.items);
   world.rng = new Rng(kept.rng);
   world.events = [];

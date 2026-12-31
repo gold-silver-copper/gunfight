@@ -25,10 +25,10 @@ export const DT = 1 / 60;
 const CELL = 8;
 
 export class World {
-  constructor({ w, h, seed }) {
+  constructor({ w, h, seed, x = 0, y = 0 }) {
     this.seed = seed;
     this.rng = new Rng(seed ^ 0x5bd1e995);
-    this.vox = new Voxels(w, h, MAT.earth);
+    this.vox = new Voxels(w, h, MAT.earth, x, y);
     this.w = this.vox.w;
     this.h = this.vox.h;
     /** What the ground is surfaced with, eight cells a metre. */
@@ -143,27 +143,41 @@ export class World {
     if (p === this.player) this.notes.push({ text });
   }
 
+  get x() { return this.vox.x0 / 32; }
+  get y() { return this.vox.y0 / 32; }
+  get right() { return this.vox.x1 / 32; }
+  get top() { return this.vox.y1 / 32; }
+
   groundAt(x, y) {
     const a = Math.floor(x * CELL), b = Math.floor(y * CELL);
-    return a < 0 || b < 0 || a >= this.gw || b >= this.gh ? 0 : this.ground[a + this.gw * b];
+    return !this.vox.contains(x, y) ? 0 : this.ground[this.vox.fineAt(a, b)];
   }
 
   roofed(x, y) {
     const a = Math.floor(x * CELL), b = Math.floor(y * CELL);
-    return a >= 0 && b >= 0 && a < this.gw && b < this.gh && this.roof[a + this.gw * b] === 1;
+    return this.vox.contains(x, y) && this.roof[this.vox.fineAt(a, b)] === 1;
   }
 
   surface(x0, y0, x1, y1, ground, roof = null) {
-    for (let b = Math.max(0, Math.round(y0 * CELL)); b < Math.min(this.gh, Math.round(y1 * CELL)); b++) {
-      for (let a = Math.max(0, Math.round(x0 * CELL)); a < Math.min(this.gw, Math.round(x1 * CELL)); a++) {
-        if (ground !== null) this.ground[a + this.gw * b] = ground;
-        if (roof !== null) this.roof[a + this.gw * b] = roof;
+    for (let b = Math.max(this.y * CELL, Math.round(y0 * CELL)); b < Math.min(this.top * CELL, Math.round(y1 * CELL)); b++) {
+      for (let a = Math.max(this.x * CELL, Math.round(x0 * CELL)); a < Math.min(this.right * CELL, Math.round(x1 * CELL)); a++) {
+        if (ground !== null) this.ground[this.vox.fineAt(a, b)] = ground;
+        if (roof !== null) this.roof[this.vox.fineAt(a, b)] = roof;
       }
     }
   }
 
+  strainKey(x, y, z) {
+    return this.source ? `${x},${y},${z}` : x + this.vox.nx * (y + this.vox.ny * z);
+  }
+
+  glassKey(x, y) {
+    const a = Math.floor(x * 2), b = Math.floor(y * 2);
+    return this.source ? `${a},${b}` : a + 10000 * b;
+  }
+
   glassAt(x, y) {
-    return this.glass.has(Math.floor(x * 2) + 10000 * Math.floor(y * 2));
+    return this.glass.has(this.glassKey(x, y));
   }
 
   /** Whether a leaf crosses the way between two points at chest height. */
@@ -349,7 +363,7 @@ export class World {
     }
     this.probe?.('vitals and poses');
     for (const e of this.events) {
-      if (e.kind === 'broke' && e.m === MAT.glass) this.glass.add(Math.floor(e.x * 2) + 10000 * Math.floor(e.y * 2));
+      if (e.kind === 'broke' && e.m === MAT.glass) this.glass.add(this.glassKey(e.x, e.y));
       if (e.kind === 'broke' && e.m !== MAT.glass && e.count > 3 && e.z < 2.6) this.rubble(e.x, e.y, e.m);
       if (e.kind === 'shot') {
         this.lastShooter = e.by;

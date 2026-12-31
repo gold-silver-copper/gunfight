@@ -31,7 +31,7 @@ export function weigh(world, t) {
 /** Whether the strip of ground a thing would come onto is free of matter, holes, leaves and people. */
 function free(world, t, [x0, y0, x1, y1], by) {
   const { vox: v, nav } = world, [a, b, c, d] = [x0 / RES, y0 / RES, x1 / RES, y1 / RES];
-  if (x0 < 8 || y0 < 8 || x1 > v.nx - 8 || y1 > v.ny - 8 || v.any(x0, y0, v.ground, x1, y1, t.z1)) return false;
+  if (x0 < v.x0 + 8 || y0 < v.y0 + 8 || x1 > v.x1 - 8 || y1 > v.y1 - 8 || v.any(x0, y0, v.ground, x1, y1, t.z1)) return false;
   for (const k of [0.05, 0.5, 0.95]) if (nav.levelAt(a + (c - a) * k, b + (d - b) * k) < HOLE) return false;
   const inside = (x, y, r) => x > a - r && x < c + r && y > b - r && y < d + r;
   for (const o of world.people) if (o !== by && (o.ragdoll ? o.parts.some((q) => inside(q.a[0], q.a[1], 0)) : inside(o.x, o.y, WIDE))) return false;
@@ -59,7 +59,7 @@ export function shove(world, t, dx, dy, by = null) {
   }
   for (const f of world.fuel.values()) if (inside(f.x, f.y)) { f.x += X; f.y += Y; }
   // The strain in what is cracked goes along with it.
-  const key = (x, y, z) => x + v.nx * (y + v.ny * z), strained = [];
+  const key = (x, y, z) => world.strainKey(x, y, z), strained = [];
   v.shift(t.x0, t.y0, g, t.x1, t.y1, t.z1, dx, dy, (x, y, z) => {
     const had = world.strain.get(key(x, y, z));
     if (had === undefined) return;

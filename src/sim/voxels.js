@@ -17,7 +17,7 @@ const NUDGE = 1e-4;
 
 export class Voxels {
   /** An empty world w by h metres with solid earth under it. */
-  constructor(w, h, earth) {
+  constructor(w, h, earth, x = 0, y = 0) {
     this.bx = Math.ceil((w * RES) / BRICK);
     this.by = Math.ceil((h * RES) / BRICK);
     this.bz = Math.ceil(((DEPTH + TOP) * RES) / BRICK);
@@ -26,6 +26,10 @@ export class Voxels {
     this.nz = this.bz * BRICK;
     this.w = this.nx * VOX;
     this.h = this.ny * VOX;
+    // Fixed grounds may have any size. A moving ground wraps by a mask.
+    this.mx = (this.bx & (this.bx - 1)) === 0 ? this.bx - 1 : -1;
+    this.my = (this.by & (this.by - 1)) === 0 ? this.by - 1 : -1;
+    this.bounds(x, y, x + this.w, y + this.h);
     this.ground = Math.round(DEPTH * RES);
     this.index = new Int32Array(this.bx * this.by * this.bz);
     this.store = new Uint8Array(512 * 4096);
@@ -39,14 +43,38 @@ export class Voxels {
     this.edits = 0;
   }
 
+  bounds(x, y, right, top) {
+    if ((x && this.mx < 0) || (y && this.my < 0) || !Number.isInteger(x * 4) || !Number.isInteger(y * 4)) throw new RangeError('Bad brick origin');
+    this.x0 = x * RES; this.y0 = y * RES;
+    this.x1 = right * RES; this.y1 = top * RES;
+  }
+
+  contains(x, y) {
+    return x * RES >= this.x0 && y * RES >= this.y0 && x * RES < this.x1 && y * RES < this.y1;
+  }
+
   brickAt(bx, by, bz) {
-    return bx + this.bx * (by + this.by * bz);
+    return (bx & this.mx) + this.bx * ((by & this.my) + this.by * bz);
+  }
+
+  brickX(i) {
+    const start = this.x0 >> 3;
+    return start + (((i % this.bx) - start) & this.mx);
+  }
+
+  brickY(i) {
+    const start = this.y0 >> 3;
+    return start + ((Math.floor(i / this.bx) % this.by - start) & this.my);
+  }
+
+  fineAt(a, b) {
+    return (a & (this.mx * 2 + 1)) + this.bx * 2 * (b & (this.my * 2 + 1));
   }
 
   /** The material at voxel (x, y, z), its crack bit included; 0 is air. */
   raw(x, y, z) {
-    if (x < 0 || y < 0 || z < 0 || x >= this.nx || y >= this.ny || z >= this.nz) return 0;
-    const slot = this.index[(x >> 3) + this.bx * ((y >> 3) + this.by * (z >> 3))];
+    if (x < this.x0 || y < this.y0 || z < 0 || x >= this.x1 || y >= this.y1 || z >= this.nz) return 0;
+    const slot = this.index[this.brickAt(x >> 3, y >> 3, z >> 3)];
     if (slot === 0) return 0;
     if (slot < 0) return -slot;
     return this.store[slot * 512 + (x & 7) + 8 * ((y & 7) + 8 * (z & 7))];
@@ -75,8 +103,8 @@ export class Voxels {
   }
 
   set(x, y, z, m) {
-    if (x < 0 || y < 0 || z < 0 || x >= this.nx || y >= this.ny || z >= this.nz) return;
-    const brick = (x >> 3) + this.bx * ((y >> 3) + this.by * (z >> 3));
+    if (x < this.x0 || y < this.y0 || z < 0 || x >= this.x1 || y >= this.y1 || z >= this.nz) return;
+    const brick = this.brickAt(x >> 3, y >> 3, z >> 3);
     const now = this.index[brick];
     if (now <= 0 && -now === m) return;
     const slot = this.slotFor(brick);
@@ -85,14 +113,14 @@ export class Voxels {
     this.store[cell] = m;
     this.edits++;
     this.dirty.add(brick);
-    this.columns.add((x >> 3) + this.bx * (y >> 3));
+    this.columns.add(this.brickAt(x >> 3, y >> 3, 0));
   }
 
   /** Notes that a brick written to directly has changed. */
   touch(bx, by, bz, count) {
     this.edits += count;
     this.dirty.add(this.brickAt(bx, by, bz));
-    if (count > 0) this.columns.add(bx + this.bx * by);
+    if (count > 0) this.columns.add(this.brickAt(bx, by, 0));
   }
 
   /** Makes a brick what another grid has there: its index there, and its cells if it has any. */
@@ -111,8 +139,8 @@ export class Voxels {
 
   /** Fills a box given in voxels, high ends left out. */
   fill(x0, y0, z0, x1, y1, z1, m) {
-    x0 = Math.max(0, x0); y0 = Math.max(0, y0); z0 = Math.max(0, z0);
-    x1 = Math.min(this.nx, x1); y1 = Math.min(this.ny, y1); z1 = Math.min(this.nz, z1);
+    x0 = Math.max(this.x0, x0); y0 = Math.max(this.y0, y0); z0 = Math.max(0, z0);
+    x1 = Math.min(this.x1, x1); y1 = Math.min(this.y1, y1); z1 = Math.min(this.nz, z1);
     if (x0 >= x1 || y0 >= y1 || z0 >= z1) return;
     for (let bz = z0 >> 3; bz <= (z1 - 1) >> 3; bz++) {
       for (let by = y0 >> 3; by <= (y1 - 1) >> 3; by++) {
@@ -134,7 +162,7 @@ export class Voxels {
             }
           }
           this.dirty.add(brick);
-          this.columns.add(bx + this.bx * by);
+          this.columns.add(this.brickAt(bx, by, 0));
         }
       }
     }
@@ -159,7 +187,7 @@ export class Voxels {
     for (let z = z0; z < z1; z++) for (let y = y0; y < y1; y++) {
       let o = at + wide * (y - y0 + deep * (z - z0));
       for (let x = x0; x < x1;) {
-        const n = Math.min(8 - (x & 7), x1 - x), slot = this.index[(x >> 3) + this.bx * ((y >> 3) + this.by * (z >> 3))];
+        const n = Math.min(8 - (x & 7), x1 - x), slot = this.index[this.brickAt(x >> 3, y >> 3, z >> 3)];
         const row = slot * 512 + (x & 7) + 8 * ((y & 7) + 8 * (z & 7));
         for (let k = 0; k < n; k++) into[o + k] = slot > 0 ? this.store[row + k] : -slot;
         x += n;
@@ -177,7 +205,7 @@ export class Voxels {
     for (let i = 0; i < now.length; i++) if (now[i] & CRACK) cracked(a + (i % w) - dx, b + (Math.floor(i / w) % h) - dy, z0 + Math.floor(i / (w * h)));
     let o = 0;
     for (let z = z0; z < z1; z++) for (let y = b; y < d; y++) for (let x = a; x < c;) {
-      const n = Math.min(8 - (x & 7), c - x), brick = (x >> 3) + this.bx * ((y >> 3) + this.by * (z >> 3));
+      const n = Math.min(8 - (x & 7), c - x), brick = this.brickAt(x >> 3, y >> 3, z >> 3);
       let slot = this.index[brick], k = 0;
       if (slot <= 0) while (k < n && now[o + k] === -slot) k++;
       if (k < n) {
@@ -229,11 +257,11 @@ export class Voxels {
       if (dz >= 0) return most;
       t = (this.nz - pz) * iz + NUDGE;
     }
-    const { nx, ny, nz, bx, by, index, store } = this;
+    const { x0, y0, x1, y1, nz, bx, by, mx, my, index, store } = this;
     for (let guard = 0; guard < 20000 && t < end; guard++) {
       const x = Math.floor(px + dx * t), y = Math.floor(py + dy * t), z = Math.floor(pz + dz * t);
-      if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) return most;
-      const slot = index[(x >> 3) + bx * ((y >> 3) + by * (z >> 3))];
+      if (x < x0 || y < y0 || z < 0 || x >= x1 || y >= y1 || z >= nz) return most;
+      const slot = index[((x >> 3) & mx) + bx * (((y >> 3) & my) + by * (z >> 3))];
       let size = 1, m = 0;
       if (slot === 0) size = 8;
       else m = slot < 0 ? -slot : store[slot * 512 + (x & 7) + 8 * ((y & 7) + 8 * (z & 7))] & 127;
@@ -252,7 +280,7 @@ export class Voxels {
   see(ox, oy, oz, dx, dy, dz, most) {
     // The same way as `walk`, written out: this runs some hundred thousand
     // times a second.
-    const { nx, ny, nz, bx, by, index, store } = this;
+    const { x0, y0, x1, y1, nz, bx, by, mx, my, index, store } = this;
     const px = ox * RES, py = oy * RES, pz = oz * RES + this.ground, end = most * RES;
     const ix = dx === 0 ? Infinity : 1 / dx, iy = dy === 0 ? Infinity : 1 / dy, iz = dz === 0 ? Infinity : 1 / dz;
     let t = 0;
@@ -262,8 +290,9 @@ export class Voxels {
     }
     while (t < end) {
       const x = Math.floor(px + dx * t), y = Math.floor(py + dy * t), z = Math.floor(pz + dz * t);
-      if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) return most;
-      const slot = index[(x >> 3) + bx * ((y >> 3) + by * (z >> 3))];
+      if (x < x0 || y < y0 || x >= x1 || y >= y1) return t * VOX;
+      if (z < 0 || z >= nz) return most;
+      const slot = index[((x >> 3) & mx) + bx * (((y >> 3) & my) + by * (z >> 3))];
       let size = 1, cx = x, cy = y, cz = z;
       if (slot === 0) {
         size = 8;

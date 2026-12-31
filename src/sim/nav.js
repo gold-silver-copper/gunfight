@@ -39,20 +39,30 @@ export class Nav {
     vox.columns.clear();
     if (read) return void Object.assign(this, read);
     for (let i = 0; i < vox.bx * vox.by; i++) this.column(i);
-    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) this.widen(x, y);
+    for (let i = 0; i < n; i++) this.widen(vox.brickX(i), vox.brickY(i));
+  }
+
+  outside(a, b) {
+    const v = this.vox;
+    return a * 8 < v.x0 || b * 8 < v.y0 || a * 8 >= v.x1 || b * 8 >= v.y1;
+  }
+
+  off(a, b) {
+    const v = this.vox;
+    return a * 4 < v.x0 || b * 4 < v.y0 || a * 4 >= v.x1 || b * 4 >= v.y1;
   }
 
   /** Reads one brick column's four fine cells from the matter. */
   column(i) {
     const v = this.vox;
-    const bx = i % v.bx, by = (i / v.bx) | 0;
+    const bx = v.brickX(i), by = v.brickY(i);
     const g = v.ground;
     let any = false;
     for (let bz = g >> 3; bz < v.bz; bz++) if (v.index[v.brickAt(bx, by, bz)] !== 0) any = true;
     const top = v.index[v.brickAt(bx, by, (g >> 3) - 1)];
     for (let cy = 0; cy < 2; cy++) {
       for (let cx = 0; cx < 2; cx++) {
-        const fi = bx * 2 + cx + this.fw * (by * 2 + cy);
+        const fi = v.fineAt(bx * 2 + cx, by * 2 + cy);
         const x0 = bx * 8 + cx * 4, y0 = by * 8 + cy * 4;
         this.level[fi] = top < 0 ? 0 : Math.round(this.vox.floor((x0 + 2) / RES, (y0 + 2) / RES) * 100);
         if (!any) {
@@ -80,23 +90,23 @@ export class Nav {
     const x0 = x * 2 - 1, y0 = y * 2 - 1;
     for (let b = y0; b < y0 + 4; b++) {
       for (let a = x0; a < x0 + 4; a++) {
-        if (a < 0 || b < 0 || a >= this.fw || b >= this.fh) return void (this.way[x + this.w * y] = SHUT);
-        const f = this.fine[a + this.fw * b];
+        if (this.off(a, b)) return void (this.way[this.vox.brickAt(x, y, 0)] = SHUT);
+        const f = this.fine[this.vox.fineAt(a, b)];
         if (f > worst) worst = f;
       }
     }
-    this.way[x + this.w * y] = worst;
+    this.way[this.vox.brickAt(x, y, 0)] = worst;
   }
 
   /** Catches up with what changed in the matter. */
   follow() {
-    const { columns, bx } = this.vox;
+    const { columns } = this.vox;
     if (columns.size === 0) return;
     for (const i of columns) {
       this.column(i);
-      const x = i % bx, y = (i / bx) | 0;
+      const x = this.vox.brickX(i), y = this.vox.brickY(i);
       for (let b = y - 1; b <= y + 1; b++) {
-        for (let a = x - 1; a <= x + 1; a++) if (a >= 0 && b >= 0 && a < this.w && b < this.h) this.widen(a, b);
+        for (let a = x - 1; a <= x + 1; a++) if (!this.outside(a, b)) this.widen(a, b);
       }
     }
     columns.clear();
@@ -105,17 +115,17 @@ export class Nav {
 
   fineAt(x, y) {
     const a = Math.floor(x * FINE), b = Math.floor(y * FINE);
-    return a < 0 || b < 0 || a >= this.fw || b >= this.fh ? SHUT : this.fine[a + this.fw * b];
+    return this.off(a, b) ? SHUT : this.fine[this.vox.fineAt(a, b)];
   }
 
   levelAt(x, y) {
     const a = Math.floor(x * FINE), b = Math.floor(y * FINE);
-    return a < 0 || b < 0 || a >= this.fw || b >= this.fh ? 0 : this.level[a + this.fw * b] / 100;
+    return this.off(a, b) ? 0 : this.level[this.vox.fineAt(a, b)] / 100;
   }
 
   wayAt(x, y) {
     const a = Math.floor(x * CELL), b = Math.floor(y * CELL);
-    return a < 0 || b < 0 || a >= this.w || b >= this.h ? SHUT : this.way[a + this.w * b];
+    return this.outside(a, b) ? SHUT : this.way[this.vox.brickAt(a, b, 0)];
   }
 
   /**
@@ -129,7 +139,7 @@ export class Nav {
       let deep = 0, px = 0, py = 0;
       for (let b = y0; b <= y1; b++) {
         for (let a = x0; a <= x1; a++) {
-          const f = a < 0 || b < 0 || a >= this.fw || b >= this.fh ? SHUT : this.fine[a + this.fw * b];
+          const f = this.off(a, b) ? SHUT : this.fine[this.vox.fineAt(a, b)];
           if (f < LOW) continue;
           const nx = Math.max(a / FINE, Math.min(x, (a + 1) / FINE)), ny = Math.max(b / FINE, Math.min(y, (b + 1) / FINE));
           let dx = x - nx, dy = y - ny;
@@ -161,7 +171,7 @@ export class Nav {
       for (let b = cy - r; b <= cy + r; b++) {
         for (let a = cx - r; a <= cx + r; a++) {
           if (Math.max(Math.abs(a - cx), Math.abs(b - cy)) !== r) continue;
-          if (a < 0 || b < 0 || a >= this.w || b >= this.h || this.way[a + this.w * b] !== OPEN) continue;
+          if (this.outside(a, b) || this.way[this.vox.brickAt(a, b, 0)] !== OPEN) continue;
           const d = Math.hypot((a + 0.5) / CELL - x, (b + 0.5) / CELL - y);
           if (d < far) { far = d; best = [(a + 0.5) / CELL, (b + 0.5) / CELL]; }
         }
@@ -180,13 +190,13 @@ export class Nav {
   route(ax, ay, bx, by, { price = null, vault = 5, most = 40000, soft = null } = {}) {
     const start = this.near(ax, ay, 1.5), goal = this.near(bx, by, 2.5);
     if (!start || !goal) return null;
-    const { w, h, way, cost, from, mark, done } = this;
+    const { vox, way, cost, from, mark, done } = this;
     const turn = ++this.turn;
-    const s = Math.floor(start[0] * CELL) + w * Math.floor(start[1] * CELL);
+    const s = vox.brickAt(Math.floor(start[0] * CELL), Math.floor(start[1] * CELL), 0);
     const gx = Math.floor(goal[0] * CELL), gy = Math.floor(goal[1] * CELL);
-    const g = gx + w * gy;
+    const g = vox.brickAt(gx, gy, 0);
     const guess = (i) => {
-      const dx = Math.abs((i % w) - gx), dy = Math.abs(((i / w) | 0) - gy);
+      const dx = Math.abs(vox.brickX(i) - gx), dy = Math.abs(vox.brickY(i) - gy);
       // Eager: far fewer cells looked at, for a way some 3% longer.
       return 1.8 * (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy));
     };
@@ -201,16 +211,16 @@ export class Nav {
       done[i] = turn;
       if (i === g) return this.trace(g, bx, by);
       if (++looked > most || (looked === LONG && !soft && this.shutIn(g, s))) return null;
-      const x = i % w, y = (i / w) | 0;
+      const x = vox.brickX(i), y = vox.brickY(i);
       for (let k = 0; k < 8; k++) {
         const a = x + DX[k], b = y + DY[k];
-        if (a < 0 || b < 0 || a >= w || b >= h) continue;
-        const j = a + w * b;
+        if (this.outside(a, b)) continue;
+        const j = vox.brickAt(a, b, 0);
         const c = way[j];
         if (done[j] === turn) continue;
         const through = c === OPEN ? 0 : soft?.(a, b) ?? (c === LOW ? vault : null);
         if (through === null) continue;
-        if (k > 3 && (way[x + w * b] !== OPEN || way[a + w * y] !== OPEN)) continue;
+        if (k > 3 && (way[vox.brickAt(x, b, 0)] !== OPEN || way[vox.brickAt(a, y, 0)] !== OPEN)) continue;
         let step = (k > 3 ? 1.4142 : 1) + through;
         if (price) {
           if (this.priced[j] !== turn) { this.priced[j] = turn; this.toll[j] = price(a, b); }
@@ -229,8 +239,8 @@ export class Nav {
   openBut(x, y, boxes) {
     const n = RES / FINE;
     for (let b = y * 2 - 1; b < y * 2 + 3; b++) for (let a = x * 2 - 1; a < x * 2 + 3; a++) {
-      if (a < 0 || b < 0 || a >= this.fw || b >= this.fh) return false;
-      if (this.fine[a + this.fw * b] !== OPEN && !boxes.some((t) => a * n < t.x1 && (a + 1) * n > t.x0 && b * n < t.y1 && (b + 1) * n > t.y0)) return false;
+      if (this.off(a, b)) return false;
+      if (this.fine[this.vox.fineAt(a, b)] !== OPEN && !boxes.some((t) => a * n < t.x1 && (a + 1) * n > t.x0 && b * n < t.y1 && (b + 1) * n > t.y0)) return false;
     }
     return true;
   }
@@ -240,10 +250,10 @@ export class Nav {
     const seen = new Set([cell]);
     for (const i of seen) {
       if (seen.size > POCKET) return false;
-      const x = i % this.w, y = (i / this.w) | 0;
+      const x = this.vox.brickX(i), y = this.vox.brickY(i);
       for (let k = 0; k < 4; k++) {
-        const a = x + DX[k], b = y + DY[k], j = a + this.w * b;
-        if (a >= 0 && b >= 0 && a < this.w && b < this.h && this.way[j] !== SHUT) seen.add(j);
+        const a = x + DX[k], b = y + DY[k], j = this.vox.brickAt(a, b, 0);
+        if (!this.outside(a, b) && this.way[j] !== SHUT) seen.add(j);
       }
     }
     return !seen.has(from);
@@ -253,7 +263,7 @@ export class Nav {
     const cells = [];
     for (let i = end; i >= 0; i = this.from[i]) cells.push(i);
     cells.reverse();
-    const at = (i) => [((i % this.w) + 0.5) / CELL, (((i / this.w) | 0) + 0.5) / CELL];
+    const at = (i) => [(this.vox.brickX(i) + 0.5) / CELL, (this.vox.brickY(i) + 0.5) / CELL];
     // Keep only the corners a straight walk cannot cut.
     const out = [];
     let a = 0;
@@ -283,15 +293,15 @@ export class Nav {
     const seen = new Uint8Array(this.w * this.h);
     const s = this.near(x, y, 2);
     if (!s) return seen;
-    const list = [Math.floor(s[0] * CELL) + this.w * Math.floor(s[1] * CELL)];
+    const list = [this.vox.brickAt(Math.floor(s[0] * CELL), Math.floor(s[1] * CELL), 0)];
     seen[list[0]] = 1;
     while (list.length > 0) {
       const i = list.pop();
-      const cx = i % this.w, cy = (i / this.w) | 0;
+      const cx = this.vox.brickX(i), cy = this.vox.brickY(i);
       for (let k = 0; k < 4; k++) {
         const a = cx + DX[k], b = cy + DY[k];
-        if (a < 0 || b < 0 || a >= this.w || b >= this.h) continue;
-        const j = a + this.w * b;
+        if (this.outside(a, b)) continue;
+        const j = this.vox.brickAt(a, b, 0);
         if (seen[j] || this.way[j] === SHUT) continue;
         seen[j] = 1;
         list.push(j);
@@ -302,7 +312,7 @@ export class Nav {
 
   reached(mask, x, y) {
     const a = Math.floor(x * CELL), b = Math.floor(y * CELL);
-    return a >= 0 && b >= 0 && a < this.w && b < this.h && mask[a + this.w * b] === 1;
+    return !this.outside(a, b) && mask[this.vox.brickAt(a, b, 0)] === 1;
   }
 }
 
