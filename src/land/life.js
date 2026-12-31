@@ -22,6 +22,8 @@ const LIE = 1800;
 const GATHERS = [1800, 4800], DARES = 0.5;
 /** What walls are worth to a garrison, how many go on a raid, and how many must stay behind. */
 const WALLS = 1.75, RAID = [8, 32], STAY = 8;
+/** A town of so many takes no more in. */
+const FULL = 44;
 /** Numbers for those of the places, and for those who come from elsewhere. */
 const PEOPLE = 1000, NEW = 100000;
 
@@ -128,7 +130,7 @@ export class Life {
   send(t) {
     const team = this.holder(t.n), { world, land } = this.walk;
     if (!team) return;
-    const what = this.rng.weighted(t.roads.flatMap((r) => (this.holder(r.to) === team ? [[['visit', r], 3], [['patrol', r], 1]] : [[['patrol', r], 3], [['raid', r], this.dares(t.n, r.to) ? 6 : 0]])));
+    const what = this.rng.weighted(t.roads.flatMap((r) => (this.holder(r.to) === team ? [[['visit', r], this.strength(r.to) < Math.min(FULL, this.strength(t.n)) ? 3 : 0], [['patrol', r], 1]] : [[['patrol', r], 3], [['raid', r], this.dares(t.n, r.to) ? 6 : 0]])));
     const [kind, { to, line }] = what, trip = { id: this.names++, kind, n: t.n, to, d: 0, line: kind === 'patrol' ? this.beat(line) : line };
     if (this.open(land.places[t.n])) {
       // Nobody leaves a town that is being fought for.
@@ -300,7 +302,7 @@ export class Life {
   /** Beaten out of a place: by road to friends, or anywhere if there are none. */
   flee(of, n) {
     if (of.length === 0) return;
-    const { roads } = this.towns[n], own = roads.filter((r) => this.holder(r.to) === of[0].team), { to, line } = this.rng.pick(own.length > 0 ? own : roads);
+    const { roads } = this.towns[n], own = roads.filter((r) => this.holder(r.to) === of[0].team).sort((a, b) => this.strength(a.to) - this.strength(b.to)), { to, line } = own[0] ?? this.rng.pick(roads);
     this.away.push({ trip: { id: this.names++, kind: 'visit', n, to, d: 0, line }, of: [...of] });
   }
 
@@ -321,7 +323,7 @@ export class Life {
     const { places } = this.walk.land;
     for (const team of Object.keys(this.lost)) {
       if (this.lost[team] <= 0) continue;
-      const own = this.towns.filter((t) => !this.open(places[t.n])), t = this.rng.pick(own.filter((q) => this.holder(q.n) === team));
+      const own = this.towns.filter((t) => !this.open(places[t.n])), t = own.filter((q) => this.holder(q.n) === team).sort((a, b) => this.strength(a.n) - this.strength(b.n))[0];
       if (!t) {
         // A band with no town left comes in strength for the weakest.
         const [weak] = own.sort((a, b) => this.strength(a.n) - this.strength(b.n));

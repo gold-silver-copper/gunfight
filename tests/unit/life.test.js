@@ -42,6 +42,7 @@ test('while one stands still the land goes on, and nobody is lost or in two plac
     life.send = (q) => { const n = life.away.length; push(q); for (const g of life.away.slice(n)) sent[g.trip.kind] = (sent[g.trip.kind] ?? 0) + 1; };
     let most = 0, fell = 0, turned = 0, holds = life.towns.map((q) => life.holder(q.n));
     const least = {};
+    let full = 0;
     const falls = life.set.bind(life);
     life.set = (...a) => { if (a[3]) fell++; return falls(...a); };
     for (let k = 0; k < 6 * 3600 * 2; k++) {
@@ -52,13 +53,15 @@ test('while one stands still the land goes on, and nobody is lost or in two plac
       const by = life.towns.map((q) => life.holder(q.n));
       turned += by.filter((team, n) => team && team !== holds[n]).length;
       holds = by.map((team, n) => team ?? holds[n]);
+      full = Math.max(full, ...life.towns.map((q) => life.strength(q.n)));
       for (const team of ['hostile', 'others', 'yellow']) least[team] = Math.min(least[team] ?? 99, by.filter((q) => q === team).length);
       const now = census(s).map(([id]) => id);
       assert.equal(new Set(now).size, now.length, `someone is in two places, seed ${seed}, ${k / 2} s`);
     }
     const after = census(s).filter(([, a]) => a).length, held = life.towns.map((q) => life.holder(q.n));
-    t.diagnostic(`LIFE ${seed}: six hours, ${alive} to ${after} alive, ${fell} fell out of sight, ${most} parties at once, sent ${JSON.stringify(sent)}; ${turned} towns changed hands, fewest held ${JSON.stringify(least)}; strong ${life.towns.map((q) => life.strength(q.n)).join(' ')}; held by ${s.holds.slice(0, life.towns.length).join(' ')}, then ${held.join(' ')}`);
+    t.diagnostic(`LIFE ${seed}: six hours, ${alive} to ${after} alive, ${fell} fell out of sight, ${most} parties at once, sent ${JSON.stringify(sent)}; ${turned} towns changed hands, fewest held ${JSON.stringify(least)}; strongest ever ${full}, now ${life.towns.map((q) => life.strength(q.n)).join(' ')}; held by ${s.holds.slice(0, life.towns.length).join(' ')}, then ${held.join(' ')}`);
     changes += turned;
+    assert.ok(full <= 80, `${full} in one town`);
     assert.ok(most > 1 && fell > 0, 'nothing went on');
     // None of them were stepped in the window, so every loss was counted.
     assert.equal(after, alive - fell + life.next - 100000, `somebody vanished, seed ${seed}`);
@@ -80,7 +83,8 @@ test('a party walks out by road and another in, each to where it was going', () 
   for (const e of off) e.take();
   life.away.push({ trip: { id: -2, kind: 'visit', n: to, to: home, d: 0, line: back }, of: off.map((e) => e.ref) });
   let left = 0, came = 0;
-  for (let k = 0; k < 12000; k++) {
+  const done = () => { const at = new Set(life.there(to).map((e) => e.ref.id)); return out.every((id) => at.has(id)) && off.every((e) => w.person(e.ref.id)?.home === home); };
+  for (let k = 0; k < 30000 && (k % 600 !== 0 || !done()); k++) {
     Object.assign(s.me, { hp: 1e6, wounds: [], state: 'up' });
     s.step();
     if (k % 60 !== 0) continue;
