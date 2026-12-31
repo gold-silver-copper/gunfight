@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-test('walk a road and keep playing', async ({ page }) => {
+test('walk a road, close the tab and keep playing', async ({ page, context }) => {
+  test.setTimeout(160_000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto('./');
@@ -13,12 +14,17 @@ test('walk a road and keep playing', async ({ page }) => {
   expect(links).toHaveLength(1);
   await page.keyboard.press('KeyM');
   await expect(page.getByRole('img', { name: /^Roads/ })).toBeVisible();
+  await expect(page.locator('#rest-here')).toBeEnabled();
   await page.keyboard.press('KeyM');
   await expect(page.locator('#pages')).toBeHidden();
   const status = () => page.evaluate(() => globalThis.gunfight.status());
+  const saved = () => page.evaluate(() => globalThis.gunfight.app.lastRegionSave);
+  console.log('Region first save', await saved());
   const before = await status();
   await page.keyboard.press('KeyF');
   await expect.poll(async () => (await chart()).here, { timeout: 60_000 }).toBe(links[0].a === here ? links[0].b : links[0].a);
+  console.log('Region road save', await saved());
+  expect((await saved()).error).toBeUndefined();
   const after = await status();
   expect(after.kind).toBe('region');
   expect(after.over).toBeNull();
@@ -27,5 +33,68 @@ test('walk a road and keep playing', async ({ page }) => {
   await page.keyboard.down('KeyD');
   await expect.poll(async () => (await status()).steps).toBeGreaterThan(after.steps + 5);
   await page.keyboard.up('KeyD');
+  const destination = await chart();
+  await page.close();
+  page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('./');
+  await page.locator('#continue-region').click();
+  await expect.poll(async () => (await status()).kind, { timeout: 60_000 }).toBe('region');
+  expect((await chart()).here).toBe(destination.here);
+  expect((await status()).gun).toBe(before.gun);
+  await expect.poll(async () => (await status()).steps).toBeGreaterThan(before.steps + 6005);
   expect(errors).toEqual([]);
+});
+
+test('rest from the map and come back dead, not as the previous living person', async ({ page }) => {
+  test.setTimeout(160_000);
+  await page.goto('./?here');
+  await page.locator('#region').waitFor();
+  await page.evaluate(() => { globalThis.gunfight.app.freshSeed = () => 22; });
+  await page.locator('#region').click();
+  await expect(page.locator('.prompt')).toContainText('WALK TO ', { timeout: 60_000 });
+  await page.keyboard.press('KeyM');
+  const id = await page.evaluate(() => {
+    const s = globalThis.gunfight.app.far.host.session;
+    s.region.queue = s.region.queue.filter((e) => e.what === 'weather');
+    return s.me.id;
+  });
+  await page.locator('#rest-here').click();
+  await expect.poll(() => page.evaluate(() => globalThis.gunfight.status().steps)).toBeGreaterThan(800000);
+  console.log('Region unchanged save', await page.evaluate(() => globalThis.gunfight.app.lastRegionSave));
+  await page.evaluate(() => { globalThis.gunfight.app.far.host.session.me.hp = 0; });
+  await expect(page.locator('#another')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#continue-region')).toContainText('dead');
+  await page.locator('#continue-region').click();
+  await expect(page.locator('#another')).toBeVisible();
+  expect(await page.evaluate(() => globalThis.gunfight.app.session.me.id)).toBe(id);
+  await page.locator('#another').click();
+  await expect(page.locator('#pages')).toBeHidden();
+  expect(await page.evaluate(() => globalThis.gunfight.app.session.me.id)).not.toBe(id);
+});
+
+test('a write interrupted between grounds rolls back the entire region', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#region').waitFor();
+  const result = await page.evaluate(async () => {
+    const { writeRegion, readRegion } = await import(new URL('src/ui/store.js', document.baseURI).href);
+    const snapshot = (stamp) => ({ state: { stamp, here: 0, region: { places: [0, 1].map((n) => ({ n, name: 'Ford', kept: {} })) } }, grounds: [0, 1].map((n) => ({ n, stamp })) });
+    await writeRegion(undefined, 'old', snapshot('old'));
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      const req = put.call(this, value, key);
+      if (key === 'region.ground.0') req.onsuccess = () => this.transaction.abort();
+      return req;
+    };
+    try {
+      await writeRegion('old', 'new', snapshot('new'));
+      return 'not interrupted';
+    } catch {
+      return (await readRegion('old')).grounds.map((g) => g.stamp);
+    } finally {
+      IDBObjectStore.prototype.put = put;
+    }
+  });
+  expect(result).toEqual(['old', 'old']);
 });

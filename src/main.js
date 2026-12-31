@@ -17,7 +17,7 @@ import { Hud } from './ui/hud.js';
 import { Inventory } from './ui/inventory.js';
 import { Pace } from './ui/pace.js';
 import { Pages } from './ui/pages.js';
-import { get, loadSettings, put, saveSettings } from './ui/store.js';
+import { get, loadSettings, put, regionTitle, saveSettings } from './ui/store.js';
 
 const $ = (id) => document.getElementById(id);
 const JOURNEY = 'journey';
@@ -63,7 +63,12 @@ class App {
     $('view').addEventListener('webglcontextrestored', () => this.renderer.setup());
     addEventListener('resize', () => this.resize());
     for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => this.audio.start());
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
+    const away = () => {
+      this.pause();
+      if (this.session?.chart) this.saveRegion();
+    };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) away(); });
+    addEventListener('pagehide', away);
     addEventListener('beforeunload', (e) => { if (this.unsaved()) e.preventDefault(); });
     this.applySettings();
     this.resize();
@@ -139,7 +144,8 @@ class App {
 
   /** Makes a session of a kind and goes to it; without a seed, on a fresh one. */
   async begin(kind, options = {}) {
-    const opening = await this.make(MAKING[kind], 'begin', { kind, options: { ...options, seed: options.seed ?? this.freshSeed() }, look: this.chosen() ?? anyone(new Rng(this.freshSeed())) });
+    if (kind === 'region' && this.region && !confirm('Replace the saved region?')) return;
+    const opening = await this.make(MAKING[kind], 'begin', { kind, previous: this.region?.stamp, options: { ...options, seed: options.seed ?? this.freshSeed() }, look: this.chosen() ?? anyone(new Rng(this.freshSeed())) });
     if (!opening) return;
     const s = new Mirror(opening);
     if (s.short > 0) this.hud.note(`ONLY ${options.enemies - s.short} WOULD FIT HERE`);
@@ -147,6 +153,7 @@ class App {
     if (s.begun) this.play();
     else this.pages.show('day', s.card());
     if (s.holds || s.chart) this.hud.note(`${keyName(this.input.keys.map)} SHOWS THE MAP`, 6);
+    this.savedRegion(opening.save);
   }
 
   play() {
@@ -170,6 +177,7 @@ class App {
     if (!opening) return;
     this.take(new Mirror(opening));
     this.play();
+    this.savedRegion(opening.save);
   }
 
   async beginDay() {
@@ -211,6 +219,11 @@ class App {
   }
 
   async toTitle(message = '') {
+    if (this.session?.chart) {
+      this.pages.show('wait', 'Keeping the region');
+      await this.saveRegion();
+      message ||= this.regionError;
+    }
     if (this.session) this.far.ask('leave');
     this.session = null;
     this.kit.hide();
@@ -228,7 +241,40 @@ class App {
       saved = null;
     }
     this.hasSave = !!saved;
+    this.region = await regionTitle().catch(() => null);
+    if (this.region?.interrupted) message ||= 'The last life ended before the region could be saved.';
     this.pages.show('title', { message, saved });
+  }
+
+  savedRegion(save) {
+    if (!save) return;
+    this.lastRegionSave = save;
+    this.regionError = save.error ? `Region not saved: ${save.error}` : '';
+    if (save.error) this.hud.note(this.regionError.toUpperCase(), 10);
+    else this.region = { stamp: save.stamp };
+  }
+
+  saveRegion() {
+    this.saving ??= this.far.ask('saveRegion').then(({ save }) => this.savedRegion(save), (e) => this.savedRegion({ error: e.message })).finally(() => { this.saving = null; });
+    return this.saving;
+  }
+
+  async loadRegion() {
+    const opening = await this.make('Back in the region', 'resumeRegion', { stamp: this.region.stamp });
+    if (!opening) return;
+    this.take(new Mirror(opening));
+    if (this.session.over) this.pages.show('dead', this.session);
+    else this.play();
+  }
+
+  async waitHere() {
+    const opening = await this.make('Resting', 'waitHere');
+    if (!opening) return;
+    this.take(new Mirror(opening));
+    if (this.session.over) this.pages.show('dead', this.session);
+    else this.play();
+    this.hud.note(opening.message.toUpperCase());
+    this.savedRegion(opening.save);
   }
 
   async saveJourney() {
@@ -331,8 +377,9 @@ class App {
       const intents = Array.from({ length: n }, () => this.intent());
       const walking = s.chart && s.prompt() && intents.some((i) => i?.act?.do === 'interact');
       if (walking) this.pages.show('wait', 'On the road');
-      const { news } = await this.far.ask('go', { intents, watched });
+      const { news, save } = await this.far.ask('go', { intents, watched });
       if (this.session !== s) return;
+      this.savedRegion(save);
       if (walking) this.pages.hide();
       this.told.push(...news);
     } catch (e) {
