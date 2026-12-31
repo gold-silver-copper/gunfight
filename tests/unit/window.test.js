@@ -197,6 +197,38 @@ function memory(t, w, label) {
   t.diagnostic(`${label} grid bytes ${JSON.stringify({ index, terrain, nav, search, marks, stores, total, uniqueStore: v.used * 512, withoutSharing: mixed * 512 })}`);
 }
 
+test('straight and diagonal runs at six metres a second keep up with both axes', (t) => {
+  const w = field(0, 0, 256), blank = field(0, 0, 32);
+  const tile = { vox: shut(blank.vox), ground: blank.ground, roof: blank.roof };
+  w.load({ read: () => tile, write() {} }); w.ready();
+  const p = w.add({ x: 128, y: 128, player: true, team: 'player' });
+  for (const diagonal of [false, true]) {
+    let margin = Infinity, count = 0, advances = 0;
+    for (let step = 0; step < 1280; step++) {
+      const speed = 6 / 60 / (diagonal ? Math.SQRT2 : 1);
+      p.x += speed;
+      if (diagonal) p.y += speed;
+      if (!w.moving) {
+        const x = p.x - w.x - 128, y = p.y - w.y - 128;
+        if (x >= 16 || y >= 16) {
+          assert.ok(x >= y ? w.slide(32, 0) : w.slide(0, 32));
+          advances = 0;
+        }
+      }
+      if (w.moving) {
+        advances++;
+        if (w.advance()) {
+          assert.equal(advances, 114);
+          count++;
+        }
+      }
+      margin = Math.min(margin, w.right - p.x, w.top - p.y, p.x - w.x, p.y - w.y);
+    }
+    t.diagnostic(`${diagonal ? 'diagonal' : 'straight'}: ${count} slides, ${margin.toFixed(1)} m least margin`);
+    assert.ok(margin >= 95 && count >= 4);
+  }
+});
+
 test('cost of moving at a run over a repeated district tile', (t) => {
   const district = wake({ seed: 30, n: 0, people: [] }, 0);
   memory(t, district, 'district');

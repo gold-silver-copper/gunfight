@@ -5,7 +5,9 @@
 import { thingById } from './things.js';
 import { letGo } from './grip.js';
 
-const TILE = 32, SIDE = TILE * 4, AREA = SIDE * SIDE, ROWS = 8;
+const TILE = 32, SIDE = TILE * 4, AREA = SIDE * SIDE, ROWS = 16;
+/** Layers kept or rows widened per step, independent of machine speed. */
+const LAYERS = 5, WIDE = 48;
 
 function tiles(x, y, right, top) {
   const out = [];
@@ -47,7 +49,7 @@ function* keep(world, rect) {
         else runs.push(1, code);
       }
     }
-    yield;
+    if ((z + 1) % LAYERS === 0) yield;
   }
   const bytes = new Uint8Array(patterns.length * 512);
   patterns.forEach((p, i) => bytes.set(p, i * 512));
@@ -152,8 +154,8 @@ export function apply(world, change) {
   world.vox.bounds(...change.bounds);
   if (change.box) install(world, change.box);
   else if (change.row) {
-    const { x, y } = change.row;
-    for (let j = y; j < y + ROWS * 2; j++) for (let i = x; i < x + SIDE; i++) world.nav.widen(i, j);
+    const { x, y, h } = change.row;
+    for (let j = y; j < y + h; j++) for (let i = x; i < x + SIDE; i++) world.nav.widen(i, j);
   } else {
     seam(world, before, change.bounds);
     world.sightVersion++;
@@ -192,8 +194,9 @@ function retire(world) {
   for (const wave of world.waves) if (wave.todo) wave.todo = wave.todo.filter(here);
 }
 
-/** Begin 16 m off centre. At that point a 256 m ground has 112 m to
- * either closed edge during the move, less the distance walked while loading. */
+/** Beginning 16 m off centre leaves 112 m to the closed edges of a 256 m
+ * ground. With tiles ready the runner covers 11.4 m in 114 steps. Two
+ * consecutive slides on a diagonal still leave 95 m on the second axis. */
 export function slide(world, dx, dy) {
   if (!world.source || world.moving || !((Math.abs(dx) === TILE && dy === 0) || (Math.abs(dy) === TILE && dx === 0))) return false;
   if ((dx && world.w <= TILE) || (dy && world.h <= TILE)) return false;
@@ -232,8 +235,8 @@ function* move(world, overlap, bounds, leaving, coming) {
     }
   }
   // Widen only once all four neighbours have been read.
-  for (const r of coming) for (let j = 0; j < SIDE; j += ROWS * 2) {
-    send({ bounds, row: { x: r.x * 4, y: r.y * 4 + j } });
+  for (const r of coming) for (let j = 0; j < SIDE; j += WIDE) {
+    send({ bounds, row: { x: r.x * 4, y: r.y * 4 + j, h: Math.min(WIDE, SIDE - j) } });
     yield;
   }
   send({ bounds });
