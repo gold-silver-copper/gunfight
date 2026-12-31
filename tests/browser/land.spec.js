@@ -26,7 +26,7 @@ test('the open land is walked, looked over from far off, and has a map', async (
   const x = await page.evaluate(() => { const { world: w } = globalThis.gunfight.app.far.host.session; return w.x; });
   await page.evaluate(() => {
     const s = globalThis.gunfight.app.far.host.session, way = s.me.x < s.land.w / 2 ? 1 : -1;
-    s.world.probe = (stage) => { if (stage === 'bodies') Object.assign(s.me, { x: s.me.x + way * 0.3, hp: 1e6, state: 'up' }); };
+    s.world.probe = (stage) => { if (stage === 'bodies') Object.assign(s.me, { x: s.me.x + way * 0.1, hp: 1e6, state: 'up' }); };
   });
   await expect.poll(() => page.evaluate(() => globalThis.gunfight.app.session.world.x), { timeout: 120_000 }).not.toBe(x);
   await page.evaluate(() => { globalThis.gunfight.app.far.host.session.world.probe = null; globalThis.gunfight.app.renderer.seeAll = true; });
