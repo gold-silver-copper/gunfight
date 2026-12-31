@@ -1,29 +1,57 @@
 import { expect, test } from '@playwright/test';
 
-test('the same pixels on both sides of a wrap', async ({ page }) => {
+test('a strip uploaded in pieces has the same pixels across both wraps', async ({ page }) => {
   await page.goto('./');
   const result = await page.evaluate(async () => {
     const { Renderer } = await import('./src/render/renderer.js');
     const { Effects } = await import('./src/render/effects.js');
     const { World } = await import('./src/sim/world.js');
     const { MAT } = await import('./src/sim/materials.js');
+    const { shut } = await import('./src/region/matter.js');
     const canvas = document.createElement('canvas');
     canvas.width = 256; canvas.height = 192;
     const r = new Renderer(canvas), gl = r.gl;
-    const picture = (x, n) => {
-      const w = new World({ x, y: x, w: n, h: n, seed: 1 });
-      w.surface(27, 31, 36, 33, 3, 1);
-      w.vox.box(30, 32, 0, 34, 32.1, 1.6, MAT.brick);
-      w.stains.push({ x: 32, y: 31.75, kind: 'blood', r: 0.6 });
-      r.draw(w, new Effects(), { x: 32, y: 32, px: 1 });
+    const lay = (w) => {
+      w.surface(59, 63, 68, 65, 3, 1);
+      w.vox.box(62, 64, 0, 66, 64.1, 1.6, MAT.brick);
+      w.vox.box(65, 62, 0, 65.1, 66, 0.6, MAT.wood);
+    };
+    const picture = (w) => {
+      r.draw(w, new Effects(), { x: 64, y: 64, px: 1 });
       const data = new Uint8Array(canvas.width * canvas.height * 4);
       gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
       return data;
     };
-    const a = picture(16, 32), b = picture(0, 64);
-    return [gl.getError(), new Set(a).size, a.every((n, i) => n === b[i])];
+    const mark = { x: 64, y: 63.75, kind: 'blood', r: 0.6 };
+    const big = new World({ w: 128, h: 128, seed: 1 });
+    lay(big);
+    big.stains.push(mark);
+    const a = picture(big);
+    const w = new World({ x: 0, y: 32, w: 64, h: 64, seed: 1 });
+    w.load({
+      read(rect) {
+        const tile = new World({ ...rect, seed: 1 });
+        lay(tile);
+        return { vox: shut(tile.vox), ground: tile.ground, roof: tile.roof };
+      },
+      write() {},
+    });
+    w.ready();
+    r.adopt(w);
+    if (!w.slide(32, 0)) throw new Error('Strip was refused');
+    const times = [];
+    while (!w.advance()) {
+      const start = performance.now();
+      r.follow(w);
+      times.push(performance.now() - start);
+    }
+    r.marks.paint(mark);
+    const b = picture(w);
+    times.sort((x, y) => x - y);
+    return { error: gl.getError(), colours: new Set(a).size, same: a.every((n, i) => n === b[i]), times: [times[times.length >> 1], times[Math.floor(times.length * 0.99)], times.at(-1)] };
   });
-  expect(result[0]).toBe(0);
-  expect(result[1]).toBeGreaterThan(8);
-  expect(result[2]).toBe(true);
+  console.log('Upload submission median p99 worst ms:', result.times);
+  expect(result.error).toBe(0);
+  expect(result.colours).toBeGreaterThan(8);
+  expect(result.same).toBe(true);
 });
