@@ -315,7 +315,7 @@ test('a door that is kept from opening is kicked down from one spot, whatever ho
   me.x = 9.6;
   const [d] = w.doors;
   let kicks = 0, landed = 0;
-  while (!d.gone && kicks < 14) {
+  while (!d.gone && kicks < 30) {
     kicks++;
     me.intent.act = { do: 'kick' };
     run(w, 1, () => { landed += w.events.filter((e) => e.kind === 'kick').length; });

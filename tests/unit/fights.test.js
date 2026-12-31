@@ -264,6 +264,16 @@ test('a shotgun is racked before it is fired at someone just seen, and there is 
   }
 });
 
+test('one sent to open a wall drops it for whoever comes into plain sight', () => {
+  const { w, me, squad: [p], run } = field();
+  stow(w, p, w.items.make('grenade.frag'));
+  p.mind.order = { do: 'breach', x: p.x + 2, y: p.y, wall: [p.x + 3, p.y], done: false };
+  p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: false };
+  run(3);
+  assert.ok(p.mind.foe?.seen, 'never saw them');
+  assert.notEqual(p.mind.order?.do, 'breach');
+});
+
 test('squads that cannot press give up their turn to those who can', () => {
   const { w, me, squad, run } = field(), rng = new Rng(4);
   // Two more squads close by, attacking when all of them go down for good.

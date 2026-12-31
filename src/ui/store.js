@@ -51,7 +51,7 @@ async function shelf(mode, work) {
   }
 }
 
-const get = (key) => shelf('readonly', (s) => s.get(key));
+export const get = (key) => shelf('readonly', (s) => s.get(key));
 
 // A death advances the fence against stale tabs but still points to the
 // last whole snapshot until the new one commits.

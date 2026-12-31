@@ -40,8 +40,8 @@ export function along(d, share) {
 /** Which side of a leaf at angle `a` a place is on, 1 or -1. */
 export const sideOf = (d, { x, y }, a = leafAngle(d)) => ((x - d.x) * -Math.sin(a) + (y - d.y) * Math.cos(a) >= 0 ? 1 : -1);
 
-/** Where a level or sloping ray meets a leaf: { t, u, k, z } or null. */
-export function rayDoor(d, ox, oy, oz, dx, dy, dz, most) {
+/** Where a level or sloping ray meets a leaf: { t, u, k, z } or null. A hole in it lets the ray by, unless it is taken as `whole`. */
+export function rayDoor(d, ox, oy, oz, dx, dy, dz, most, whole = false) {
   if (d.gone) return null;
   const a = leafAngle(d);
   const ux = Math.cos(a), uy = Math.sin(a);
@@ -55,17 +55,17 @@ export function rayDoor(d, ox, oy, oz, dx, dy, dz, most) {
   if (u < 0 || u >= d.length || z < 0 || z >= HIGH) return null;
   const i = Math.min(d.w - 1, Math.floor(u * RES)), k = Math.min(d.h - 1, Math.floor(z * RES));
   const m = d.cells[i + d.w * k];
-  return m === 0 ? null : { t, i, k, m, slant: 1 / Math.max(0.12, Math.abs(dn)), nx: -Math.sign(dn) * nx, ny: -Math.sign(dn) * ny, door: d };
+  return m === 0 && !whole ? null : { t, i, k, m, slant: 1 / Math.max(0.12, Math.abs(dn)), nx: -Math.sign(dn) * nx, ny: -Math.sign(dn) * ny, door: d };
 }
 
 /** The nearest leaf along a ray, or null. */
-export function nearestDoor(world, ox, oy, oz, dx, dy, dz, most) {
+export function nearestDoor(world, ox, oy, oz, dx, dy, dz, most, whole = false) {
   let best = null;
   for (const d of world.doors) {
     if (d.gone) continue;
     const hx = d.x - ox, hy = d.y - oy;
     if (hx * hx + hy * hy > (most + 2) ** 2) continue;
-    const h = rayDoor(d, ox, oy, oz, dx, dy, dz, best ? best.t : most);
+    const h = rayDoor(d, ox, oy, oz, dx, dy, dz, best ? best.t : most, whole);
     if (h) best = h;
   }
   return best;

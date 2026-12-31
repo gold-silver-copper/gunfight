@@ -81,6 +81,8 @@ function mind(world, p, m) {
   const shaken = world.time < m.shakenUntil;
   const pinned = p.suppressed > 0.1;
   if (p.state === 'down') return crawl(world, p, m);
+  // Whoever is in plain sight needs no hole made to get at them.
+  if (m.foe?.seen && m.order?.do === 'breach' && !m.order.set) m.order.do = 'assault';
   if (m.foe && restless(world, p, m)) return;
   if (m.order?.do === 'fall' && m.foe) return withdraw(world, p, m, m.order);
   if (m.foe && (!armed || shaken || (pinned && m.plan !== 'peek') || p.task?.kind === 'treat')) return fallBack(world, p, m, pinned);

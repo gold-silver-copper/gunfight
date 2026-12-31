@@ -598,7 +598,7 @@ function land(world, p, o, hit, { shove, stagger, z, db }) {
   world.emit({ kind: 'kick', x: o.x, y: o.y, z, by: p.id, on: o.id, db });
 }
 
-/** How high a kick may land (m), as first tried: past a hole, or a gap under something, there may be more to meet. */
+/** How high a kick may land (m), as first tried: under a desk's top, or past a hole, there may be more to meet. */
 const KICKS = [0.55, 0.95, 0.72, 0.4, 0.85, 0.25];
 
 function kicking(world, p, dt) {
@@ -606,17 +606,19 @@ function kicking(world, p, dt) {
   if (p.kickHit || p.kick > 0.8 * 0.55) return;
   p.kickHit = true;
   const c = Math.cos(p.face), s = Math.sin(p.face);
-  let z = p.z + KICKS[0], leaf = null, still = null;
+  let z = p.z + KICKS[0], still = null;
   const reach = 0.95, o = before(world, p, reach + 0.25, 0.6);
   if (o) {
     o.recoil.vy += world.rng.range(-4, 4);
     return land(world, p, o, { damage: 8, part: 'pelvis', cause: 'a kick', bleed: 0, stopped: true }, { shove: 4, stagger: 0.6, z, db: 85 });
   }
-  for (const high of KICKS) {
+  // A foot is wider than the hole it made last time.
+  const leaf = nearestDoor(world, p.x, p.y, z, c, s, 0, reach, true);
+  for (const high of leaf ? KICKS.slice(0, 2) : KICKS) {
+    still = world.vox.hit(p.x, p.y, p.z + high, c, s, 0, leaf ? leaf.t : reach);
+    if (!still) continue;
     z = p.z + high;
-    leaf = nearestDoor(world, p.x, p.y, z, c, s, 0, reach);
-    still = world.vox.hit(p.x, p.y, z, c, s, 0, leaf ? leaf.t : reach);
-    if (leaf || still) break;
+    break;
   }
   if (still) {
     const x = p.x + c * (still.t + 0.02), y = p.y + s * (still.t + 0.02);
