@@ -255,7 +255,7 @@ function fire(world, p, gun, d, ammoId) {
   p.recoil.vp += climb;
   // A long burst walks off to the right, for as long as it is held.
   p.recoil.vy += climb * 0.5 * (world.rng.range(-1, 1) - 1.2 * outrun(p));
-  const back = Math.min(0.15, 0.04 * v * c * (HANDGUN(d) ? 0.55 : 1));
+  const back = Math.min(0.15, 0.06 * v * c * (HANDGUN(d) ? 0.55 : 1));
   p.recoil.back = Math.min(0.15, p.recoil.back + back);
   // It is taken by the shoulder, which turns with it.
   if (p.body) p.body.wrench.v[0] -= back * 60;

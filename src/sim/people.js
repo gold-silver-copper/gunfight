@@ -232,8 +232,8 @@ export function rock(p, dx, dy, damage) {
   b.vy *= k;
 }
 
-/** How far a long burst has got ahead of the hands, 0 to 1. */
-export const outrun = (p) => clamp(((p.burst ?? 0) - 1) / 7, 0, 1);
+/** How far a long burst has got ahead of the hands, 0 to 1. Three rounds are kept in hand. */
+export const outrun = (p) => clamp(((p.burst ?? 0) - 3) / 6, 0, 1);
 
 /** Settles what a hit, a shot or a blow set going. */
 export function settleBody(world, p, dt) {
@@ -258,6 +258,6 @@ export function settleBody(world, p, dt) {
   r.vy += (-k * r.y - d * r.vy) * dt;
   r.p += r.vp * dt;
   r.y += r.vy * dt;
-  r.back *= Math.exp(-14 * dt);
+  r.back *= Math.exp(-10 * dt);
   p.swayT += dt * 1.3 * (1 + p.speed * 0.5);
 }

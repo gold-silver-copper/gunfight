@@ -58,18 +58,18 @@ test('single shots stay where they are put; a long burst walks, less for one who
 
 test('a shot is seen in the gun and the shoulders, and is over before long', (t) => {
   for (const id of ['gun.maple_m4', 'gun.grouse_pump']) {
-    const { w, me } = range(id), at = me.hold.at[0];
+    const { w, me } = range(id), at = me.hold.muzzle[0];
     me.intent.trigger = true;
     let most = 0, over = 0;
     for (let k = 0; k < 40; k++) {
       w.step();
       me.intent.trigger = false;
-      const moved = at - me.hold.at[0];
+      const moved = at - me.hold.muzzle[0];
       most = Math.max(most, moved);
       if (moved > 0.03) over = k;
     }
     t.diagnostic(`KICK ${id} comes back ${(most * 100).toFixed(1)} cm, over in ${(over / 60).toFixed(2)} s`);
-    assert.ok(most > 0.06 && most < 0.3, `${id}: ${most.toFixed(3)} m`);
-    assert.ok(over < 20, `${id}: still back after ${over} steps`);
+    assert.ok(most > 0.09 && most < 0.3, `${id}: ${most.toFixed(3)} m`);
+    assert.ok(over >= 6 && over < 20, `${id}: back for ${over} steps`);
   }
 });
