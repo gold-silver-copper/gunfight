@@ -121,8 +121,7 @@ function calm(w, p) {
   pose(w, p);
 }
 
-export function wake(d, seconds) {
-  const w = d.kept ? unpack(restore(d.kept)) : build(d);
+export function elapse(w, seconds) {
   const gap = seconds - w.time;
   w.steps = Math.round(seconds / DT);
   w.time = w.steps * DT;
@@ -135,6 +134,11 @@ export function wake(d, seconds) {
     for (const q of w.squads) Object.assign(q, { news: null, plan: 'calm', calling: null, called: false });
   }
   for (const p of w.people) if (p.state === 'dead' && !p.ragdoll) bury(w, p);
+}
+
+export function wake(d, seconds) {
+  const w = d.kept ? unpack(restore(d.kept)) : build(d);
+  elapse(w, seconds);
   join(d, w, d.people.filter((p) => !w.person(p.id)));
   for (const { from, kit } of d.left ?? []) {
     const { x, y } = gate(w, d.roads.find((r) => r.to === from));

@@ -11,6 +11,7 @@ import { split, unload } from '../sim/items.js';
 import { bindQuick } from '../sim/loadout.js';
 import { hidden } from '../sim/sight.js';
 import { LastFight } from './death.js';
+import { resumeRegion, saveRegion } from './region.js';
 import { Teller } from './tell.js';
 
 const SESSIONS = { region: (o) => new Roam(o), quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o), days: ({ seed, ...o }) => new Days(seed, o) };
@@ -29,12 +30,27 @@ export class Host {
   }
 
   /** Does what is asked: { id, ask, ... }. Every asking has one answer. */
-  hear({ id, ask, ...rest }) {
+  hear(message) {
+    if (this.busy) return this.busy.then(() => this.hear(message));
+    const { id, ask, ...rest } = message;
+    const answer = (out) => this.answer({ id, out }, handed(out));
+    const fail = (e) => this.answer({ id, error: e.message });
     try {
-      const out = this[ask](rest) ?? {};
-      this.answer({ id, out }, handed(out));
+      if (ask === 'resumeRegion') {
+        this.look = null;
+        this.stamp = rest.stamp;
+        this.busy = resumeRegion(this.stamp).then((s) => answer(this.take(s))).catch(fail).finally(() => { this.busy = null; });
+        return;
+      }
+      const before = this.session, world = before?.world, dead = before?.over;
+      const out = ask === 'saveRegion' ? {} : this[ask](rest) ?? {};
+      const s = this.session;
+      if (s?.kind === 'region' && (ask === 'saveRegion' || ask === 'another' || ask === 'waitHere' || world !== s.world || (!dead && s.over))) {
+        if (ask === 'begin') this.stamp = rest.previous;
+        this.busy = saveRegion(this, !dead && !!s.over).then((save) => answer({ ...out, save })).catch(fail).finally(() => { this.busy = null; });
+      } else answer(out);
     } catch (e) {
-      this.answer({ id, error: e.message });
+      fail(e);
     }
   }
 
@@ -67,7 +83,7 @@ export class Host {
   tell(whole = !this.session.begun) {
     const s = this.session, { over, begun, clock, floor, met, ending } = s;
     const facts = { over, begun, clock, floor, met, ending, holds: s.g.holds?.map(({ title, hold: { role, x, y, taken } }) => ({ title, role, x, y, taken })), radio: !!s.world.radio?.on, dark: hidden(s.world, s.me) };
-    if (s.chart) facts.chart = s.chart;
+    if (s.chart) Object.assign(facts, { chart: s.chart, canRest: s.canRest, hour: s.hour, bleeding: s.me.wounds.some((q) => q.open && !q.tied) });
     if (whole) Object.assign(facts, { kind: s.kind, options: s.options, short: s.short, day: s.day, practice: s.practice, seed: s.seed, today: s.today && { building: s.today.building }, g: places(s.g) });
     if (whole || over) Object.assign(facts, { log: s.log, posts: s.posts });
     return { said: { facts, lines: s.lines(), prompt: s.prompt(), card: s.card && !begun ? s.card() : null }, news: this.teller.tell() };
@@ -107,6 +123,11 @@ export class Host {
   kit({ what, item }) {
     const { world, me } = this.session, i = world.items.get(item);
     return { why: i ? ({ split, unload }[what](world, me, i).why ?? '') : '' };
+  }
+
+  waitHere() {
+    const message = this.session.waitHere();
+    return { ...this.arrive(), message };
   }
 
   another() {

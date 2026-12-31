@@ -1,4 +1,4 @@
-// What is kept between visits: settings in local storage, journeys in the
+// What is kept between visits: settings in local storage, journeys and regions in the
 // browser's own database. A page that may keep nothing still plays.
 
 import { known } from '../data/looks.js';
@@ -65,3 +65,42 @@ export async function put(key, value, opens = () => true) {
 
 export const get = (key) => shelf('readonly', (s) => s.get(key));
 
+
+// The small title entry is also a fence against another tab writing over a
+// later life. Even if packing fails after death, the earlier life cannot open.
+const REGION = 'region', STATE = 'region.state';
+const groundKey = (n) => `region.ground.${n}`;
+export const regionTitle = () => get(REGION);
+
+export async function readRegion(stamp) {
+  const state = await get(STATE);
+  if (!state || state.stamp !== stamp) throw new Error('the region save is incomplete or has changed');
+  const grounds = await Promise.all(state.region.places.filter((d) => d.kept).map((d) => get(groundKey(d.n))));
+  const title = await regionTitle();
+  if (title?.stamp !== stamp || title.interrupted) throw new Error('the region changed while opening');
+  return { state, grounds };
+}
+
+/** All changed grounds and the roster commit together, or none does. */
+export async function writeRegion(previous, stamp, snapshot = null) {
+  let stale = false;
+  await shelf('readwrite', (s) => {
+    const check = s.get(REGION);
+    check.onsuccess = () => {
+      if (check.result?.stamp !== previous) {
+        stale = true;
+        return;
+      }
+      if (!snapshot) {
+        s.put({ stamp, interrupted: true }, REGION);
+        return;
+      }
+      const { state, grounds } = snapshot;
+      for (const d of state.region.places) if (!d.kept) s.delete(groundKey(d.n));
+      for (const g of grounds) s.put(g, groundKey(g.n));
+      s.put(state, STATE);
+      s.put({ stamp, over: state.over, name: state.region.places[state.here].name }, REGION);
+    };
+  });
+  if (stale) throw new Error('another tab changed the region');
+}

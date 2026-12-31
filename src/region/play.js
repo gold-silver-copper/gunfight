@@ -3,11 +3,12 @@
 import { apart } from '../core/math.js';
 import { hash, Rng } from '../core/rng.js';
 import { clock } from '../modes/quick.js';
+import { against } from '../sim/bots.js';
 import { bleeding } from '../sim/health.js';
 import { issue } from '../sim/loadout.js';
 import { idle } from '../sim/people.js';
 import { Region, rest } from './clock.js';
-import { able, bury, holder, join, sleep, wake } from './district.js';
+import { able, bury, elapse, holder, join, sleep, wake } from './district.js';
 import { arrive, crossing, gate, leave } from './road.js';
 import { settle } from './settle.js';
 
@@ -30,8 +31,12 @@ export class Roam {
     this.region.catchUp(d);
     const world = wake(d, this.region.time);
     world.sky = this.region.sky.read(this.region.time);
+    this.attach(world, d.roads.map((r) => ({ ...r, ...gate(world, r) })));
+  }
+
+  attach(world, gates) {
     world.onInteract = (p) => { if (p === this.me) this.leaving = this.at(); };
-    this.g = { world, gates: d.roads.map((r) => ({ ...r, ...gate(world, r) })) };
+    this.g = { world, gates };
   }
 
   traveller() {
@@ -118,8 +123,32 @@ export class Roam {
     return `[use] WALK TO ${this.chart.names[q.to].toUpperCase()}   ${q.seconds / 60} MIN${warning}`;
   }
 
+  get canRest() {
+    const w = this.world, p = this.me;
+    if (!able(p) || p.held || w.rounds.length || w.thrown.some((t) => t.live) || w.waves.length) return false;
+    if (w.holder !== 'others' && w.people.some((o) => o !== p && able(o))) return false;
+    return !w.people.some((o) => able(o) && against(w, o, p) && (o.mind?.foe?.id === p.id || w.squads.some((q) => q.news?.id === p.id && q.of.includes(o.id))));
+  }
+
+  get hour() {
+    const minutes = Math.floor(this.region.time / 60) + this.region.sky.hour * 60;
+    return [Math.floor(minutes / 60) % 24, minutes % 60].map((v) => String(v).padStart(2, '0')).join(':');
+  }
+
+  waitHere() {
+    if (!this.canRest) return 'Not safe to rest';
+    const w = this.world, r = this.region;
+    settle(w);
+    r.advance(w.time, this.here, w);
+    const until = r.time + 4 * 3600;
+    if (this.canRest) r.advance(until, this.here, w, true);
+    elapse(w, r.time);
+    if (this.me.state === 'dead') this.over = 'dead';
+    return r.time < until ? 'Rest interrupted' : 'Rested four hours';
+  }
+
   lines() {
-    return { left: this.here.name.toUpperCase(), right: `${clock(this.clock)}   SEED ${this.options.seed}` };
+    return { left: this.here.name.toUpperCase(), right: `${this.hour}   ${clock(this.clock)}   SEED ${this.options.seed}` };
   }
 
   walk(road) {

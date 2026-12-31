@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { serialize } from 'node:v8';
 import { Mirror } from '../../src/link/mirror.js';
@@ -6,6 +7,7 @@ import { Teller } from '../../src/link/tell.js';
 import { begin } from '../../src/sim/weapon.js';
 import { after, STORES } from '../../src/sim/body.js';
 import { Region, rest } from '../../src/region/clock.js';
+import { committed, keepRegion, openRegion } from '../../src/region/keep.js';
 import { Roam } from '../../src/region/play.js';
 import { leave } from '../../src/region/road.js';
 import { bands, holder, sleep, wake } from '../../src/region/district.js';
@@ -139,7 +141,7 @@ test('the next life is someone already here, with the last body still on the gro
   const s = new Roam({ seed: 8 }), old = s.me, before = ids(s.region), next = s.here.people[1];
   s.here.people[0].wounds.push({ open: true, rate: 0.1, part: 'torso' });
   next.mind.grudges = new Set([old.id]);
-  s.world.sky = s.region.sky.read(14 * 3600);
+  s.world.sky = s.region.sky.read((24 - s.region.sky.hour) * 3600);
   die(s.world, old);
   s.step();
   assert.equal(s.over, 'dead');
@@ -363,7 +365,9 @@ test('the first deals of bands and strengths over a thousand seeds', (t) => {
 });
 
 test('the same sun moves while standing still and a front takes half an hour', () => {
-  const s = new Roam({ seed: 15 }), r = s.region, w = s.world, teller = new Teller(w);
+  const hours = Array.from({ length: 512 }, (_, seed) => new Region(seed).sky.hour);
+  assert.equal(new Set(hours).size, 24);
+  const s = new Roam({ seed: hours.indexOf(8) }), r = s.region, w = s.world, teller = new Teller(w);
   const news = () => ({ said: { facts: {} }, news: teller.tell() });
   const page = new Mirror({ ground: teller.ground(), news: news() });
   const morning = w.sky;
@@ -418,4 +422,91 @@ test('the holder removes old bodies only out of sight and leaves their kit', () 
   assert.equal(back.items.get(worn.id).place.at, 'floor');
   assert.equal(back.items.get(gun.id).mag, back.items.get(mag.id));
   assert.ok([...back.items.list.values()].every((i) => i.place?.in?.id !== p.id));
+});
+
+test('four hours on the map, or until somebody comes for the sleeper', () => {
+  const s = new Roam({ seed: 22 }), r = s.region, w = s.world, p = s.me;
+  const enemy = w.people[0];
+  enemy.mind.grudges = new Set([p.id]);
+  enemy.mind.foe = { id: p.id };
+  assert.equal(s.canRest, false);
+  enemy.mind.foe = null;
+  enemy.mind.grudges.clear();
+  const road = s.here.roads[0];
+  r.queue = r.queue.filter((e) => e.what === 'weather');
+  r.after(3600, 'come', s.here.n, [{ team: 'hostile', id: r.next++, state: 'up', from: road.to }]);
+  p.tired = 1;
+  p.wounds.push({ open: true, rate: 0.001, part: 'armL' });
+  assert.equal(s.waitHere(), 'Rest interrupted');
+  assert.equal(w.time, 3600);
+  assert.equal(p.hp, 96.4);
+  assert.ok(p.tired < 0.4);
+  const intruder = w.people.at(-1);
+  assert.equal(intruder.team, 'hostile');
+  intruder.mind.foe = { id: p.id };
+  assert.equal(s.canRest, false);
+  die(w, intruder);
+  p.wounds[0].open = false;
+  assert.equal(s.waitHere(), 'Rested four hours');
+  assert.equal(w.time, 5 * 3600);
+  assert.ok(p.tired < 0.01);
+  assert.deepEqual(w.sky, r.sky.read(w.time));
+});
+
+test('only changed grounds are written, and a partial or dead save cannot revive anybody', (t) => {
+  const s = new Roam({ seed: 22 });
+  s.walk(s.at());
+  const start = performance.now(), first = keepRegion(s, 'one'), packed = performance.now();
+  assert.equal(first.grounds.length, 2);
+  committed(s, first.state);
+  const again = keepRegion(s, 'two');
+  assert.equal(again.grounds.length, 0);
+  t.diagnostic(`two grounds: pack ${(packed - start).toFixed(1)} ms, unchanged ${(performance.now() - packed).toFixed(1)} ms, state ${serialize(again.state).length} bytes`);
+  const asleep = s.region.places.find((d) => d.kept);
+  const back = openRegion(again.state, first.grounds);
+  const old = back.region.places[asleep.n];
+  assert.equal(old.kept.people[0], old.people.find((p) => p.id === old.kept.people[0].id));
+  assert.deepEqual(back.chart, s.chart);
+  assert.equal(back.world.digest(), s.world.digest());
+  assert.throws(() => openRegion(again.state, first.grounds.slice(1)), /incomplete/);
+  assert.throws(() => openRegion({ ...again.state, format: 0 }, first.grounds), /another version/);
+  s.world.vox.box(3, 3, 1, 4, 4, 2, MAT.concrete);
+  die(s.world, s.me);
+  s.step();
+  const dead = keepRegion(s, 'three');
+  assert.equal(dead.grounds.length, 1);
+  assert.throws(() => openRegion(dead.state, first.grounds), /incomplete/);
+  const reopened = openRegion(dead.state, [...dead.grounds, ...first.grounds]);
+  assert.equal(reopened.over, 'dead');
+  assert.equal(reopened.me.id, s.me.id);
+  assert.equal(reopened.me.state, 'dead');
+});
+
+// One hour of actual steps in a quiet district. Elsewhere the clock keeps
+// playing out events, including the return of the garrison on the next day.
+function future(s) {
+  const r = s.region, initial = s.world.digest(), samples = [];
+  for (let k = 0; k < 216000; k++) {
+    if (k % 600 === 0) s.me.intent.walkX = k % 1200 === 0 ? 1 : -1;
+    s.step();
+    if (k % 3600 === 0) samples.push(s.world.digest());
+  }
+  return { initial, samples, end: s.world.digest(), time: r.time, dice: r.rng.s, sky: s.world.sky, queue: r.queue.map((e) => [e.at, e.what, e.n, e.party.map((p) => p.id)]), places: r.places.map((d) => d.people.map((p) => [p.id, p.state])) };
+}
+
+test('a fresh process opens the region and plays the same next hour', () => {
+  const s = new Roam({ seed: 8 }), r = s.region, d = s.here;
+  const party = d.people.filter((p) => p !== s.me);
+  for (const p of party) leave(d, p, s.world);
+  r.after(86400, 'come', d.n, party);
+  // No traffic into the quiet district, without changing the other five.
+  for (const o of r.places) o.roads = o.roads.filter((road) => road.to !== d.n);
+  const input = serialize(keepRegion(s, 'hour'));
+  const script = `import { readFileSync } from 'node:fs';
+    import { deserialize } from 'node:v8';
+    import { openRegion } from '../../src/region/keep.js';
+    const { state, grounds } = deserialize(readFileSync(0));
+    console.log(JSON.stringify((${future})(openRegion(state, grounds))));`;
+  const result = execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: new URL('.', import.meta.url), input });
+  assert.deepEqual(JSON.parse(result), JSON.parse(JSON.stringify(future(s))));
 });
