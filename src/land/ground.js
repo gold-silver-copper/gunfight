@@ -30,14 +30,18 @@ function countryOf({ kind, w, h, seed }) {
   });
 }
 
-/** Lays a place out: { world, rooms, x, y }, its world's corner being at (x, y) in the land. Everything in it has the number it keeps for good. */
+/** How many hold a place in the country, and a town. */
+const FEW = [2, 6], MANY = [18, 44];
+
+/** Lays a place out: { world, rooms, posts, x, y }, its world's corner being at (x, y) in the land, `posts` where people stand in it. Everything in it has the number it keeps for good. */
 export function layPlace(place) {
   const { world, rooms } = place.kind === 'town' ? townOf(place.seed) : countryOf(place), base = (place.n + 1) * EACH;
   stock(world, new Rng(hash(place.seed, 'stock')));
   for (const list of [world.doors, world.lamps, world.things, [...world.items.list.values()]]) for (const o of list) o.id += base;
   // A town is seldom as big as its plot, and stands in the middle of it.
   const off = (size, own) => Math.round(((size - own) / 2) * BRICKS) / BRICKS;
-  return { world, rooms, x: place.x + off(place.w, world.w), y: place.y + off(place.h, world.h) };
+  const rng = new Rng(hash(place.seed, 'posts')), open = rng.shuffle(rooms.flatMap((r) => r.open)), posts = open.slice(0, rng.int(...(place.kind === 'town' ? MANY : FEW)));
+  return { world, rooms, posts: posts.map((q, k) => ({ x: q.x, y: q.y, n: place.n, k })), x: place.x + off(place.w, world.w), y: place.y + off(place.h, world.h) };
 }
 
 /** What grows and lies about by itself, clear of roads and places. */
@@ -51,6 +55,15 @@ function wild(L, rng, tile, { places, strips }) {
       if (taken.some((q) => tile.x + r[0] < q.x + q.w && tile.x + r[2] > q.x && tile.y + r[1] < q.y + q.h && tile.y + r[3] > q.y)) continue;
       scatter(L, rng, r, name, 1, 0.3);
     }
+  }
+}
+
+/** Where the land ends it is banked up, too high to climb. */
+function banks(L, { w, h }, { x, y }) {
+  for (const [at, r] of [[x === 0, [0, 0, 1, TILE]], [y === 0, [0, 0, TILE, 1]], [x + TILE === w, [TILE - 1, 0, TILE, TILE]], [y + TILE === h, [0, TILE - 1, TILE, TILE]]]) {
+    if (!at) continue;
+    L.box(r[0], r[1], 0, r[2], r[3], 1.9, 'earth');
+    L.box(r[0], r[1], 1.9, r[2], r[3], 2.4, 'leaves');
   }
 }
 
@@ -71,11 +84,11 @@ function set(w, tile, { world: from, x, y }) {
 }
 
 /** Lists of what is no matter, by the tile each stands in, moved to where it is in the land. */
-function extras({ world: w, x, y }, tile) {
+function extras({ world: w, x, y, posts = [] }, tile) {
   const here = (q) => q.x + x >= tile.x && q.x + x < tile.x + TILE && q.y + y >= tile.y && q.y + y < tile.y + TILE, moved = (q) => ({ ...q, x: q.x + x, y: q.y + y });
   const things = w.things.filter((t) => here({ x: (t.x0 + t.x1) / 2 / RES, y: (t.y0 + t.y1) / 2 / RES })).map((t) => ({ ...t, x0: t.x0 + x * RES, x1: t.x1 + x * RES, y0: t.y0 + y * RES, y1: t.y1 + y * RES }));
   const lying = w.items.where((p) => (p.at === 'fixture' || p.at === 'floor') && here(p)), items = lying.flatMap((i) => [i, ...w.items.ownedBy(i)]);
-  return { doors: w.doors.filter(here).map(moved), lamps: w.lamps.filter(here).map(moved), things, fuel: [...w.fuel.values()].filter(here).map(moved), items, stores: w.stores.filter((s) => lying.includes(s)), by: { x, y } };
+  return { doors: w.doors.filter(here).map(moved), lamps: w.lamps.filter(here).map(moved), things, fuel: [...w.fuel.values()].filter(here).map(moved), items, stores: w.stores.filter((s) => lying.includes(s)), posts: posts.filter(here).map(moved), by: { x, y } };
 }
 
 /**
@@ -89,6 +102,7 @@ export function layTile(land, tile, laid) {
   L.world = w;
   for (const s of here.strips) w.surface(s.x - tile.x, s.y - tile.y, s.x + s.w - tile.x, s.y + s.h - tile.y, GROUND.asphalt);
   wild(L, rng, tile, here);
+  banks(L, land, tile);
   const base = (land.places.length + 1 + tile.x / TILE + (land.w / TILE) * (tile.y / TILE)) * EACH;
   for (const t of w.things) t.id += base;
   const places = here.places.map((p) => laid(p.n)), out = [extras({ world: w, x: tile.x, y: tile.y }, tile), ...places.map((p) => extras(p, tile))];

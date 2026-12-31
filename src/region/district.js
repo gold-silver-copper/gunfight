@@ -109,7 +109,7 @@ export function sleep(d, w) {
 }
 
 /** The post and old grudges remain, not the orders or the unfinished action. */
-function calm(w, p) {
+export function calm(w, p) {
   if (p.state === 'dead') return;
   Object.assign(p, { task: null, vault: null, lean: 0, stance: 'stand', crouch: p.state === 'down' ? 1.6 : 0,
     vx: 0, vy: 0, speed: 0, kick: 0, melee: 0, stagger: 0, toppled: 0, flinch: 0, suppressed: 0, deaf: 0, pulled: false });

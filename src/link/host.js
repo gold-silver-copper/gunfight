@@ -3,6 +3,7 @@
 
 import { adopt, lead } from '../modes/auto.js';
 import { QuickFight, Sandbox } from '../modes/quick.js';
+import { Walk } from '../land/walk.js';
 import { Roam } from '../region/play.js';
 import { explode } from '../sim/blasts.js';
 import { grips } from '../sim/grip.js';
@@ -13,7 +14,7 @@ import { LastFight } from './death.js';
 import { resumeRegion, saveRegion } from './region.js';
 import { Teller } from './tell.js';
 
-const SESSIONS = { region: (o) => new Roam(o), quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o) };
+const SESSIONS = { land: (o) => new Walk(o), region: (o) => new Roam(o), quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o) };
 /** Steps of the fight played to nobody. */
 const REHEARSAL = 900;
 

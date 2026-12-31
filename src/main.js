@@ -23,7 +23,7 @@ const $ = (id) => document.getElementById(id);
 const CATCH_UP = 3;
 
 /** What each kind of session is called while it is made. */
-const MAKING = { region: 'Laying the roads', quick: 'Laying the ground', sandbox: 'Laying the ground' };
+const MAKING = { land: 'Laying the land', region: 'Laying the roads', quick: 'Laying the ground', sandbox: 'Laying the ground' };
 
 class App {
   constructor() {

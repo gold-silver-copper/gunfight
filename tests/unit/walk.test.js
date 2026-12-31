@@ -1,0 +1,67 @@
+// The open land, walked: from one town to the next and back again.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Walk } from '../../src/land/walk.js';
+import { dropAt } from '../../src/sim/items.js';
+import { MAT } from '../../src/sim/materials.js';
+
+/** Everybody there is, awake or not, by number. */
+const everyone = (s) => [...s.world.people.map((p) => p.id), ...[...s.asleep.values()].flat().map(({ p }) => p.id)].sort((a, b) => a - b);
+const items = (s) => [...s.world.items.list.keys(), ...[...s.left.values()].flatMap((e) => e.items.map((i) => i.id)), ...[...s.asleep.values()].flat().flatMap(({ kit }) => kit.map((i) => i.id))];
+
+/** Goes to a place at a run, through whatever is in the way, and tells how near the end of the ground was on the way. */
+function run(s, to, each = () => {}) {
+  const { me, world: w } = s, times = [];
+  let least = Infinity;
+  for (let k = 0; k < 9000 && Math.hypot(to.x - me.x, to.y - me.y) > 0.2; k++) {
+    const l = Math.hypot(to.x - me.x, to.y - me.y), step = Math.min(0.1, l);
+    Object.assign(me, { x: me.x + ((to.x - me.x) / l) * step, y: me.y + ((to.y - me.y) / l) * step, hp: 1e6, wounds: [], state: 'up', toppled: 0 });
+    const began = performance.now();
+    s.step();
+    times.push(performance.now() - began);
+    // Only the ends that are not the land's own.
+    least = Math.min(least, ...[[me.x - w.x, w.x > 0], [w.right - me.x, w.right < s.land.w], [me.y - w.y, w.y > 0], [w.top - me.y, w.top < s.land.h]].filter(([, open]) => open).map(([d]) => d));
+    each();
+  }
+  return { least, times: times.sort((a, b) => a - b) };
+}
+
+test('one runs from town to town and back, and finds all as it was left', (t) => {
+  const began = performance.now(), s = new Walk({ seed: 3 }), made = performance.now() - began, { me, world: w, land } = s;
+  assert.ok(w.people.length > 20, `${w.people.length} people about`);
+  assert.ok(w.nav.wayAt(me.x, me.y) === 0, 'set down in a wall');
+  const home = s.holds.indexOf('others'), road = land.roads.find((r) => r.a === home || r.b === home), out = road.a === home, mid = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  const away = land.places[out ? road.b : road.a], from = { x: me.x, y: me.y };
+  // A mark on the way out: a wall with a hole, and something dropped by it.
+  const x = me.x + 2, y = me.y + 1;
+  w.vox.box(x, y, 0, x + 2, y + 0.3, 2, MAT.brick);
+  w.vox.box(x + 0.8, y, 0.5, x + 1.2, y + 0.3, 1.5, 0);
+  const bag = w.items.make('pack.small');
+  dropAt(w, bag, x, y - 0.5);
+  const place = { ...bag.place };
+  s.step();
+  const [turn] = [out ? road.strips[1] : road.strips[1]];
+  const there = run(s, mid(turn)), on = run(s, mid(away)), met = new Set(w.people.map((p) => p.home));
+  assert.ok(Math.min(there.least, on.least) > 80, `the end of the ground came to ${Math.min(there.least, on.least).toFixed(0)} m`);
+  assert.ok(met.has(away.n), 'nobody lives there');
+  assert.equal(w.items.get(bag.id), null, 'the bag came along');
+  assert.ok(w.finite());
+  const all = everyone(s), things = items(s);
+  assert.equal(new Set(all).size, all.length, 'someone is in two places');
+  assert.equal(new Set(things).size, things.length, 'something is in two places');
+  const back = run(s, mid(turn)), again = run(s, from);
+  assert.deepEqual({ x: w.items.get(bag.id)?.place.x, y: w.items.get(bag.id)?.place.y }, { x: place.x, y: place.y });
+  assert.equal(w.vox.at(x + 1, y + 0.1, 1), 0, 'the hole is mended');
+  assert.equal(w.vox.at(x + 0.3, y + 0.1, 1), MAT.brick, 'the wall is gone');
+  const now = everyone(s);
+  assert.equal(new Set(now).size, now.length);
+  assert.ok(all.every((id) => now.includes(id)), 'someone is lost');
+  const times = [...there.times, ...on.times, ...back.times, ...again.times].sort((a, b) => a - b), at = (q) => times[Math.floor(q * (times.length - 1))].toFixed(1);
+  t.diagnostic(`WALK made in ${made.toFixed(0)} ms; ${times.length} steps, ms half ${at(0.5)}, 99% ${at(0.99)}, worst ${at(1)}, over 16 ms ${times.filter((v) => v > 16).length}; ${w.people.length} awake of ${now.length}; ${s.changed.size} tiles changed`);
+});
+
+test('the same land and the same way through it are the same walk', () => {
+  const walk = () => { const s = new Walk({ seed: 5 }); run(s, { x: s.me.x + (s.me.x < s.land.w / 2 ? 60 : -60), y: s.me.y }); return s.world.digest(); };
+  assert.equal(walk(), walk());
+});

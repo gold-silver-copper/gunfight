@@ -7,7 +7,7 @@ import { Rng } from '../core/rng.js';
 import { SKIES } from '../map/ground.js';
 import { PRESETS, SANDBOX, clock } from '../modes/quick.js';
 import { h, fill } from './dom.js';
-import { plan, roads } from './plan.js';
+import { landscape, plan, roads } from './plan.js';
 import { portrait } from './portrait.js';
 import { replay } from './replay.js';
 import { ACTIONS, keyName } from './input.js';
@@ -73,6 +73,7 @@ export class Pages {
         this.item('Quick fight', () => this.show('quick'), { first: true, id: 'quick', note: 'A district full of people. Leave when you like' }),
         a.region ? this.item('Continue region', () => a.loadRegion(), { id: 'continue-region', note: a.region.name + (a.region.over ? ', dead' : '') }) : null,
         this.item('Region', () => a.begin('region'), { id: 'region', note: 'Six districts joined by roads' }),
+        this.item('Open land', () => a.begin('land'), { id: 'land', note: 'One land, six towns, and the country between' }),
         this.item('Sandbox', () => this.show('box'), { id: 'sandbox', note: 'Choose the place, the light and the trouble' }),
         this.item('Character', () => this.show('character'), { id: 'character', note: 'Your skin, hair and eyes' }),
         this.item('Settings', () => this.show('settings', 'title')), this.item('Controls', () => this.show('controls', 'title'))));
@@ -202,7 +203,7 @@ export class Pages {
   /** The ground, where the player is on it, and the ways out. */
   map(session) {
     const { chart } = session;
-    return h('main.sheet.wide', h('h1', chart ? chart.names[chart.here] : 'Map'), plan(session), chart ? roads(chart) : null,
+    return h('main.sheet.wide', h('h1', chart ? chart.names[chart.here] : 'Map'), session.kind === 'land' ? landscape(session) : plan(session), chart ? roads(chart) : null,
       chart ? this.item(`${session.hour}   Rest four hours`, () => this.app.waitHere(), { id: 'rest-here', off: !session.canRest, note: !session.canRest ? 'Not safe here' : session.bleeding ? 'You could bleed out' : 'Until trouble comes' }) : null,
       h('div.row', this.item('Back', () => this.app.resume(), { first: true, key: keyName(this.app.input.keys.map) })));
   }
