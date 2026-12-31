@@ -10,6 +10,9 @@ import { MAT } from '../../src/sim/materials.js';
 const everyone = (s) => [...s.world.people.map((p) => p.id), ...[...s.asleep.values()].flat().map(({ p }) => p.id)].sort((a, b) => a - b);
 const items = (s) => [...s.world.items.list.keys(), ...[...s.left.values()].flatMap((e) => e.items.map((i) => i.id)), ...[...s.asleep.values()].flat().flatMap(({ kit }) => kit.map((i) => i.id))];
 
+/** The slowest steps of all, and what each part of them took. */
+const slow = [];
+
 /** Goes to a place at a run, through whatever is in the way, and tells how near the end of the ground was on the way. */
 function run(s, to, each = () => {}) {
   const { me, world: w } = s, times = [];
@@ -17,9 +20,14 @@ function run(s, to, each = () => {}) {
   for (let k = 0; k < 9000 && Math.hypot(to.x - me.x, to.y - me.y) > 0.2; k++) {
     const l = Math.hypot(to.x - me.x, to.y - me.y), step = Math.min(0.1, l);
     Object.assign(me, { x: me.x + ((to.x - me.x) / l) * step, y: me.y + ((to.y - me.y) / l) * step, hp: 1e6, wounds: [], state: 'up', toppled: 0 });
-    const began = performance.now();
+    // Laying is left out, as a page has a thread for it.
+    const parts = { laid: 0 }, began = performance.now();
+    s.timing = parts;
     s.step();
-    times.push(performance.now() - began);
+    const all = performance.now() - began - parts.laid;
+    times.push(all);
+    slow.push({ all, step: w.steps, ...parts });
+    slow.sort((a, b) => b.all - a.all).splice(12);
     // Only the ends that are not the land's own.
     least = Math.min(least, ...[[me.x - w.x, w.x > 0], [w.right - me.x, w.right < s.land.w], [me.y - w.y, w.y > 0], [w.top - me.y, w.top < s.land.h]].filter(([, open]) => open).map(([d]) => d));
     each();
@@ -31,6 +39,17 @@ test('one runs from town to town and back, and finds all as it was left', (t) =>
   const began = performance.now(), s = new Walk({ seed: 3 }), made = performance.now() - began, { me, world: w, land } = s;
   assert.ok(w.people.length > 20, `${w.people.length} people about`);
   assert.ok(w.nav.wayAt(me.x, me.y) === 0, 'set down in a wall');
+  // Timed from outside, so the game itself carries no clocks.
+  const timed = (of, name) => {
+    const f = of[name], as = name === 'take' ? 'laid' : of === w && name === 'step' ? 'world' : name;
+    of[name] = function (...args) {
+      const from = performance.now();
+      try { return f.apply(this, args); } finally { if (s.timing) s.timing[as] = (s.timing[as] ?? 0) + performance.now() - from; }
+    };
+  };
+  timed(s.ahead, 'take');
+  for (const name of ['enter', 'retire', 'leave', 'write', 'follow']) timed(s, name);
+  for (const name of ['step', 'advance']) timed(w, name);
   const home = s.holds.indexOf('others'), road = land.roads.find((r) => r.a === home || r.b === home), out = road.a === home, mid = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
   const away = land.places[out ? road.b : road.a], from = { x: me.x, y: me.y };
   // A mark on the way out: a wall with a hole, and something dropped by it.
@@ -59,6 +78,7 @@ test('one runs from town to town and back, and finds all as it was left', (t) =>
   assert.ok(all.every((id) => now.includes(id)), 'someone is lost');
   const times = [...there.times, ...on.times, ...back.times, ...again.times].sort((a, b) => a - b), at = (q) => times[Math.floor(q * (times.length - 1))].toFixed(1);
   t.diagnostic(`WALK made in ${made.toFixed(0)} ms; ${times.length} steps, ms half ${at(0.5)}, 99% ${at(0.99)}, worst ${at(1)}, over 16 ms ${times.filter((v) => v > 16).length}; ${w.people.length} awake of ${now.length}; ${s.changed.size} tiles changed`);
+  for (const e of slow) t.diagnostic(`SLOW ${Object.entries(e).map(([k, v]) => `${k} ${k === 'step' ? v : v.toFixed(1)}`).join(', ')}`);
 });
 
 test('the same land and the same way through it are the same walk', () => {

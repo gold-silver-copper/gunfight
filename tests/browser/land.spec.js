@@ -5,6 +5,7 @@ mkdirSync('artifacts', { recursive: true });
 
 test('the open land is walked, looked over from far off, and has a map', async ({ page }) => {
   test.setTimeout(240_000);
+  await page.setViewportSize({ width: 384, height: 240 });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -18,10 +19,11 @@ test('the open land is walked, looked over from far off, and has a map', async (
   await expect.poll(async () => (await status()).kind, { timeout: 90_000 }).toBe('land');
   await steps(20);
   await page.screenshot({ path: 'artifacts/land-start.png' });
-  await page.mouse.move(640, 420);
+  await page.mouse.move(192, 120);
   for (let k = 0; k < 14; k++) await page.mouse.wheel(0, 100);
   await steps(40);
   await page.screenshot({ path: 'artifacts/land-far.png' });
+  for (let k = 0; k < 14; k++) await page.mouse.wheel(0, -100);
   // Onto the road, far enough for the ground to have come after.
   const x = await page.evaluate(() => { const { world: w } = globalThis.gunfight.app.far.host.session; return w.x; });
   await page.evaluate(() => {
