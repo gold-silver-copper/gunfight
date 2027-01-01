@@ -21,7 +21,9 @@ const PRESSING = 3, COMING = 3, SENDING = 5;
 /** Whose squad it is. */
 const bandOf = (world, q) => world.person(q.of[0])?.team;
 /** Whether a squad is of those who hold the ground. */
-const holdsIt = (world, q) => bandOf(world, q) === (world.holder === undefined ? 'hostile' : world.holder);
+const holdsIt = (world, q) => (q.garrison === undefined ? bandOf(world, q) === (world.holder === undefined ? 'hostile' : world.holder) : q.garrison && !q.road);
+/** How far from its own (m) a garrison goes to help. */
+const OWN_GROUND = 90;
 /** The other squads of the same band. */
 const fellows = (world, q) => world.squads.filter((o) => o !== q && bandOf(world, o) === bandOf(world, q));
 /** A grenade opens a wall whose voxels hold no more than this (J), and a squad tries one this often (s). */
@@ -33,10 +35,10 @@ const WIDE = 14;
  * Makes a squad. It answers news within `reach` metres of where it stands, and
  * further off when it is sent, which one that `stays` never is.
  */
-export function muster(world, people, { reach = 40, walks = false, stays = false } = {}) {
+export function muster(world, people, { reach = 40, walks = false, stays = false, garrison } = {}) {
   if (people.length === 0) return;
   const home = { x: people.reduce((s, p) => s + p.x, 0) / people.length, y: people.reduce((s, p) => s + p.y, 0) / people.length };
-  world.squads.push({ id: world.nextId++, of: people.map((p) => p.id), began: people.length, home, reach, walks, stays, plan: 'calm', news: null, at: null, since: 0, turn: 0, up: people.length, where: home });
+  world.squads.push({ id: world.nextId++, of: people.map((p) => p.id), began: people.length, home, reach, walks, stays, garrison, plan: 'calm', news: null, at: null, since: 0, turn: 0, up: people.length, where: home });
 }
 
 /** Every squad's turn to decide, a few at a time. */
@@ -60,15 +62,19 @@ export function patrolTo(world, at) {
 
 /** Sends the nearest squad that knows where to go, when too few are on their way. */
 function send(world) {
-  const now = world.time, knows = world.squads.filter((q) => q.up > 0 && q.news && holdsIt(world, q));
-  if (knows.length === 0) return;
-  if (now < (world.sentAt ?? 0) + SENDING) return;
-  const idle = knows.filter((q) => q.plan === 'hold');
-  if (knows.length - idle.length >= COMING) return;
-  const [next] = idle.filter((q) => !q.stays).sort((a, b) => apart(a.where, a.news) - apart(b.where, b.news));
-  if (!next) return;
-  next.reach = Infinity;
-  world.sentAt = now;
+  const now = world.time, all = world.squads.filter((q) => q.up > 0 && q.news && holdsIt(world, q));
+  if (all.length === 0) return;
+  // On the open land every band sees to its own.
+  for (const band of new Set(all.map((q) => (q.garrison === undefined ? null : bandOf(world, q))))) {
+    const knows = band === null ? all : all.filter((q) => bandOf(world, q) === band), sent = (world.sentBy ??= {});
+    if (now < (sent[band] ?? 0) + SENDING) continue;
+    const idle = knows.filter((q) => q.plan === 'hold');
+    if (knows.length - idle.length >= COMING) continue;
+    const [next] = idle.filter((q) => !q.stays && (band === null || apart(q.news, q.home) < OWN_GROUND)).sort((a, b) => apart(a.where, a.news) - apart(b.where, b.news));
+    if (!next) continue;
+    next.reach = band === null ? Infinity : OWN_GROUND;
+    sent[band] = now;
+  }
 }
 
 /** Bids someone do a thing. One who is opening a wall is left to it, which is over by itself soon enough. */

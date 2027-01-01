@@ -26,3 +26,18 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - run: node tools/roam.mjs ${{ matrix.seeds }} 240
+
+  duel:
+    name: New against old
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        seeds: ["1,2,3,4,5,6,7,8", "9,10,11,12,13,14,15,16", "17,18,19,20,21,22,23,24"]
+        light: [sun, night]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: node tools/duel.mjs drilled ${{ matrix.seeds }} ${{ matrix.light }}
