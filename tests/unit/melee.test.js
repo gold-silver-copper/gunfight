@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ofKind } from '../../src/data/catalogue.js';
+import { hang } from '../../src/sim/doors.js';
 import { hold } from '../../src/sim/items.js';
+import { MAT } from '../../src/sim/materials.js';
 import { addUndead } from '../../src/sim/undead.js';
 import { World } from '../../src/sim/world.js';
 
@@ -86,4 +88,26 @@ test('a knife is no louder than a step, a shot is heard by everyone', () => {
   let most = 0;
   for (let k = 0; k < 60; k++) { step(1 / 60, 'melee'); for (const e of w.events) if (e.by === w.player.id) most = Math.max(most, e.db ?? 0); }
   assert.ok(most < 70, `${most} dB`);
+});
+
+test('a blow lands on the nearest thing before it, and never through a wall', () => {
+  for (const act of ['melee', 'kick']) for (const wall of [false, true]) for (const behind of ['door', 'people']) {
+    const w = new World({ w: 30, h: 20, seed: 5 });
+    if (wall) w.vox.box(10.5, 8, 0, 10.6, 12, 2.7, MAT.concrete);
+    const door = behind === 'door' ? hang(w, { x: 10.8, y: 9.5, a: Math.PI / 2, length: 1 }) : null;
+    w.ready();
+    const me = w.add({ team: 'player', x: 10, y: 10, player: true, face: 0 }), what = `${act}, ${behind}${wall ? ' behind a wall' : ''}`;
+    // The further of the two comes first in the list.
+    const [far, near] = door ? [] : [11, 10.85].map((x) => w.add({ team: 'hostile', x, y: 10 }));
+    Object.assign(me.intent, { aimX: 20, aimY: 10, act: { do: act } });
+    hold(w, me, w.items.make('melee.hammer'));
+    const before = door && [...door.cells].filter(Boolean).length;
+    let most = 0;
+    for (let k = 0; k < 60; k++) { w.step(); if (door) most = Math.max(most, Math.abs(door.swing), before - [...door.cells].filter(Boolean).length, door.strain.size); }
+    if (door) assert.equal(most > 0.01, !wall, what);
+    else {
+      assert.equal(near.hp < 100, !wall, what);
+      assert.equal(far.hp, 100, `${what}: the one further off`);
+    }
+  }
 });

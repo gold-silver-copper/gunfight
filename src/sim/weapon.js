@@ -689,11 +689,10 @@ function swung(world, p) {
   const c = Math.cos(p.face), s = Math.sin(p.face);
   const met = ahead(world, p, reach, 0.5, p.undead ? 1 : d?.sweeps ?? 1);
   if (met.length > 0) return met.forEach((o, n) => (p.undead ? claw(world, p, o) : strikes(world, p, o, d, n)));
-  const leaf = nearestDoor(world, p.x, p.y, 1.2, c, s, 0, reach);
-  if (leaf) return hitDoor(world, leaf.door, leaf.i, leaf.k, 40 * heft, p.id);
-  const h = world.vox.hit(p.x, p.y, p.z + 1.2, c, s, 0, reach);
+  // A wall before a door takes the blow.
+  const leaf = nearestDoor(world, p.x, p.y, 1.2, c, s, 0, reach), h = world.vox.hit(p.x, p.y, p.z + 1.2, c, s, 0, leaf ? leaf.t : reach);
   if (h) {
     strike(world, p.x + c * (h.t + 0.01), p.y + s * (h.t + 0.01), 1.2, 60 * heft, [-c, -s, 0], 0.15);
     world.emit({ kind: 'struck', x: p.x + c * h.t, y: p.y + s * h.t, z: 1.2, m: h.m, energy: 60, nx: h.nx, ny: h.ny, nz: h.nz, by: p.id });
-  }
+  } else if (leaf) hitDoor(world, leaf.door, leaf.i, leaf.k, 40 * heft, p.id);
 }
