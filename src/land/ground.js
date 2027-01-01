@@ -30,11 +30,8 @@ function countryOf({ kind, w, h, seed }) {
   });
 }
 
-/** How many hold a place in the country, and a town. */
-const FEW = [2, 6], MANY = [18, 44];
-
-/** How many there are of a place. */
-export const crowd = (place) => new Rng(hash(place.seed, 'crowd')).int(...(place.kind === 'town' ? MANY : FEW));
+/** How many live in a place. */
+export const crowd = (place) => place.who?.size ?? 0;
 
 /** Lays a place out: { world, rooms, posts, x, y }, its world's corner being at (x, y) in the land, `posts` where people stand in it. Everything in it has the number it keeps for good. */
 export function layPlace(place) {

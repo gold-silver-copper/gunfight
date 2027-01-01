@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { layPlace, layTile } from '../../src/land/ground.js';
-import { SIZE, SMALL, TILE, planLand, within } from '../../src/land/plan.js';
+import { TILE, planLand, within } from '../../src/land/plan.js';
 import { open } from '../../src/region/matter.js';
 import { World } from '../../src/sim/world.js';
 
@@ -11,7 +10,7 @@ const meets = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h &&
 test('a land has its towns, roads that join them all, and country between, none on top of another', (t) => {
   for (let seed = 0; seed < 200; seed++) {
     const land = planLand(seed), { places, roads, w, h } = land, towns = places.filter((p) => p.kind === 'town');
-    assert.equal(towns.length, SIZE.cols * SIZE.rows);
+    assert.equal(towns.length, 30);
     assert.equal(new Set(towns.map((p) => p.name)).size, towns.length);
     assert.equal(w % TILE + h % TILE, 0);
     for (const p of places) {
@@ -39,9 +38,19 @@ test('the same seed is the same land, and every tile of it says what is in it', 
   assert.equal(found.size, land.places.length);
 });
 
-test('lands kept before they grew are laid as they were', () => {
-  const all = [1, 2, 3, 4, 5, 6, 7, 8].map((s) => { const { w, h, places, roads } = planLand(s, SMALL); return { w, h, places, roads }; });
-  assert.equal(createHash('sha256').update(JSON.stringify(all)).digest('hex').slice(0, 16), '3143493464eaa3d5');
+test('most of a land is empty: a few safe towns, a few strongholds far from them, and one sets out alone', (t) => {
+  const all = [];
+  for (let seed = 0; seed < 100; seed++) {
+    const { places, start } = planLand(seed), lived = places.filter((p) => p.who), towns = lived.filter((p) => p.kind === 'town');
+    assert.equal(towns.filter((p) => p.who.team === 'others').length, 4);
+    assert.ok(towns.filter((p) => p.who.size >= 10 && p.who.team !== 'others').length >= 3);
+    assert.ok(lived.length < places.length / 3);
+    const home = places[start], near = Math.min(...lived.map((p) => Math.hypot(p.x + p.w / 2 - home.x - home.w / 2, p.y + p.h / 2 - home.y - home.h / 2)));
+    assert.ok(!home.who && near > 60, `${seed}: somebody ${near.toFixed(0)} m off`);
+    all.push(lived.reduce((n, p) => n + p.who.size, 0));
+  }
+  t.diagnostic(`LAND people: ${Math.min(...all)} to ${Math.max(...all)}`);
+  assert.ok(Math.max(...all) < 400);
 });
 
 /** Part of a land as one world, every tile of it laid. */

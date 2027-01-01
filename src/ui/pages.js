@@ -72,7 +72,7 @@ export class Pages {
     return h('main.title', h('header', h('h1', 'Gunfight'), h('p', 'One life. Walls that do not hold.')), message ? h('p.message', { role: 'alert' }, message) : null,
       h('nav', { 'aria-label': 'Menu' },
         a.land ? this.item('Continue land', () => a.load('land'), { first: true, id: 'continue-land', note: a.land.over ? 'Dead' : `${clock(a.land.time)} since you came` }) : null,
-        this.item('Open land', () => a.begin('land'), { first: !a.land, id: 'land', note: 'One land, thirty towns, and the country between' }),
+        this.item('Open land', () => a.begin('land'), { first: !a.land, id: 'land', note: 'Scavenge, and stay alive' }),
         this.item('Quick fight', () => this.show('quick'), { id: 'quick', note: 'A district full of people. Leave when you like' }),
         a.region ? this.item('Continue region', () => a.load('region'), { id: 'continue-region', note: a.region.name + (a.region.over ? ', dead' : '') }) : null,
         this.item('Region', () => a.begin('region'), { id: 'region', note: 'Six districts joined by roads' }),

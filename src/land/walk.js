@@ -9,13 +9,12 @@ import { SKY_STEP, Sky } from '../region/sky.js';
 import { bring, depart } from '../sim/carry.js';
 import { bleeding } from '../sim/health.js';
 import { issue } from '../sim/loadout.js';
-import { idle } from '../sim/people.js';
 import { muster } from '../sim/squads.js';
 import { RES } from '../sim/voxels.js';
 import { DT, World } from '../sim/world.js';
 import { Ahead, key } from './ahead.js';
 import { Life, numberOf, tileOf } from './life.js';
-import { SIZE, TILE, planLand } from './plan.js';
+import { TILE, planLand } from './plan.js';
 
 /** How much of the land is there at once (m), and how far from its middle one may go before it follows. */
 export const SPAN = 256;
@@ -26,24 +25,20 @@ const MADE = 5e5, THINGS = 5e9;
 const LOOKS = 30;
 /** How many people are met for the first time in one step: each takes a millisecond. */
 const MET = 2;
+/** How far from the last one's body the next comes (m). */
+const COMES = 80;
 
 const LISTS = ['doors', 'lamps', 'things', 'stains'];
 
 export class Walk {
-  constructor({ seed, size = SIZE }) {
-    Object.assign(this, { kind: 'land', options: { seed, size }, over: null, g: {} });
-    const land = (this.land = planLand(seed, size)), rng = new Rng(hash(seed, 'walk'));
-    /** Who holds each place. Each band has a third of the land to itself, and its towns side by side. */
-    const teams = rng.shuffle(Object.keys(bands)), turn = rng.range(0, Math.PI * 2), middle = (p) => ({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
-    const towns = land.places.filter((p) => p.kind === 'town'), round = (p) => (Math.atan2(middle(p).y - land.h / 2, middle(p).x - land.w / 2) + turn + Math.PI * 4) % (Math.PI * 2);
-    const owner = new Map([...towns].sort((a, b) => round(a) - round(b)).map((p, k) => [p.n, teams[Math.floor((k * teams.length) / towns.length)]]));
-    const nearest = (p) => towns.reduce((a, b) => (apart(middle(b), middle(p)) < apart(middle(a), middle(p)) ? b : a));
-    this.holds = land.places.map((p) => owner.get(p.n) ?? (rng.chance(0.3) ? rng.pick(teams) : owner.get(nearest(p).n)));
+  constructor({ seed }) {
+    Object.assign(this, { kind: 'land', options: { seed }, over: null, g: {} });
+    const land = (this.land = planLand(seed)), rng = new Rng(hash(seed, 'walk'));
     /** Tiles changed and left, what lay in every tile that was left, and those who stood in it. */
     this.changed = new Map();
     this.left = new Map();
     this.asleep = new Map();
-    this.ahead = new Ahead(seed, size);
+    this.ahead = new Ahead(seed);
     this.sky = new Sky(seed);
     this.life = new Life(this);
     /** Those about to be met. */
@@ -52,8 +47,7 @@ export class Walk {
     this.barred = 0;
     /** When whoever is played came to be. */
     this.born = 0;
-    const home = land.places[this.holds.indexOf('others')], { strips } = land.roads.find((r) => r.a === home.n || r.b === home.n);
-    const s = land.roads.find((r) => r.a === home.n) ? strips[0] : strips[2], from = { x: clamp(s.x + s.w / 2, home.x, home.x + home.w), y: clamp(s.y + s.h / 2, home.y, home.y + home.h) };
+    const home = land.places[land.start], from = { x: home.x + home.w / 2, y: home.y + home.h / 2 };
     const corner = (v, most) => clamp(Math.round((v - SPAN / 2) / TILE) * TILE, 0, most - SPAN);
     const w = (this.world = new World({ w: SPAN, h: SPAN, x: corner(from.x, land.w), y: corner(from.y, land.h), seed }));
     w.nextId = MADE;
@@ -93,23 +87,18 @@ export class Walk {
     this.stir();
   }
 
-  /** Another of those one belongs to, near by, or else one who has just come. */
+  /** Another has come, not far from where the last one fell and lies with all they had. */
   another() {
     const w = this.world, was = this.me;
     this.rest();
-    const near = w.people.filter((p) => p !== was && p.team === 'others' && able(p) && !bleeding(p)).sort((a, b) => apart(a, was) - apart(b, was))[0];
-    let p = near;
-    if (p) {
-      this.life.trips.delete(p.id);
-      for (const q of w.squads) q.of = q.of.filter((id) => id !== p.id);
-      p.grudges = p.mind.grudges;
-      delete p.mind;
-      p.intent = idle();
-    } else {
-      const [x, y] = w.nav.near(clamp(was.x + (was.x < w.x + SPAN / 2 ? 60 : -60), w.x + 5, w.right - 5), was.y, 20) ?? [was.x, was.y];
-      p = w.add({ team: 'player', x, y });
-      issue(w, p, 'survivor', { rng: new Rng(hash(this.land.seed, 'who', p.id)), band: 'armband.blue', marked: true });
+    const turn = new Rng(hash(this.land.seed, 'comes', w.steps)).range(0, Math.PI * 2);
+    let at = null;
+    for (let k = 0; k < 12 && !at; k++) {
+      const a = turn + k * 2.4, q = { x: was.x + Math.cos(a) * COMES, y: was.y + Math.sin(a) * COMES };
+      if (w.people.every((p) => p.state === 'dead' || apart(p, q) > COMES / 2)) at = w.nav.near(q.x, q.y, 10);
     }
+    const [x, y] = at ?? w.nav.near(was.x, was.y, 30) ?? [was.x, was.y], p = w.add({ team: 'player', x, y });
+    issue(w, p, 'survivor', { rng: new Rng(hash(this.land.seed, 'who', p.id)), band: 'armband.blue', marked: true });
     w.player = p;
     this.over = null;
     this.born = w.time;
@@ -159,7 +148,7 @@ export class Walk {
         const id = numberOf(q.n, q.k);
         if (this.life.gone.has(id)) continue;
         this.life.gone.add(id);
-        this.waiting.push({ ref: { id, team: this.holds[q.n] }, x: q.x, y: q.y, n: q.n });
+        this.waiting.push({ ref: { id, team: this.land.places[q.n].who.team }, x: q.x, y: q.y, n: q.n });
       }
       this.waiting.push(...(this.life.placed.get(k) ?? []));
       this.life.placed.delete(k);
@@ -301,8 +290,6 @@ export class Walk {
     }
     if (w.steps % (SKY_STEP / DT) === 0) {
       w.sky = this.sky.read(w.time);
-      const [near] = [...this.land.places].sort((a, b) => apart({ x: a.x + a.w / 2, y: a.y + a.h / 2 }, this.me) - apart({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, this.me));
-      w.holder = this.life.holder(near.n);
     }
     if (this.me.state === 'dead') this.over = 'dead';
   }

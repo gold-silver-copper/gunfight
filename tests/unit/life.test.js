@@ -31,72 +31,59 @@ test('a road is a line from town to town, either way', () => {
   }
 });
 
-test('while one stands still the land goes on, and nobody is lost or in two places', (t) => {
-  let changes = 0;
+test('the land goes on by itself: a few parties on the roads, some meet, and nobody is lost', (t) => {
   for (const seed of [3, 5, 8]) {
-    const s = new Walk({ seed }), { life } = s, before = census(s), alive = before.filter(([, a]) => a).length;
-    // Nobody is stepped here, so nobody may be in the window: whoever walked in would stand there for good.
+    const s = new Walk({ seed }), { life } = s, before = census(s), alive = before.filter(([, a]) => a).length, first = life.next;
+    // Nobody is stepped here, so nobody may be in the window.
     for (const r of s.tiles()) s.retire(r);
     life.near = life.open = () => false;
-    const sent = {}, push = life.send.bind(life);
-    life.send = (q) => { const n = life.away.length; push(q); for (const g of life.away.slice(n)) sent[g.trip.kind] = (sent[g.trip.kind] ?? 0) + 1; };
-    let most = 0, fell = 0, turned = 0, holds = life.towns.map((q) => life.holder(q.n));
-    const least = {};
-    let full = 0;
-    const falls = life.set.bind(life);
-    life.set = (...a) => { if (a[3]) fell++; return falls(...a); };
-    for (let k = 0; k < 6 * 3600 * 2; k++) {
+    let fell = 0, least = 99, most = 0;
+    const fall = life.fall.bind(life), been = new Set();
+    life.fall = (...a) => { fell++; return fall(...a); };
+    for (let k = 0; k < 12 * 3600 * 2; k++) {
       life.step(0.5);
-      s.meet(Infinity);
-      most = Math.max(most, life.away.length);
       if (k % 600 !== 0) continue;
-      const by = life.towns.map((q) => life.holder(q.n));
-      turned += by.filter((team, n) => team && team !== holds[n]).length;
-      holds = by.map((team, n) => team ?? holds[n]);
-      full = Math.max(full, ...life.towns.map((q) => life.strength(q.n)));
-      for (const team of ['hostile', 'others', 'yellow']) least[team] = Math.min(least[team] ?? 99, by.filter((q) => q === team).length);
+      least = Math.min(least, life.away.length);
+      most = Math.max(most, life.away.length);
+      for (const g of life.away) {
+        been.add(g.trip.to);
+        const { who } = s.land.places[g.trip.to];
+        assert.ok(!who || who.team === g.of[0].team, 'on their way into a place where others live');
+      }
       const now = census(s).map(([id]) => id);
-      assert.equal(new Set(now).size, now.length, `someone is in two places, seed ${seed}, ${k / 2} s`);
+      assert.equal(new Set(now).size, now.length, `someone is in two places, seed ${seed}`);
     }
-    const after = census(s).filter(([, a]) => a).length, held = life.towns.map((q) => life.holder(q.n));
-    t.diagnostic(`LIFE ${seed}: six hours, ${alive} to ${after} alive, ${fell} fell out of sight, ${most} parties at once, sent ${JSON.stringify(sent)}; ${turned} towns changed hands, fewest held ${JSON.stringify(least)}; strongest ever ${full}, now ${life.towns.map((q) => life.strength(q.n)).join(' ')}; held by ${s.holds.slice(0, life.towns.length).join(' ')}, then ${held.join(' ')}`);
-    changes += turned;
-    assert.ok(full <= 80, `${full} in one town`);
-    assert.ok(most > 1 && fell > 0, 'nothing went on');
-    // None of them were stepped in the window, so every loss was counted.
-    assert.equal(after, alive - fell + life.next - 100000, `somebody vanished, seed ${seed}`);
-    assert.ok(after > alive * 0.6 && after < alive * 1.1, `${alive} became ${after}`);
+    const after = census(s).filter(([, a]) => a).length;
+    t.diagnostic(`LIFE ${seed}: twelve hours, ${alive} to ${after} alive, ${fell} fell, ${least} to ${most} parties, ${been.size} towns gone to`);
+    assert.equal(after, alive - fell + life.next - first, `somebody vanished, seed ${seed}`);
+    assert.ok(least > 4 && most <= 12 && been.size > 15 && alive < 400);
   }
-  assert.ok(changes > 0, 'no town ever changed hands');
 });
 
-test('a party walks out by road and another in, each to where it was going', () => {
-  const s = new Walk({ seed: 3 }), { life, world: w } = s, home = s.holds.indexOf('others'), here = life.towns[home];
-  // Friends live down the road, so nothing but distance is in the way.
-  const { to, line } = here.roads.find((r) => s.holds[r.to] === 'others'), back = life.towns[to].roads.find((r) => r.to === home).line;
-  for (const t of life.towns) t.at = Infinity;
-  const q = w.squads.find((o) => o.of.length > 2 && o.of.every((id) => w.person(id).home === home)), out = [...q.of];
-  q.walks = true;
-  for (const id of out) life.trips.set(id, { id: -1, kind: 'visit', n: home, to, d: 0, line });
-  const off = life.there(to).slice(0, 3);
-  assert.equal(off.length, 3);
-  for (const e of off) e.take();
-  life.away.push({ trip: { id: -2, kind: 'visit', n: to, to: home, d: 0, line: back }, of: off.map((e) => e.ref) });
-  let left = 0, came = 0;
-  const done = () => { const at = new Set(life.there(to).map((e) => e.ref.id)); return out.every((id) => at.has(id)) && off.every((e) => w.person(e.ref.id)?.home === home); };
-  for (let k = 0; k < 30000 && (k % 600 !== 0 || !done()); k++) {
+test('a party on the road walks in as people, and goes on out of sight again', () => {
+  // A land where a road goes by where one sets out.
+  let s, line, d;
+  for (let seed = 1; !line && seed < 20; seed++) {
+    s = new Walk({ seed });
+    const inside = (q) => s.life.near(q);
+    for (const r of s.land.roads) {
+      const l = lineOf(r, r.a), on = Array.from({ length: Math.floor(r.metres) }, (_, k) => inside(along(l, k)));
+      const a = on.indexOf(true), b = on.lastIndexOf(true);
+      if (a > 30 && b - a > 60 && b < r.metres - 40) { line = l; d = a - 20; s.road = r; break; }
+    }
+  }
+  assert.ok(line, 'no road goes by');
+  const { life, world: w } = s, of = [0, 1, 2].map(() => ({ id: life.next++, team: 'others' }));
+  life.away = [{ trip: { id: -9, n: s.road.a, to: s.road.b, d, line, stays: 50 }, of }];
+  let came = 0, left = false;
+  for (let k = 0; k < 15000 && !left; k++) {
     Object.assign(s.me, { hp: 1e6, wounds: [], state: 'up' });
     s.step();
-    if (k % 60 !== 0) continue;
-    left = Math.max(left, out.filter((id) => life.away.some((g) => g.of.some((r) => r.id === id))).length);
-    came = Math.max(came, off.filter((e) => w.person(e.ref.id)).length);
+    if (k % 30 !== 0) continue;
+    came = Math.max(came, of.filter((r) => w.person(r.id)).length);
+    left = came === 3 && life.away.some((g) => g.trip.id === -9 && g.of.length === 3);
   }
-  const all = census(s).map(([id]) => id);
-  assert.equal(new Set(all).size, all.length, 'someone is in two places');
+  assert.equal(came, 3, 'not all of them walked in');
+  assert.ok(left, 'they never went on');
   assert.ok(w.finite());
-  assert.equal(left, out.length, 'not all who set out went off by the road');
-  assert.equal(came, 3, 'not all who were on their way walked in');
-  const there = new Set(life.there(to).map((e) => e.ref.id));
-  assert.ok(out.every((id) => there.has(id)), 'they never got there');
-  for (const e of off) assert.equal(w.person(e.ref.id)?.home, home, 'they came, but not to stay');
 });
