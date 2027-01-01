@@ -14,15 +14,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  roam:
-    name: The land, roamed
+  duel:
+    name: New against old
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: { seeds: ["1,2", "3,4", "5,6", "7,8", "9,10", "11,12"] }
+      matrix:
+        what: ["cover=0", "cover=0.2", "cover=0.4", "dash=2", "dash=3.5", "fires", "fires,dash=3.5", "fires,hides=-1", "fires,dash=3.5,cover=1", "fires,dash=2,hides=-0.8", "first", "first,fires", "first,fires,dash=3.5", "fires,cover=0.2"]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
-      - run: node tools/roam.mjs ${{ matrix.seeds }} 240
+      - run: for light in sun night; do node tools/duel.mjs '${{ matrix.what }}' $(seq -s, 101 160) $light; done

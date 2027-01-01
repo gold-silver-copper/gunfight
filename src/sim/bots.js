@@ -359,12 +359,13 @@ function fight(world, p, m) {
   const i = p.intent;
   i.pace = m.a.pace === 'run' && d > c.ideal ? 'run' : m.a.pace === 'creep' ? 'creep' : 'walk';
   const spot = coverSpot(world, p, m, false);
-  const usesCover = spot && d > c.ideal * 0.45 && !(m.a.holds && d < c.ideal * 0.55);
+  const usesCover = spot && d > c.ideal * 0.45 && !(m.a.holds && d < c.ideal * 0.55)
+    && !(m.a.dash && apart(spot, p) > m.a.dash) && !(m.a.first && m.poor > 0.6 && p.suppressed < 0.3);
   if (usesCover) {
     const away = apart(spot, p);
     if (away > 0.35) {
-      go(world, p, m, spot.x, spot.y, d > 9 ? 'run' : 'walk');
-      if (m.poor < 0.8) i.trigger = shoot(world, p, m, d);
+      go(world, p, m, spot.x, spot.y, d > 9 && !m.a.fires ? 'run' : 'walk');
+      if (m.a.fires || m.poor < 0.8) i.trigger = shoot(world, p, m, d);
       return;
     }
     peek(world, p, m, spot, ux, uy);
@@ -444,7 +445,7 @@ function shoot(world, p, m, d) {
 function peek(world, p, m, spot, ux, uy) {
   const i = p.intent;
   const busy = p.task || world.time < m.aimedAt - 0.15 || p.suppressed > 0.6;
-  const cycle = Math.sin(world.time * 1.7 + p.id) > -0.45;
+  const cycle = Math.sin(world.time * 1.7 + p.id) > (m.a.hides ?? -0.45);
   if (spot.kind === 'low') i.stance = busy || !cycle ? 'crouch' : 'stand';
   else {
     i.stance = 'stand';
