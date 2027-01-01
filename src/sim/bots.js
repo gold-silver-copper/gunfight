@@ -211,7 +211,7 @@ function look(world, p, m) {
   }
   if (p.struckAt > m.wound) {
     m.wound = p.struckAt;
-    m.shakenUntil = world.time + m.a.shaken;
+    m.shakenUntil = world.time + m.a.shaken * (m.a.shakes ?? 1);
     m.poor = 1;
     m.alertUntil = world.time + ALERT_FOR;
     const by = world.person(p.lastHit?.by);
@@ -363,7 +363,7 @@ function fight(world, p, m) {
   const spot = coverSpot(world, p, m, false);
   // Rounds go out first: cover is for one who has fired or is fired at, and only if it is a few steps off.
   const exposed = m.poor < FIRED || p.suppressed > 0.3;
-  const usesCover = spot && exposed && apart(spot, p) < STEPS && d > c.ideal * 0.45 && !(m.a.holds && d < c.ideal * 0.55);
+  const usesCover = spot && exposed && apart(spot, p) < (m.a.dash ?? STEPS) && d > c.ideal * 0.45 && !(m.a.holds && d < c.ideal * 0.55);
   if (usesCover) {
     const away = apart(spot, p);
     if (away > 0.35) {
@@ -379,7 +379,7 @@ function fight(world, p, m) {
       m.side = world.rng.chance(0.5) ? 1 : -1;
       m.sideAt = world.time + world.rng.range(1, 2.6);
     }
-    let fwd = d < c.ideal * 0.75 ? -1 : d > c.ideal * 1.25 ? 0.7 : 0;
+    let fwd = d < c.ideal * (m.a.near ?? 0.75) ? -1 : d > c.ideal * (m.a.far ?? 1.25) ? 0.7 : 0;
     if (m.a.pace === 'run' && d > c.ideal) fwd = 1;
     const side = m.side * (fwd < 0 ? 0.5 : 0.8);
     let wx = ux * fwd - uy * side, wy = uy * fwd + ux * side;
@@ -391,6 +391,10 @@ function fight(world, p, m) {
     if (l > 0.1) { i.walkX = wx / l; i.walkY = wy / l; }
     i.pace = d > c.ideal && m.a.pace === 'run' ? 'run' : d > 14 ? 'creep' : 'walk';
     i.stance = d > 16 && m.a.pace !== 'run' ? 'crouch' : 'stand';
+    if (m.a.still && d > m.a.still && d < c.engage) {
+      i.walkX = i.walkY = 0;
+      if (m.a.kneels) i.stance = 'crouch';
+    }
   }
   i.trigger = shoot(world, p, m, d);
   // Seen but something keeps the gun off: go round.
@@ -419,7 +423,7 @@ function shoot(world, p, m, d) {
   const g = heldGun(p);
   if (!g || p.task || world.time < m.aimedAt || p.ready < 0.6) return false;
   const def = spec(g), c = CLASSES[def.cls];
-  if (d > c.engage * 1.35) return false;
+  if (d > c.engage * (m.a.reaches ?? 1.35)) return false;
   const want = Math.atan2(p.intent.aimY - p.y, p.intent.aimX - p.x);
   if (Math.abs(turn(p.face, want)) > 0.12) return false;
   const h = p.z + gunHeight(p), tz = p.intent.aimZ ?? h;
@@ -449,7 +453,7 @@ function shoot(world, p, m, d) {
 function peek(world, p, m, spot, ux, uy) {
   const i = p.intent;
   const busy = p.task || world.time < m.aimedAt - 0.15 || p.suppressed > 0.6;
-  const cycle = Math.sin(world.time * 1.7 + p.id) > -0.45;
+  const cycle = Math.sin(world.time * 1.7 + p.id) > (m.a.hides ?? -0.45);
   if (spot.kind === 'low') i.stance = busy || !cycle ? 'crouch' : 'stand';
   else {
     i.stance = 'stand';
@@ -515,6 +519,15 @@ function fallBack(world, p, m, pinned) {
   m.plan = 'back';
   const f = m.foe, i = p.intent;
   face(p, f.x, f.y);
+  if (m.a.backs && f.seen && canFight(world, p) && p.task?.kind !== 'treat') {
+    // Backward, and firing.
+    const d = Math.max(0.1, apart(f, p));
+    i.stance = getAway(world, p, m, 'walk') || pinned ? 'crouch' : 'stand';
+    i.pace = 'walk';
+    aimAt(world, p, m, d);
+    i.trigger = shoot(world, p, m, d);
+    return;
+  }
   i.stance = getAway(world, p, m, pinned ? 'walk' : 'run') || pinned ? 'crouch' : 'stand';
   if (!canFight(world, p)) smokeOut(world, p, m, 0.3);
 }
@@ -656,7 +669,7 @@ function seek(world, p, m, o) {
 function withdraw(world, p, m, o) {
   const f = m.foe, d = Math.max(0.1, apart(f, p));
   m.plan = 'back';
-  go(world, p, m, o.x, o.y, 'run');
+  go(world, p, m, o.x, o.y, m.a.walksback && f.seen ? 'walk' : 'run');
   if (!f.seen) return void face(p, f.x, f.y);
   aimAt(world, p, m, d);
   p.intent.trigger = shoot(world, p, m, d);
@@ -707,7 +720,7 @@ function throwAt(world, p, m, d, age) {
     }
     return true;
   }
-  if (p.task || age > 6 || d < 10 || d > 25 || world.time - m.threwAt < 15 || unsure(world, p) || !world.rng.chance(0.33 * STEP)) return false;
+  if (p.task || age > 6 || d < 10 || d > 25 || world.time - m.threwAt < 15 || unsure(world, p) || !world.rng.chance((m.a.throws ?? 0.33) * STEP)) return false;
   if (bystanders(world, p).some((o) => o.state === 'up' && apart(o, f) < 13)) return false;
   if (!lobClears(world, p, f, d)) return false;
   return takeGrenade(world, p, (g) => g.blast);
