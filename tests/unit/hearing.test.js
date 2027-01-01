@@ -32,7 +32,7 @@ test('the same sound at the same place is heard, or not, alike by the player and
       if (row.wall) q.vox.box(15, 0, 0, 15 + row.wall[1], 40, 2.7, MAT[row.wall[0]]);
     });
     w.sky.rain = row.rain ?? 0;
-    w.sky.indoors = !!row.indoors;
+    w.roof.fill(row.indoors ? 1 : 0);
     const me = w.add({ team: 'player', x: 10, y: 20, player: true });
     const other = addHostile(w, rng, { x: 10, y: 20, kind: 'rifleman' });
     const maker = w.add({ team: 'others', x: 10 + row.d, y: 20 });

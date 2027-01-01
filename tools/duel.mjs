@@ -32,7 +32,6 @@ for (const seed of seeds.split(',').map(Number)) for (const changed of TEAMS) {
     for (let k = 0; k < EACH; k += size) muster(w, of.slice(k, k + size), { reach: Infinity });
     return of;
   });
-  w.holder = null;
   const up = (of) => of.filter((p) => p.state === 'up' && !p.surrendered).length;
   let k = 0;
   for (; k < MOST * 60 && sides.every((of) => up(of) > 0); k++) {

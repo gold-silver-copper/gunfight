@@ -103,7 +103,6 @@ function finish(g) {
     r.open = places(g, r);
     if (r.open.length < 12) return `${r.name} has too little standing room`;
   }
-  world.rooms = g.rooms;
   return '';
 }
 
@@ -124,8 +123,8 @@ function places(g, r) {
 }
 
 /** Puts `counts[n]` hostiles on each site, never in sight of the start. */
-export function garrison(g, { rng, counts, boost = 0, start = g.start, minimum = 8 }) {
-  const { world } = g;
+export function garrison(g, { rng, counts, minimum = 8 }) {
+  const { world, start } = g;
   const band = rng.pick(BANDS.slice(1));
   const taken = [];
   g.band = band;
@@ -141,19 +140,18 @@ export function garrison(g, { rng, counts, boost = 0, start = g.start, minimum =
       if (taken.some((o) => apart(o, q) < 1.2)) continue;
       taken.push(q);
       const kind = rng.weighted(t.who);
-      here.push(addHostile(world, rng, { x: q.x, y: q.y, kind, boost: boost + t.tier, band, room: n, posture: rng.weighted(t.postures), beat: rng.chance(t.patrols) ? beat(rng, r) : null }));
+      here.push(addHostile(world, rng, { x: q.x, y: q.y, kind, boost: t.tier, band, posture: rng.weighted(t.postures), beat: rng.chance(t.patrols) ? beat(rng, r) : null }));
     }
-    for (let k = 0; k < here.length; k += 4) muster(world, here.slice(k, k + 4), { stays: n % 3 === 0 && k === 0 });
+    for (let k = 0; k < here.length; k += 4) muster(world, here.slice(k, k + 4), { helps: n % 3 === 0 && k === 0 ? 0 : Infinity });
   });
   return taken.length;
 }
 
 const beat = (rng, r) => Array.from({ length: rng.int(2, 4) }, () => rng.pick(r.open)).map((q) => [q.x, q.y]);
 
-export function addHostile(world, rng, { x, y, kind, boost = 0, band = null, room = 0, posture = 'free', beat: walk = null, name = '', team = 'hostile' }) {
-  const p = world.add({ team, x, y, face: rng.range(-Math.PI, Math.PI), name });
+export function addHostile(world, rng, { x, y, kind, boost = 0, band = null, posture = 'free', beat: walk = null, team = 'hostile' }) {
+  const p = world.add({ team, x, y, face: rng.range(-Math.PI, Math.PI) });
   p.kind = kind;
-  p.room = room;
   issue(world, p, ARCHETYPES[kind].kit, { rng, boost, band, marked: team !== 'hostile' });
   giveMind(world, p, kind, { posture: walk ? 'patrol' : posture, beat: walk, post: longestLook(world, p) });
   return p;
@@ -171,7 +169,7 @@ function longestLook(world, p) {
   return best;
 }
 
-const sky = (name, daylight, cloud, warmth, green, more = {}) => ({ name, daylight, cloud, warmth, green, fog: 0, rain: 0, snow: 0, indoors: false, angle: 2.25, ...more });
+const sky = (name, daylight, cloud, warmth, green, more = {}) => ({ name, daylight, cloud, warmth, green, fog: 0, rain: 0, snow: 0, angle: 2.25, ...more });
 /** The weathers a quick fight may be had in, and how often each is drawn. */
 export const SKIES = {
   sun: [5, sky('a clear day', 0.95, 0.12, 0.2, 0.1)], morning: [2, sky('early sun', 0.62, 0.1, 0.55, 0, { angle: 0.6 })], evening: [2, sky('late sun', 0.5, 0.12, 0.8, -0.1, { angle: 2.9 })],

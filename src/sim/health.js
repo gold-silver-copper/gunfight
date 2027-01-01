@@ -117,7 +117,6 @@ export function die(world, p, hit = {}) {
 }
 
 export const bleeding = (p) => p.wounds.reduce((s, w) => s + (w.open && !w.tied ? w.rate : 0), 0);
-export const openWounds = (p) => p.wounds.filter((w) => w.open && !w.tied).length;
 /** How hard a single open wound bleeds, in words. */
 export const woundWord = (rate) => (rate < 0.25 ? 'a graze' : rate < 0.65 ? 'bad' : 'pouring');
 

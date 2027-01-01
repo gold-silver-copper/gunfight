@@ -156,7 +156,7 @@ export class Audio {
       dull: Math.min(20000, 20000 * Math.exp(-loss / 17) * Math.exp(-d / 90)),
     };
     // Loud things ring in the place they happen; far ones are mostly echo.
-    at.room = world.sky.indoors || world.roofed(e.x, e.y);
+    at.room = world.roofed(e.x, e.y);
     at.wet = ({ shot: 0.5, blast: 0.7, kick: 0.3, door: 0.3, shout: 0.35, struck: 0.18, broke: 0.2, thud: 0.3, step: 0.05, ricochet: 0.35, handled: 0.06 }[e.kind] ?? 0.08) * (at.room ? 1 : 0.75) * (1 + Math.min(1.6, d / 26));
     const m = MATERIALS[e.m], family = m ? FAMILY[m.breaks] : 'soft';
     const play = (name, more = {}) => this.play(name, { ...at, ...more, gain: at.gain * (more.gain ?? 1) });
@@ -197,7 +197,7 @@ export class Audio {
   /** The beds and the body's own sounds, once a frame. */
   ambient(world, now) {
     if (!this.ctx || !world?.player) return;
-    const me = world.player, s = world.sky, under = s.indoors || world.roofed(me.x, me.y);
+    const me = world.player, s = world.sky, under = world.roofed(me.x, me.y);
     this.bed('rain', s.rain * (under ? 0.12 : 0.34), under ? 900 : 12000);
     this.bed('wind', (under ? 0.03 : 0.1) * (1 + s.snow), under ? 300 : 900);
     this.bed('hum', under && world.lamps.some((l) => l.on && apart(l, me) < 5) ? 0.035 : 0, 900);

@@ -40,6 +40,8 @@ const WEATHER = 900;
 
 /** What each band wears. */
 const BANDS = { hostile: 'armband.red', others: 'armband.white', yellow: 'armband.yellow' };
+/** How far from its own people who live somewhere go to help each other (m). */
+const OWN_GROUND = 90;
 const LISTS = ['doors', 'lamps', 'things', 'stains'];
 
 export class Walk {
@@ -64,7 +66,6 @@ export class Walk {
     const w = (this.world = new World({ w: SPAN, h: SPAN, x: corner(from.x, land.w), y: corner(from.y, land.h), seed }));
     w.nextId = MADE;
     w.items.next = THINGS;
-    w.peace = ['player', 'others'];
     this.coming = [];
     w.load(this.source());
     w.ready();
@@ -256,7 +257,7 @@ export class Walk {
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(p);
     }
-    for (const g of groups.values()) for (let k = 0; k < g.length; k += 4) muster(this.world, g.slice(k, k + 4), { walks, garrison: !walks });
+    for (const g of groups.values()) for (let k = 0; k < g.length; k += 4) muster(this.world, g.slice(k, k + 4), { walks, helps: walks ? 0 : OWN_GROUND });
   }
 
   /** Someone met for the first time. Neither their post nor their looks hang on who comes by. */
@@ -264,7 +265,7 @@ export class Walk {
     const w = this.world;
     if (team === UNDEAD) return Object.assign(addUndead(w, { x: a, y: b, id, seed: this.land.seed }), { home: n });
     const rng = new Rng(hash(this.land.seed, 'who', id));
-    const p = addHostile(w, rng, { x: a, y: b, team, band: BANDS[team], room: n, kind: rng.weighted([['rifleman', 3], ['militia', 3], ['guard', 2], ['smg_rusher', 1], ['breacher', 0.7], ['marksman', 0.6]]), posture: rng.weighted([['guard', 3], ['free', 2]]) });
+    const p = addHostile(w, rng, { x: a, y: b, team, band: BANDS[team], kind: rng.weighted([['rifleman', 3], ['militia', 3], ['guard', 2], ['smg_rusher', 1], ['breacher', 0.7], ['marksman', 0.6]]), posture: rng.weighted([['guard', 3], ['free', 2]]) });
     p.id = id;
     p.home = n;
     return p;

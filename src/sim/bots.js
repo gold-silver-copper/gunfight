@@ -61,10 +61,11 @@ export function think(world) {
 const grenadeOf = (p) => (p.hands && spec(p.hands).kind === 'grenade' ? spec(p.hands) : null);
 const smoking = (p) => !!grenadeOf(p)?.smoke;
 /** Whether one person is against another: those of another band are, unless the two bands are at peace and this one bears that one no grudge. */
-export const against = (world, p, o) => o.team !== p.team && (!atPeace(world, p, o) || !!p.mind?.grudges?.has(o.id));
-const atPeace = (world, p, o) => !!world.peace && world.peace.includes(p.team) && world.peace.includes(o.team);
+export const against = (world, p, o) => o.team !== p.team && (!atPeace(p, o) || !!p.mind?.grudges?.has(o.id));
+const FRIENDS = new Set(['player', 'others']);
+const atPeace = (p, o) => FRIENDS.has(p.team) && FRIENDS.has(o.team);
 /** Whether someone unseen may be one they have nothing against. */
-const unsure = (world, p) => p.mind.foe?.id === null && !!world.peace?.includes(p.team);
+const unsure = (world, p) => p.mind.foe?.id === null && FRIENDS.has(p.team);
 const resent = (m, id) => (m.grudges ??= new Set()).add(id);
 
 const enemies = (world, p) => world.people.filter((o) => against(world, p, o) && o.state !== 'dead' && !o.surrendered);
@@ -94,7 +95,7 @@ function mind(world, p, m) {
   if (m.foe?.seen && m.order?.do === 'breach' && !m.order.set) m.order.do = 'assault';
   if (m.foe && restless(world, p, m)) return;
   if (m.order?.do === 'fall' && m.foe) return withdraw(world, p, m, m.order);
-  if (m.foe && (!armed || shaken || (pinned && m.plan !== 'peek') || p.task?.kind === 'treat')) return fallBack(world, p, m, pinned);
+  if (m.foe && (!armed || shaken || pinned || p.task?.kind === 'treat')) return fallBack(world, p, m, pinned);
   if (m.foe?.seen) return fight(world, p, m);
   if (m.order?.do === 'hold' && m.foe && apart(m.foe, p) > 25) return keepWatch(world, p, m);
   if (m.order?.do === 'search' && !m.order.done) return seek(world, p, m, m.order);
@@ -583,7 +584,7 @@ function hunt(world, p, m) {
   }
   if (!m.flank && m.flank !== false) {
     const goes = m.a.flank >= 0.55 || (m.a.flank > 0.25 && world.rng.chance(m.a.flank) && friends(world, p).some((o) => o.mind.foe && !o.mind.flank));
-    m.flank = goes && d > 7 ? { side: world.rng.chance(0.5) ? 1 : -1 } : false;
+    m.flank = goes && d > 7;
     if (m.flank) shout(world, p, 'flanking', null);
   }
   if (d < 1.5 || (age > 6 && d < 2.6)) {
@@ -921,7 +922,7 @@ const blockedDoors = (world, m) => world.doors.filter((d) => !d.gone && world.ti
 
 /** What has been shoved about that someone knows nothing of: not found in their way, nor seen from where they stand now. */
 function unknown(world, p, m) {
-  return (world.things ?? []).filter((t) => {
+  return world.things.filter((t) => {
     if (!t.moved || m.knows?.[t.id]) return false;
     const x = (t.x0 + t.x1) / 2 / RES, y = (t.y0 + t.y1) / 2 / RES;
     if (Math.hypot(x - p.x, y - p.y) > 10 || !world.clearLine(p.x, p.y, p.z + eyeHeight(p), x, y, (t.z1 - world.vox.ground) / RES + 0.1)) return true;
@@ -998,7 +999,7 @@ export function go(world, p, m, x, y, pace, shun = null) {
     const vault = use(p, 'legL') < 0.4 ? 60 : 5, { nav } = world;
     // What they know nothing of is not there.
     const news = unknown(world, p, m), route = (more) => nav.route(p.x, p.y, x, y, { most: FAR, vault, soft: news.length > 0 ? (a, b) => (nav.openBut(a, b, news) ? 0 : null) : null, ...more });
-    const moved = world.things?.filter((t) => t.moved) ?? [], shut = blockedDoors(world, m), round = shut.length > 0 ? (a, b) => (shut.some((q) => Math.hypot((a + 0.5) / CELL - q.x, (b + 0.5) / CELL - q.y) < 0.7) ? ROUND : 0) : null;
+    const moved = world.things.filter((t) => t.moved), shut = blockedDoors(world, m), round = shut.length > 0 ? (a, b) => (shut.some((q) => Math.hypot((a + 0.5) / CELL - q.x, (b + 0.5) / CELL - q.y) < 0.7) ? ROUND : 0) : null;
     // Out of sight if there is such a way, by any way if not, and at the last through what was put in it.
     m.path = (price && route({ price: round ? (a, b) => price(a, b) + round(a, b) : price, most: SLY })) || route({ price: round }) || (moved.length > 0 ? route({ price: round, soft: (a, b) => (nav.openBut(a, b, moved) ? THROUGH : null) }) : null);
     m.leg = 0;

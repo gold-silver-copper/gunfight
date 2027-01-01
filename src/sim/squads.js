@@ -20,10 +20,6 @@ const HELP_FROM = 60;
 const PRESSING = 3, COMING = 3, SENDING = 5;
 /** Whose squad it is. */
 const bandOf = (world, q) => world.person(q.of[0])?.team;
-/** Whether a squad is of those who hold the ground. */
-const holdsIt = (world, q) => (q.garrison === undefined ? bandOf(world, q) === (world.holder === undefined ? 'hostile' : world.holder) : q.garrison && !q.road);
-/** How far from its own (m) a garrison goes to help. */
-const OWN_GROUND = 90;
 /** The other squads of the same band. */
 const fellows = (world, q) => world.squads.filter((o) => o !== q && bandOf(world, o) === bandOf(world, q));
 /** A grenade opens a wall whose voxels hold no more than this (J), and a squad tries one this often (s). */
@@ -33,12 +29,12 @@ const WIDE = 14;
 
 /**
  * Makes a squad. It answers news within `reach` metres of where it stands, and
- * further off when it is sent, which one that `stays` never is.
+ * is sent to others of its band who are up to `helps` metres off.
  */
-export function muster(world, people, { reach = 40, walks = false, stays = false, garrison } = {}) {
+export function muster(world, people, { reach = 40, walks = false, helps = 0 } = {}) {
   if (people.length === 0) return;
   const home = { x: people.reduce((s, p) => s + p.x, 0) / people.length, y: people.reduce((s, p) => s + p.y, 0) / people.length };
-  world.squads.push({ id: world.nextId++, of: people.map((p) => p.id), began: people.length, home, reach, walks, stays, garrison, plan: 'calm', news: null, at: null, since: 0, turn: 0, up: people.length, where: home });
+  world.squads.push({ id: world.nextId++, of: people.map((p) => p.id), began: people.length, home, reach, walks, helps, plan: 'calm', news: null, at: null, since: 0, turn: 0, up: people.length, where: home });
 }
 
 /** Every squad's turn to decide, a few at a time. */
@@ -51,7 +47,7 @@ export function command(world) {
 
 /** The nearest squad with nothing to do, one that walks if there is one, goes to look about roughly where `at` is. */
 export function patrolTo(world, at) {
-  const [q] = world.squads.filter((s) => s.plan === 'calm' && s.up > 0 && !s.stays && holdsIt(world, s)).sort((a, b) => b.walks - a.walks || apart(a.where, at) - apart(b.where, at));
+  const [q] = world.squads.filter((s) => s.plan === 'calm' && s.up > 0 && s.helps > 0).sort((a, b) => b.walks - a.walks || apart(a.where, at) - apart(b.where, at));
   const spot = q && world.nav.near(at.x + world.rng.range(-WIDE, WIDE), at.y + world.rng.range(-WIDE, WIDE), 6);
   if (!spot) return;
   const up = q.of.map((id) => world.person(id)).filter((p) => p?.mind && p.state === 'up' && !p.surrendered);
@@ -60,20 +56,16 @@ export function patrolTo(world, at) {
   if (up.length > 0) Object.assign(up[0].mind, { goal: spot, home: spot, waitAt: 0, path: null });
 }
 
-/** Sends the nearest squad that knows where to go, when too few are on their way. */
+/** Of each band, sends the nearest squad that knows where to go, when too few are on their way. */
 function send(world) {
-  const now = world.time, all = world.squads.filter((q) => q.up > 0 && q.news && holdsIt(world, q));
-  if (all.length === 0) return;
-  // On the open land every band sees to its own.
-  for (const band of new Set(all.map((q) => (q.garrison === undefined ? null : bandOf(world, q))))) {
-    const knows = band === null ? all : all.filter((q) => bandOf(world, q) === band), sent = (world.sentBy ??= {});
-    if (now < (sent[band] ?? 0) + SENDING) continue;
-    const idle = knows.filter((q) => q.plan === 'hold');
-    if (knows.length - idle.length >= COMING) continue;
-    const [next] = idle.filter((q) => !q.stays && (band === null || apart(q.news, q.home) < OWN_GROUND)).sort((a, b) => apart(a.where, a.news) - apart(b.where, b.news));
+  const now = world.time, knows = world.squads.filter((q) => q.up > 0 && q.news && q.helps > 0);
+  for (const band of new Set(knows.map((q) => bandOf(world, q)))) {
+    const ours = knows.filter((q) => bandOf(world, q) === band), idle = ours.filter((q) => q.plan === 'hold');
+    if (now < (world.sentAt[band] ?? 0) + SENDING || ours.length - idle.length >= COMING) continue;
+    const [next] = idle.filter((q) => apart(q.news, q.home) < q.helps).sort((a, b) => apart(a.where, a.news) - apart(b.where, b.news));
     if (!next) continue;
-    next.reach = band === null ? Infinity : OWN_GROUND;
-    sent[band] = now;
+    next.reach = next.helps;
+    world.sentAt[band] = now;
   }
 }
 

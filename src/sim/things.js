@@ -20,7 +20,7 @@ const KG = Float64Array.from({ length: 128 }, (_, m) => (MATERIALS[m] ? MATERIAL
 export const thingById = (world, id) => world.things.find((t) => t.id === id);
 
 /** The thing at a place on the ground (m), or null. */
-export const thingAt = (world, x, y) => world.things?.find((t) => x * RES >= t.x0 && x * RES < t.x1 && y * RES >= t.y0 && y * RES < t.y1) ?? null;
+export const thingAt = (world, x, y) => world.things.find((t) => x * RES >= t.x0 && x * RES < t.x1 && y * RES >= t.y0 && y * RES < t.y1) ?? null;
 
 /** What there is of a thing now weighs so much (kg), most of it of one matter. */
 export function weigh(world, t) {

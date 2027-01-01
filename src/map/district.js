@@ -121,7 +121,6 @@ export function district({ seed, kit = 'operator', weather = null, others = true
   garrison(g, { rng, counts, minimum: 24 });
   patrol(g, rng, { squads: PATROLS, size: PATROL, team: 'hostile', band: g.band });
   if (others) {
-    world.peace = ['player', 'others'];
     const dice = new Rng(hash(seed, 'others'));
     g.others = { band: dice.pick(BANDS.slice(1).filter((b) => b !== g.band)), at: dice.range(45, 90), dice, came: false };
   }
@@ -164,10 +163,10 @@ function patrol(g, rng, { squads, size, team, band, from = null }) {
     const beat = [at, ...Array.from({ length: 3 }, () => rng.pick(round))].map((q) => [q.x, q.y]);
     const squad = Array.from({ length: size }, () => {
       const [x, y] = world.nav.near(at.x + rng.range(-2, 2), at.y + rng.range(-2, 2), 4) ?? [at.x, at.y];
-      return addHostile(world, rng, { x, y, kind: rng.weighted([['rifleman', 3], ['militia', 2], ['smg_rusher', 1.5]]), boost: 0.4, band, room: -1, beat, team });
+      return addHostile(world, rng, { x, y, kind: rng.weighted([['rifleman', 3], ['militia', 2], ['smg_rusher', 1.5]]), boost: 0.4, band, beat, team });
     });
     // One leads; the others go where that one goes.
     for (const p of squad.slice(1)) p.mind.beat = null;
-    muster(world, squad, { reach: 75, walks: true });
+    muster(world, squad, { reach: 75, walks: true, helps: team === 'hostile' ? Infinity : 0 });
   }
 }

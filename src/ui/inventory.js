@@ -221,7 +221,6 @@ export class Inventory {
     if (!to) return null;
     const place = JSON.parse(to.dataset.to);
     if (place.at === 'worn' && (!spec(g.item).slot || w.player.worn[spec(g.item).slot])) return { ok: false, why: 'It cannot be worn there now' };
-    if (place.at === 'floor' && spec(g.item).paper) return { ok: false, why: 'It stays inside your jacket' };
     return { ok: true, place };
   }
 

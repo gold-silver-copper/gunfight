@@ -478,7 +478,7 @@ export class Renderer {
       sky: [k * lerp(0.98, 0.84, low), k * lerp(1, 0.92, low), k * lerp(1.04, 1.14, low)],
       sun: d > 0.12 ? [sun * lerp(1, 1.35, low), sun * lerp(0.97, 0.94, low), sun * lerp(0.86, 0.5, low)] : [0, 0, 0],
       dir: [Math.cos(angle) * Math.cos(high), Math.sin(angle) * Math.cos(high), Math.sin(high)],
-      indoor: [0.98, 1, 1.03].map((c) => c * (s.indoors ? lerp(0.24, 0.6, d) : lerp(0.16, 0.74, d ** 0.7))),
+      indoor: [0.98, 1, 1.03].map((c) => c * lerp(0.16, 0.74, d ** 0.7)),
     };
   }
 
@@ -552,7 +552,7 @@ export class Renderer {
     gl.disable(gl.DEPTH_TEST);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.picture.tex);
-    const open = me && (world.roofed(me.x, me.y) || s.indoors) ? 0 : 1;
+    const open = me && world.roofed(me.x, me.y) ? 0 : 1;
     this.fill(this.final, {
       uPlace: [(left - ox) * px, (low - oy) * px, px], uGrade: [1.06, s.warmth, s.green, contrast ? 1.25 : 1], uAir: [open * s.rain, open * s.snow, 0, 0], uTime: time % 1000,
     });

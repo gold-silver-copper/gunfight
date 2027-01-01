@@ -246,7 +246,6 @@ const armour = ARMOUR_ROWS.trim().split('\n').map((line) => {
   const [id, name, slot, cls, kg, tier, tags, colour, extra = ''] = line.split('|');
   const item = { id, name, kind: 'armour', slot, armour: cls || null, kg: +kg, tier: +tier, tags: tags.split(','), cells: worn[slot], colour };
   if (extra === 'ears') item.ears = 0.6;
-  if (extra === 'visor') item.visor = true;
   if (extra.startsWith('plates:')) {
     const [n, size] = extra.slice(7).split(',');
     item.plates = +n;
@@ -304,11 +303,9 @@ const other = [
   { id: 'provision.cola', name: 'Can of cola', kind: 'food', eat: 0.06, drink: 0.2, uses: 1, kg: 0.35, cells: [1, 1], tier: 0, tags: ['civ'] },
   { id: 'provision.juice', name: 'Carton of juice', kind: 'food', eat: 0.1, drink: 0.3, uses: 2, kg: 1.0, cells: [1, 2], tier: 0, tags: ['civ'] },
   { id: 'salvage.battery', name: 'D-cell battery', kind: 'salvage', kg: 0.14, cells: [1, 1], tier: 0, tags: ['civ'] },
-  { id: 'salvage.phone.low', name: 'Phone, 10% charge', kind: 'phone', charge: 0.1, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
-  { id: 'salvage.phone.half', name: 'Phone, 50% charge', kind: 'phone', charge: 0.5, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
-  { id: 'salvage.phone.full', name: 'Phone, full charge', kind: 'phone', charge: 1, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
-  { id: 'furniture.stool', name: 'Wooden stool', kind: 'furniture', kg: 4, cells: [12, 12], tier: 0, tags: [] },
-  { id: 'furniture.bed', name: 'Single bed', kind: 'furniture', kg: 32, cells: [12, 12], tier: 0, tags: [] },
+  { id: 'salvage.phone.low', name: 'Phone, 10% charge', kind: 'phone', kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'salvage.phone.half', name: 'Phone, 50% charge', kind: 'phone', kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'salvage.phone.full', name: 'Phone, full charge', kind: 'phone', kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
 ];
 
 export const GEAR_ITEMS = [
