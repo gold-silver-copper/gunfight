@@ -19,7 +19,7 @@ import { vitals } from './health.js';
 import { ragdoll } from './ragdoll.js';
 import { hands } from './weapon.js';
 import { hear } from './hearing.js';
-import { sense } from './sight.js';
+import { sense, unlit } from './sight.js';
 import { think } from './bots.js';
 
 export const DT = 1 / 60;
@@ -380,7 +380,9 @@ export class World {
     // Long searches are shared out over steps, so a shout is not a stutter.
     this.searches = 2;
     this.smokes = this.smokes.filter((s) => this.time - s.born < s.life);
+    this.lit = unlit(this);
     think(this, DT);
+    this.lit = null;
     this.probe?.('minds');
     for (const p of this.people) hands(this, p, DT);
     for (const p of this.people) walk(this, p, DT);
@@ -424,7 +426,9 @@ export class World {
       this.sightVersion++;
     }
     this.probe?.('walking grid');
+    this.lit = unlit(this);
     sense(this, DT);
+    this.lit = null;
     this.probe?.('sight');
     hear(this);
     this.probe?.('hearing');

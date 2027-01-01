@@ -25,19 +25,23 @@ function dayAt(world, x, y) {
 /** Lamplight goes level at this height (m): so it is drawn, and so it finds people. */
 export const LAMPLIGHT = 1.95;
 
-/** What has been worked out of light and eyes this step, for as long as nothing in their way changes. */
+/**
+ * What has been worked out of light while all stand where they are: a world
+ * keeps one, `lit`, only while it thinks or looks, and otherwise none. It is
+ * begun anew when something in the way of light changes.
+ */
+export const unlit = (world) => ({ sight: world.sightVersion, at: new Map(), shows: new Map() });
 function litOf(world) {
-  const { lit } = world;
-  if (lit?.steps === world.steps && lit.sight === world.sightVersion) return lit;
-  return (world.lit = { steps: world.steps, sight: world.sightVersion, at: new Map(), shows: new Map() });
+  if (world.lit && world.lit.sight !== world.sightVersion) world.lit = unlit(world);
+  return world.lit;
 }
 
-/** How bright it is at a place, 0 dark to 1 a clear day. Asked by many of the same place in one step, it is worked out once. */
+/** How bright it is at a place, 0 dark to 1 a clear day. */
 export function lightAt(world, x, y) {
-  const lit = litOf(world), key = x * 65537 + y, had = lit.at.get(key);
+  const lit = litOf(world), key = x * 65537 + y, had = lit?.at.get(key);
   if (had !== undefined) return had;
   const l = measured(world, x, y);
-  lit.at.set(key, l);
+  lit?.at.set(key, l);
   return l;
 }
 
@@ -87,10 +91,10 @@ const givenAway = (world, p) => p.torch || world.time - p.firedAt < FLASH || inB
 export function showsFrom(world, p) {
   // By day this is all that is asked.
   if (dayAt(world, p.x, p.y) >= LIT) return Infinity;
-  const { shows } = litOf(world), had = shows.get(p.id);
-  if (had && had.x === p.x && had.y === p.y && had.torch === p.torch) return had.far;
+  const lit = litOf(world), had = lit?.shows.get(p);
+  if (had !== undefined) return had;
   const far = showsInDark(world, p);
-  shows.set(p.id, { x: p.x, y: p.y, torch: p.torch, far });
+  lit?.shows.set(p, far);
   return far;
 }
 
