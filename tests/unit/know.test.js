@@ -230,26 +230,26 @@ test('a look over yourself finds every wound, is broken off by firing or running
   assert.equal(bandage.uses, def('med.bandage').uses, 'bandage was used up');
 });
 
-test('nothing reaches the page\'s facts before it was learned', () => {
+test('nothing reaches the page\'s facts before it was learned', async () => {
   let out;
   const host = new Host((a) => { out = structuredClone(a); });
   host.practice = null;
-  const ask = (what, more = {}) => {
-    host.hear(structuredClone({ id: 1, ask: what, ...more }));
+  const ask = async (what, more = {}) => {
+    await host.hear(structuredClone({ id: 1, ask: what, ...more }));
     if (out.error) throw new Error(out.error);
     return out.out;
   };
-  const m = new Mirror(ask('begin', { kind: 'quick', options: { seed: 2, theme: 'home' } }));
+  const m = new Mirror(await ask('begin', { kind: 'quick', options: { seed: 2, theme: 'home' } }));
   for (const p of host.session.world.people) if (p !== host.session.me) p.mind = null;
-  const step = (intent = {}) => {
-    const { news } = ask('go', { intents: [{ ...idle(), aimX: m.me.x + 5, aimY: m.me.y, ...intent }] });
+  const step = async (intent = {}) => {
+    const { news } = await ask('go', { intents: [{ ...idle(), aimX: m.me.x + 5, aimY: m.me.y, ...intent }] });
     for (const n of news) m.take(n);
     return news;
   };
 
   // Before any check or look: nothing learned is sent.
   for (let k = 0; k < 40; k++) {
-    for (const n of step()) {
+    for (const n of await step()) {
       assert.equal(n.facts.checked, undefined);
       assert.equal(n.facts.inspected, undefined);
       assert.ok(!n.news.events.some((e) => e.kind === 'checked' || e.kind === 'inspected'));
@@ -259,33 +259,33 @@ test('nothing reaches the page\'s facts before it was learned', () => {
   // Mid-check: nothing yet; once finished: arrives on that step.
   let gotCheck = null;
   for (let k = 0; k < 25; k++) {
-    for (const n of step(k === 0 ? { act: { do: 'check' } } : {})) {
+    for (const n of await step(k === 0 ? { act: { do: 'check' } } : {})) {
       gotCheck ??= n.news.events.find((e) => e.kind === 'checked') ?? null;
     }
   }
   assert.equal(gotCheck, null, 'check arrived before finishing');
   for (let k = 0; k < 40 && !gotCheck; k++) {
-    for (const n of step()) gotCheck ??= n.news.events.find((e) => e.kind === 'checked') ?? null;
+    for (const n of await step()) gotCheck ??= n.news.events.find((e) => e.kind === 'checked') ?? null;
   }
   assert.ok(gotCheck, 'check never arrived');
 
   // Mid-inspect broken off by running: never arrives.
   let gotInspect = null;
   for (let k = 0; k < 30; k++) {
-    for (const n of step(k === 0 ? { act: { do: 'inspect' } } : {})) {
+    for (const n of await step(k === 0 ? { act: { do: 'inspect' } } : {})) {
       gotInspect ??= n.news.events.find((e) => e.kind === 'inspected') ?? null;
     }
   }
   assert.equal(gotInspect, null);
-  step({ pace: 'run', walkX: 1 });
+  await step({ pace: 'run', walkX: 1 });
   for (let k = 0; k < 140; k++) {
-    for (const n of step()) gotInspect ??= n.news.events.find((e) => e.kind === 'inspected') ?? null;
+    for (const n of await step()) gotInspect ??= n.news.events.find((e) => e.kind === 'inspected') ?? null;
   }
   assert.equal(gotInspect, null, 'broken inspect arrived');
 
   // Completed inspect arrives.
   for (let k = 0; k < 150 && !gotInspect; k++) {
-    for (const n of step(k === 0 ? { act: { do: 'inspect' } } : {})) {
+    for (const n of await step(k === 0 ? { act: { do: 'inspect' } } : {})) {
       gotInspect ??= n.news.events.find((e) => e.kind === 'inspected') ?? null;
     }
   }

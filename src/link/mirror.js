@@ -53,8 +53,7 @@ export class Mirror {
     w.pieces = merge(w.pieces, n.pieces);
     for (const key of n.fuel.gone) w.fuel.delete(key);
     for (const row of n.fuel.put) w.fuel.set(row.id, Object.assign(w.fuel.get(row.id) ?? {}, row));
-    this.takePeople(n.people);
-    this.takeItems(n.items);
+    this.takePeople(n.people, n.items);
     for (const row of n.thrown.put) if ('item' in row) row.item = w.items.get(row.item);
     w.thrown = merge(w.thrown, n.thrown);
     w.stores = w.stores.filter((i) => !n.stores.gone.includes(i.id)).concat(n.stores.put.map(({ id }) => w.items.get(id)));
@@ -70,10 +69,12 @@ export class Mirror {
     nav.follow();
   }
 
-  takePeople({ order, put: rows, parts, player, mine }) {
-    const w = this.world, were = new Map(w.people.map((p) => [p.id, p])), by = new Map(order.map((id) => [id, were.get(id) ?? stranger(id)]));
+  takePeople({ everyone, put: rows, parts, player, mine }, items) {
+    const w = this.world, were = new Map(w.people.map((p) => [p.id, p])), by = new Map(everyone.map((id) => [id, were.get(id) ?? stranger(id)]));
     w.people = [...by.values()];
     w.player = by.get(player) ?? null;
+    // Putting a thing somewhere moves the hands that had it, so what is told of them comes after.
+    this.takeItems(items);
     for (const row of rows) Object.assign(by.get(row.id), row);
     if (w.player) Object.assign(w.player, mine);
     w.people.forEach((p, n) => p.parts.forEach((c, k) => {

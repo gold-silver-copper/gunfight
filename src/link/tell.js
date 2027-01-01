@@ -140,7 +140,7 @@ export class Teller {
     }));
     const t = player?.task;
     return {
-      ...this.people.news(people), order: people.map((p) => p.id), parts, player: player?.id ?? null,
+      ...this.people.news(people), everyone: people.map((p) => p.id), parts, player: player?.id ?? null,
       mine: player && { ...Object.fromEntries(MINE.map((k) => [k, player[k]])), task: t && { kind: t.kind, key: t.key, t: t.t, time: t.time } },
     };
   }

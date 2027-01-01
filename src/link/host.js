@@ -10,16 +10,12 @@ import { split, unload } from '../sim/items.js';
 import { bindQuick } from '../sim/loadout.js';
 import { hidden } from '../sim/sight.js';
 import { LastFight } from './death.js';
-import { resumeLand, saveLand } from './land.js';
+import { Keeper } from './land.js';
 import { Teller } from './tell.js';
 
 const SESSIONS = { land: (o) => new Walk(o), quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o) };
 /** Steps of the fight played to nobody. */
 const REHEARSAL = 900;
-/** The land is kept every so often (steps), as nothing else ends there. */
-const KEEPS = 60 * 60;
-/** What is asked that the land is kept after at once. */
-const SAVES = new Set(['save', 'begin', 'another', 'sleep']);
 
 export class Host {
   /** `answer` is called with every answer and what of it may be handed over. */
@@ -27,55 +23,40 @@ export class Host {
     this.answer = answer;
     this.session = null;
     this.teller = null;
+    this.keeper = new Keeper();
     this.practice = this.rehearsal();
+    this.line = Promise.resolve();
   }
 
-  /** Does what is asked: { id, ask, ... }. Every asking has one answer. */
-  hear(message) {
-    if (this.busy) return this.busy.then(() => this.hear(message));
-    const { id, ask, ...rest } = message;
-    const answer = (out) => this.answer({ id, out }, handed(out));
-    const fail = (e) => this.answer({ id, error: e.message });
-    const later = (work) => { this.busy = work.then(answer).catch(fail).finally(() => { this.busy = null; }); };
-    try {
-      if (ask === 'resume') {
-        this.stamp = rest.stamp;
-        return void later(resumeLand(this.stamp).then((s) => this.take(s)));
-      }
-      const was = this.session?.over, out = ask === 'save' ? {} : this[ask](rest) ?? {}, s = this.session, died = !was && !!s?.over;
-      if (s?.kind === 'land' && (SAVES.has(ask) || died)) {
-        later(Promise.resolve(this.writing).then(() => {
-          if (ask === 'begin') this.stamp = rest.previous;
-          return saveLand(this, died);
-        }).then((save) => ({ ...out, save })));
-      } else {
-        if (ask === 'go' && s?.kind === 'land') this.keep(out);
-        answer(out);
-      }
-    } catch (e) {
-      fail(e);
-    }
+  /** Does what is asked, { id, ask, ... }, one thing after another. Every asking has one answer. */
+  hear({ id, ask, ...rest }) {
+    return (this.line = this.line.then(() => this[ask](rest)).then((out = {}) => this.answer({ id, out }, handed(out))).catch((e) => this.answer({ id, error: e.message })));
   }
 
-  /** Keeps the land now and then. The fight waits while it is packed, not while it is written; how that went is told with a later step. */
-  keep(out) {
-    const { over, world: w } = this.session;
-    if (this.wrote) out.save = this.wrote;
-    this.wrote = null;
-    if (over || w.sliding || this.writing || w.steps - this.savedAt < KEEPS) return;
-    this.writing = saveLand(this).then((save) => { this.wrote = save; }).finally(() => { this.writing = null; });
-  }
-
-  begin({ kind, options, look = null }) {
+  async begin({ kind, options, previous, look = null }) {
     const session = SESSIONS[kind](options);
     if (look) session.me.look = look;
-    return this.take(session);
+    const out = this.take(session);
+    if (kind !== 'land') return out;
+    await this.keeper.writing;
+    this.keeper.stamp = previous;
+    return this.kept(out);
   }
+
+  async resume({ stamp }) {
+    return this.take(await this.keeper.open(stamp));
+  }
+
+  /** An answer, once the land is kept as it is now. */
+  async kept(out = {}, death = false) {
+    return { ...out, save: await this.keeper.save(this.session, death) };
+  }
+
+  save() { return this.kept(); }
 
   take(session) {
     this.session?.end?.();
     this.session = session;
-    this.savedAt = session.world.steps;
     return this.arrive();
   }
 
@@ -97,8 +78,8 @@ export class Host {
 
   /** Plays a step for each intent, and tells of each. */
   go({ intents, watched }) {
-    const s = this.session, { world: w, me } = s;
-    return {
+    const s = this.session, { world: w, me, over } = s;
+    const out = {
       news: intents.map((intent) => {
         const began = performance.now();
         if (watched) lead(s);
@@ -113,6 +94,8 @@ export class Host {
         return { ...update, cost };
       }),
     };
+    if (s.kind !== 'land') return out;
+    return s.over && !over ? this.kept(out, true) : { ...out, save: this.keeper.now(s) };
   }
 
   /** An act with the things it names, or none if one is gone. */
@@ -133,12 +116,12 @@ export class Host {
     const why = this.session.awake();
     if (why) return { message: why };
     const message = this.session.sleep();
-    return { ...this.arrive(), message };
+    return this.kept({ ...this.arrive(), message }, this.session.over === 'dead');
   }
 
   another() {
     this.session.another();
-    return this.arrive();
+    return this.kept(this.arrive());
   }
 
   leave() {

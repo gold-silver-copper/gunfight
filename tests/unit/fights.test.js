@@ -80,8 +80,8 @@ test('when those near are gone the rest come, and those who stay do not stand fr
   w.sky.fog = 1;
   const three = (x) => [10, 14, 18].map((y) => addHostile(w, rng, { x, y, kind: 'rifleman', posture: 'guard' }));
   const far = three(80), stay = three(110);
-  muster(w, far);
-  muster(w, stay, { stays: true });
+  muster(w, far, { helps: Infinity });
+  muster(w, stay);
   const from = new Map([...far, ...stay].map((p) => [p, [p.x, p.y]])), most = new Map();
   for (let k = 0; k < 25 * 60; k++) {
     for (const p of [...far, ...stay]) if (!p.mind.foe?.seen) p.mind.foe = { id: me.id, x: me.x, y: me.y, vx: 0, vy: 0, at: w.time, seen: false, far: true };
@@ -169,7 +169,7 @@ test('a patrol sent someone\'s way goes there and has to find them', () => {
   w.sky.fog = 1;
   const me = w.add({ team: 'player', x: 20, y: 20, player: true });
   const squad = [16, 20, 24].map((y) => addHostile(w, rng, { x: 80, y, kind: 'rifleman', posture: 'guard' }));
-  muster(w, squad, { walks: true });
+  muster(w, squad, { walks: true, helps: Infinity });
   for (let k = 0; k < 30; k++) w.step();
   patrolTo(w, me);
   assert.ok(squad.every((p) => !p.mind.foe), 'told of someone');
@@ -184,7 +184,7 @@ test('all of a patrol sent off get going, whatever rounds they had', () => {
   w.sky.fog = 1;
   const me = w.add({ team: 'player', x: 15, y: 30, player: true });
   const beats = [[80, 5], [105, 55], [60, 55]], squad = [26, 30, 34].map((y) => addHostile(w, rng, { x: 85, y, kind: 'rifleman', beat: beats }));
-  muster(w, squad);
+  muster(w, squad, { helps: Infinity });
   for (let k = 0; k < 30; k++) w.step();
   patrolTo(w, me);
   for (let k = 0; k < 35 * 60; k++) w.step();
