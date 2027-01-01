@@ -4,7 +4,6 @@ import { Rng } from '../../src/core/rng.js';
 import { Mirror } from '../../src/link/mirror.js';
 import { Teller } from '../../src/link/tell.js';
 import { streetsOf } from '../../src/map/district.js';
-import { shut } from '../../src/land/matter.js';
 import { Marks, PATCH } from '../../src/render/marks.js';
 import { hang } from '../../src/sim/doors.js';
 import { put } from '../../src/sim/items.js';
@@ -12,6 +11,7 @@ import { MAT } from '../../src/sim/materials.js';
 import { burst, inReach } from '../../src/sim/matter.js';
 import { SHUT } from '../../src/sim/nav.js';
 import { launch } from '../../src/sim/rounds.js';
+import { tile as packed } from '../../src/sim/strips.js';
 import { shove } from '../../src/sim/things.js';
 import { World } from '../../src/sim/world.js';
 
@@ -34,7 +34,7 @@ function source() {
       if (!kept.has(key(r))) {
         const w = field(r.x, r.y, 32);
         lay(w);
-        kept.set(key(r), { vox: shut(w.vox), ground: w.ground, roof: w.roof });
+        kept.set(key(r), packed(w, r));
       }
       return kept.get(key(r));
     },
@@ -259,7 +259,7 @@ function memory(t, w, label) {
 
 test('straight and diagonal runs at six metres a second keep up with both axes', (t) => {
   const w = field(0, 0, 256), blank = field(0, 0, 32);
-  const tile = { vox: shut(blank.vox), ground: blank.ground, roof: blank.roof };
+  const tile = packed(blank, { x: 0, y: 0, w: 32, h: 32 });
   w.load({ read: () => tile, write() {} }); w.ready();
   const p = w.add({ x: 128, y: 128, player: true, team: 'player' });
   for (const diagonal of [false, true]) {
@@ -290,24 +290,8 @@ test('straight and diagonal runs at six metres a second keep up with both axes',
 });
 
 function districtTiles(district) {
-  const v = district.vox, cols = Math.floor(v.w / 32), rows = Math.floor(v.h / 32);
-  return Array.from({ length: cols * rows }, (_, k) => {
-    const x = k % cols * 128, y = Math.floor(k / cols) * 128;
-    const index = new Int32Array(128 * 128 * v.bz);
-    for (let z = 0; z < v.bz; z++) for (let j = 0; j < 128; j++) {
-      const at = v.brickAt(x, y + j, z);
-      index.set(v.index.subarray(at, at + 128), 128 * (j + z * 128));
-    }
-    const layer = (a) => {
-      const out = new Uint8Array(65536);
-      for (let j = 0; j < 256; j++) {
-        const at = v.fineAt(2 * x, 2 * y + j);
-        out.set(a.subarray(at, at + 256), j * 256);
-      }
-      return out;
-    };
-    return { vox: shut({ index, store: v.store }), ground: layer(district.ground), roof: layer(district.roof) };
-  });
+  const cols = Math.floor(district.w / 32), rows = Math.floor(district.h / 32);
+  return Array.from({ length: cols * rows }, (_, k) => packed(district, { x: k % cols * 32, y: Math.floor(k / cols) * 32, w: 32, h: 32 }));
 }
 
 test('cost of moving at a run over distinct districts', (t) => {

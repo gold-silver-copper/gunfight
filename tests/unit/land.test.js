@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layPlace, layTile } from '../../src/land/ground.js';
 import { TILE, planLand, within } from '../../src/land/plan.js';
-import { open, shut } from '../../src/land/matter.js';
 import { Sky } from '../../src/land/sky.js';
 import { MAT } from '../../src/sim/materials.js';
-import { CRACK, Voxels } from '../../src/sim/voxels.js';
+import { tile } from '../../src/sim/strips.js';
+import { CRACK } from '../../src/sim/voxels.js';
 import { World } from '../../src/sim/world.js';
 
 const meets = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -61,21 +61,16 @@ test('most of a land is empty: hardly a safe town, a few strongholds far from th
 /** Part of a land as one world, every tile of it laid. */
 function piece(land, x0, y0, x1, y1) {
   const laid = new Map(), of = (n) => { if (!laid.has(n)) laid.set(n, layPlace(land.places[n])); return laid.get(n); };
-  const w = new World({ w: x1 - x0, h: y1 - y0, seed: 1 }), all = [], times = [];
-  for (let y = y0; y < y1; y += TILE) for (let x = x0; x < x1; x += TILE) {
-    for (const p of within(land, { x, y, w: TILE, h: TILE }).places) of(p.n);
-    const began = performance.now(), t = layTile(land, { x, y, w: TILE, h: TILE }, of);
-    times.push(performance.now() - began);
-    all.push(t);
-    const v = open(t.vox), n = TILE * 4, a = (x - x0) * 4, b = (y - y0) * 4;
-    for (let i = 0; i < v.index.length; i++) {
-      const slot = v.index[i];
-      w.vox.brick(w.vox.brickAt(a + (i % n), b + (Math.floor(i / n) % n), Math.floor(i / (n * n))), slot, slot > 0 ? v.store.subarray(slot * 512, slot * 512 + 512) : null);
-    }
-    for (let c = 0; c < TILE * 8; c++) w.ground.set(t.ground.subarray(c * TILE * 8, (c + 1) * TILE * 8), (x - x0) * 8 + w.gw * ((y - y0) * 8 + c));
-    // No picture is made of it.
-    w.vox.dirty.clear();
-  }
+  const w = new World({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, seed: 1 }), all = [], times = [];
+  w.load({
+    read(r) {
+      for (const p of within(land, r).places) of(p.n);
+      const began = performance.now(), t = layTile(land, r, of);
+      times.push(performance.now() - began);
+      all.push(t);
+      return t;
+    },
+  });
   w.ready();
   return { w, all, laid, times };
 }
@@ -83,7 +78,7 @@ function piece(land, x0, y0, x1, y1) {
 test('from one town one walks to the next, over ground laid tile by tile', (t) => {
   const land = planLand(3), [a, b] = land.places, lo = (v) => Math.floor(v / TILE) * TILE, hi = (v) => Math.ceil(v / TILE) * TILE;
   const { w, all, laid, times } = piece(land, lo(a.x), lo(Math.min(a.y, b.y)), hi(b.x + b.w), hi(Math.max(a.y + a.h, b.y + b.h)));
-  const x0 = lo(a.x), y0 = lo(Math.min(a.y, b.y)), into = (p, q) => w.nav.near(p.x + q.x - x0, p.y + q.y - y0, 3);
+  const into = (p, q) => w.nav.near(p.x + q.x, p.y + q.y, 3);
   const spot = (n) => laid.get(n).rooms[0].open[0], from = into(laid.get(0), spot(0)), to = into(laid.get(1), spot(1));
   const reach = w.nav.flood(...from);
   assert.ok(w.nav.reached(reach, ...to), 'there is no way over');
@@ -93,7 +88,7 @@ test('from one town one walks to the next, over ground laid tile by tile', (t) =
     let wrong = 0;
     for (let k = 0; k < 40000; k++) {
       const x = (k * 7919) % v.nx, y = (k * 104729) % v.ny, z = k % v.nz;
-      if (v.raw(x, y, z) !== w.vox.raw(x + (p.x - x0) * 32, y + (p.y - y0) * 32, z)) wrong++;
+      if (v.raw(x, y, z) !== w.vox.raw(x + p.x * 32, y + p.y * 32, z)) wrong++;
     }
     assert.equal(wrong, 0);
     const ids = (k, list) => [all.flatMap((q) => q.extras.flatMap((e) => e[k].map((o) => o.id))).filter((id) => Math.floor(id / 1e6) === n + 1).sort((c, d) => c - d), list.map((o) => o.id).sort((c, d) => c - d)];
@@ -118,18 +113,19 @@ test('every kind of place can be laid, wherever it stands', (t) => {
 /** What is in every brick, whatever slot it is kept in. */
 const matter = (v) => Array.from(v.index, (i) => (i <= 0 ? i : [...v.store.subarray(i * 512, i * 512 + 512)].join()));
 
-test('bricks packed and opened are the same: empty, whole, cracked, alike, and freed', () => {
-  const v = new Voxels(2, 2, MAT.earth);
-  v.index.fill(0);
-  assert.deepEqual(matter(open(shut(v))), matter(v));
-  v.set(0, 0, 0, MAT.wood);
-  v.set(8, 0, 0, CRACK | MAT.wood);
-  v.set(16, 0, 0, CRACK | MAT.wood);
-  v.fill(0, 0, 0, 8, 8, 8, MAT.concrete);
+test('a tile packed and loaded is the same: empty, whole, cracked, alike, and freed', () => {
+  const w = new World({ w: TILE, h: TILE, seed: 1 }), all = { x: 0, y: 0, w: TILE, h: TILE }, v = w.vox, g = v.ground;
+  v.set(0, 0, g, MAT.wood);
+  v.set(8, 0, g, CRACK | MAT.wood);
+  v.set(16, 0, g, CRACK | MAT.wood);
+  v.fill(0, 0, g, 8, 8, g + 8, MAT.concrete);
   assert.ok(v.free.length > 0);
-  const back = open(shut(v));
-  assert.deepEqual(matter(back), matter(v));
-  assert.notEqual(back.index[1], back.index[2], 'two bricks that are alike share a slot to write in');
+  const t = tile(w, all), back = new World({ w: TILE, h: TILE, seed: 1 });
+  assert.equal(t.vox.store.length, 128, 'two bricks that are alike are kept once');
+  back.load({ read: () => t });
+  assert.deepEqual(matter(back.vox), matter(v));
+  back.vox.set(8, 0, g, MAT.brick);
+  assert.equal(back.vox.raw(16, 0, g), CRACK | MAT.wood, 'and written apart');
 });
 
 test('the sun goes round in a day, nights are dark, and a front takes half an hour to pass', () => {

@@ -8,8 +8,8 @@ import { makeGround } from '../map/ground.js';
 import { Lay } from '../map/lay.js';
 import { scatter, site } from '../map/sites.js';
 import { stock } from '../map/stock.js';
-import { shut } from './matter.js';
 import { GROUND } from '../sim/materials.js';
+import { tile as packed } from '../sim/strips.js';
 import { RES } from '../sim/voxels.js';
 import { World } from '../sim/world.js';
 import { TILE, within } from './plan.js';
@@ -95,7 +95,7 @@ function extras({ world: w, x, y, posts = [] }, tile) {
 
 /**
  * One tile as laid, before anybody has been there: { vox, ground, roof }, with
- * the bricks as `shut` packs them, and `extras`, a list for each place in it.
+ * the bricks as `strips.js` packs them, and `extras`, a list for each place in it.
  * An item's place is still its own ground's, to be moved on by `by`.
  * `laid(n)` gives place n as `layPlace` made it.
  */
@@ -111,5 +111,5 @@ export function layTile(land, tile, laid) {
   for (const o of [...w.things, ...w.items.list.values()]) o.id += base;
   const places = here.places.map((p) => laid(p.n)), out = [extras({ world: w, x: tile.x, y: tile.y }, tile), ...places.map((p) => extras(p, tile))];
   for (const p of places) set(w, tile, p);
-  return { vox: shut(w.vox), ground: w.ground, roof: w.roof, extras: out };
+  return { ...packed(w, { x: 0, y: 0, w: TILE, h: TILE }), extras: out };
 }

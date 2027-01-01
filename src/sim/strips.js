@@ -28,30 +28,55 @@ function surface(world, tile, x, y, rows, into) {
   }
 }
 
+/** Numbers the patterns given it from one, and those that are alike the same:
+ * the same few bricks recur all along a wall. The hash only narrows the
+ * search; every word is compared, cracks included. */
+function numbering({ store }) {
+  const words = new Uint32Array(store.buffer, store.byteOffset, store.byteLength / 4), known = new Map(), table = new Map(), first = [];
+  const number = (slot) => {
+    const start = slot * 128;
+    let key = 0;
+    for (let i = 0; i < 128; i++) key = Math.imul(key ^ words[start + i], 16777619);
+    for (; table.has(key); key++) {
+      const code = table.get(key), other = first[code - 1];
+      let i = 0;
+      while (i < 128 && words[start + i] === words[other + i]) i++;
+      if (i === 128) return code;
+    }
+    table.set(key, first.push(start));
+    return first.length;
+  };
+  return {
+    of(slot) {
+      if (!known.has(slot)) known.set(slot, number(slot));
+      return known.get(slot);
+    },
+    patterns() {
+      const out = new Uint32Array(first.length * 128);
+      first.forEach((start, i) => out.set(words.subarray(start, start + 128), i * 128));
+      return out;
+    },
+  };
+}
+
 /** Read the outgoing tile before reusing any of its slots. */
 function* keep(world, rect) {
   const { vox: v } = world, x = rect.x * 4, y = rect.y * 4;
   const tile = { ground: new Uint8Array(AREA * 4), roof: new Uint8Array(AREA * 4) };
   surface(world, tile, x, y, SIDE, false);
-  const runs = [], codes = new Map();
+  const runs = [], codes = numbering(v);
   for (let z = 0; z < v.bz; z++) {
     for (let j = 0; j < SIDE; j++) {
       const at = v.brickAt(x, y + j, z);
       for (let k = at; k < at + SIDE; k++) {
-        let code = v.index[k];
-        if (code > 0) {
-          if (!codes.has(code)) codes.set(code, codes.size + 1);
-          code = codes.get(code);
-        }
+        const slot = v.index[k], code = slot > 0 ? codes.of(slot) : slot;
         if (code === runs[runs.length - 1]) runs[runs.length - 2]++;
         else runs.push(1, code);
       }
     }
     if ((z + 1) % LAYERS === 0) yield;
   }
-  const bytes = new Uint8Array(codes.size * 512);
-  for (const [slot, code] of codes) bytes.set(v.store.subarray(slot * 512, slot * 512 + 512), (code - 1) * 512);
-  tile.vox = { index: Int32Array.from(runs), store: new Uint32Array(bytes.buffer) };
+  tile.vox = { index: Int32Array.from(runs), store: codes.patterns() };
   return tile;
 }
 
