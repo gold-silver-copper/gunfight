@@ -205,7 +205,7 @@ export class Pages {
   /** The ground, where the player is on it, and the ways out. */
   map(session) {
     const { chart } = session;
-    return h('main.sheet.wide', h('h1', chart ? chart.names[chart.here] : 'Map'), session.date ? h('p.quiet', session.date) : null, session.kind === 'land' ? landscape(session) : plan(session), chart ? roads(chart) : null,
+    return h('main.sheet.wide', h('h1', chart ? chart.names[chart.here] : session.date ?? 'Map'), session.kind === 'land' ? landscape(session) : plan(session), chart ? roads(chart) : null,
       chart ? this.item(`${session.hour}   Rest four hours`, () => this.app.waitHere(), { id: 'rest-here', off: !session.canRest, note: !session.canRest ? 'Not safe here' : session.bleeding ? 'You could bleed out' : 'Until trouble comes' }) : null,
       h('div.row', this.item('Back', () => this.app.resume(), { first: true, key: keyName(this.app.input.keys.map) })));
   }

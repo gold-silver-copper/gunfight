@@ -218,10 +218,14 @@ class App {
   async waitHere(how = 'waitHere') {
     const opening = await this.make(how === 'sleep' ? 'Asleep' : 'Resting', how);
     if (!opening) return;
-    this.take(new Mirror(opening));
-    if (this.session.over) this.pages.show('dead', this.session);
-    else this.play();
-    this.hud.note(opening.message.toUpperCase());
+    // Nothing came of it: all is as it was.
+    if (!opening.ground) this.play();
+    else {
+      this.take(new Mirror(opening));
+      if (this.session.over) this.pages.show('dead', this.session);
+      else this.play();
+    }
+    this.hud.note(opening.message.toUpperCase(), 6);
     this.saved(opening.save);
   }
 

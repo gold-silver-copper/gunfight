@@ -149,6 +149,8 @@ export class Host {
   }
 
   sleep() {
+    const why = this.session.awake();
+    if (why) return { message: why };
     const message = this.session.sleep();
     return { ...this.arrive(), message };
   }
