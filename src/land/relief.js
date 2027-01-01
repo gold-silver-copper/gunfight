@@ -12,7 +12,7 @@ export const CELL = 8;
 const SPRING = 620, WIDTH = [2.2, 7];
 
 /** Smooth noise about 0 to 1, in layers each twice as fine and half as strong. */
-function noise(seed, name, layers) {
+export function noise(seed, name, layers) {
   const key = hash(seed, name), at = (i, j, n) => {
     let h = Math.imul(key ^ Math.imul(i + 1013, 0x27d4eb2f) ^ Math.imul(j + 7919, 0x165667b1) ^ Math.imul(n + 1, 0xc2b2ae35), 0x85ebca6b);
     h = Math.imul(h ^ (h >>> 13), 0x2c1b3c6d);

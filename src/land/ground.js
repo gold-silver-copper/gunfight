@@ -15,6 +15,7 @@ import { RES } from '../sim/voxels.js';
 import { middle } from '../sim/things.js';
 import { World } from '../sim/world.js';
 import { TILE, passes, within } from './plan.js';
+import { harmOf, ruin } from './ruin.js';
 import { CELL as SQUARE } from './relief.js';
 
 /** Numbers for what lies in a place begin at its own; below the first of them are people's. */
@@ -45,16 +46,22 @@ export const crowd = (place) => [...Array(place.who?.size ?? 0).keys(), ...Array
 /** Lays a place out: { world, rooms, stands, x, y }, its world's corner being at (x, y) in the land, `stands` all in it that is no matter, and the posts people have there. Everything in it has the number it keeps for good. */
 export function layPlace(place) {
   const { world, rooms } = place.kind === 'town' ? townOf(place) : countryOf(place), base = (place.n + 1) * EACH;
+  if (place.ruin) ruin(world, place.seed, place.ruin);
   stock(world, new Rng(hash(place.seed, 'stock')));
   const shops = (place.who?.trades ?? []).map((trade, k) => counter(world, rooms, new Rng(hash(place.seed, 'shop', k)), trade, numberOf(place.n, k)));
   for (const list of [world.doors, world.lamps, world.things, [...world.items.list.values()]]) for (const o of list) o.id += base;
   // A town is seldom as big as its plot, and stands in the middle of it.
   const off = (size, own) => Math.round(((size - own) / 2) * BRICKS) / BRICKS;
-  const rng = new Rng(hash(place.seed, 'posts')), open = rng.shuffle(rooms.flatMap((r) => r.open)), who = crowd(place), posts = [...shops, ...open.slice(shops.length, who.length)];
+  const rng = new Rng(hash(place.seed, 'posts')), open = rng.shuffle(rooms.flatMap((r) => r.open)), who = crowd(place);
+  // The dead are where it went worst.
+  if (place.ruin) { const harm = harmOf(place.seed); open.sort((a, b) => (harm(b) > WORST) - (harm(a) > WORST)); }
+  const posts = [...shops, ...open.slice(shops.length, who.length)];
   const at = { x: place.x + off(place.w, world.w), y: place.y + off(place.h, world.h) };
   return { world, rooms, stands: standing(world, at, posts.map((q, k) => ({ x: q.x, y: q.y, n: place.n, k: who[k] }))), ...at };
 }
 
+/** From how much harm on the dead gather. */
+const WORST = 0.5;
 /** How much room a counter needs about it (m), and how far behind its middle whoever keeps it stands. */
 const ROOM = [1.4, 1.2], BEHIND = 0.75;
 

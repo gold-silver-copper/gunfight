@@ -8,6 +8,7 @@ import { THEMES } from '../data/themes.js';
 import { LIVES } from '../map/district.js';
 import { Heap } from '../sim/nav.js';
 import { CELL, relief, rounded, spread } from './relief.js';
+import { RUINS } from './ruin.js';
 
 /** Ground comes and goes by squares of so many metres. */
 export const TILE = 32;
@@ -303,6 +304,8 @@ const ALONE = 60;
 /** So many of the dead at most are no crowd. */
 const FEW = 8;
 
+/** How many of the towns nobody lives in are in ruins. */
+const RUINED = 0.5;
 /** How many of the dead are in a town nobody holds, in one where somebody hides, and in the country, where so many places have any. */
 const DEAD = { town: [24, 46], village: [9, 20], hamlet: [2, 8] }, DEAD_BY = [4, 12], DEAD_OUT = [1, 5], HAUNTED = 0.4;
 
@@ -323,6 +326,8 @@ function people({ seed, places }) {
     if (p.kind === 'town') continue;
     if (p.kind === 'roadblock') { if (rng.chance(BLOCKS)) live(p, gang(), BLOCKS_OF); } else if (rng.chance(LONE)) live(p, rng.chance(0.06) ? 'others' : gang(), LONE_OF);
   }
+  // Where nobody is left to mend it, a place goes to ruin, and the dead are thick in it.
+  for (const p of places) if (p.kind === 'town' && !p.who && rng.chance(RUINED)) p.ruin = rng.pick(RUINS);
   for (const p of places) p.dead = p.kind === 'town' ? (!p.who ? rng.int(...DEAD[p.size]) : p.who.size < SAFE_OF[0] ? rng.int(...DEAD_BY) : 0) : !p.who && rng.chance(HAUNTED) ? rng.int(...DEAD_OUT) : 0;
 }
 

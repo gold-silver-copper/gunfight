@@ -42,6 +42,8 @@ function arrow(x, { face }, left, top) {
 
 const COLOURS = { town: '#a9aca0', woods: '#3f5a38', open: '#75834f', farmhouse: '#a5825c', marsh: '#5d4e3e', roadblock: '#c98a3a' };
 
+const RUINED = { burnt: '#77706a', overgrown: '#8b9a7c' };
+
 /** How the land lies, under all that stands on it: dark where it is low, green where it is wooded. */
 function relief(c, { h, lie }, K) {
   const x = c.getContext('2d'), img = x.createImageData(c.width, c.height), to = (v, most) => Math.min(most - 1, Math.floor(v / CELL));
@@ -66,7 +68,7 @@ export function landscape({ options, me }) {
   for (const s of land.ways) stroke(s, GROUND_COLOURS[GROUND[s.ground]][s.ground === 'asphalt' ? 1 : 2]);
   x.font = `600 ${land.places[0].w * K > 150 ? 20 : 15}px sans-serif`; x.textAlign = 'center';
   for (const p of land.places) if (p.kind === 'town') {
-    box({ x: p.x + 8, y: p.y + 14, w: p.w - 16, h: p.h - 28 }, COLOURS.town);
+    box({ x: p.x + 8, y: p.y + 14, w: p.w - 16, h: p.h - 28 }, RUINED[p.ruin] ?? COLOURS.town);
     x.fillStyle = '#14181a'; x.fillText(p.name, (p.x + p.w / 2) * K, (land.h - p.y - p.h / 2) * K + (p.who?.trades ? 0 : 7));
     if (p.who?.trades) { x.fillStyle = '#7a4a10'; x.fillText('TRADE', (p.x + p.w / 2) * K, (land.h - p.y - p.h / 2) * K + 18); }
   }
