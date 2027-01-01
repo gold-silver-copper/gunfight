@@ -34,6 +34,8 @@ const FEEDING = new Set(['reload', 'shells', 'load']);
 const TURNS = 13, TURN = 2.2;
 /** Within so far (m, along both sides) someone is looked at every time. */
 const NIGH = 26;
+/** How long the gun stays on where someone was last seen (s). */
+const WAITS = 4;
 /** Fear from which someone in the dark puts their torch out. */
 const SHOT_AT = 0.4;
 
@@ -364,7 +366,7 @@ function fight(world, p, m) {
   torch(world, p, m, true);
   const i = p.intent;
   // Nobody drilled stands in the open with an empty gun, if there is anything to be behind.
-  if (m.a.drilled && FEEDING.has(p.task?.kind) && d > 4) {
+  if (m.a.shelters && FEEDING.has(p.task?.kind) && d > 4) {
     const spot = coverSpot(world, p, m, true);
     if (spot) {
       if (apart(spot, p) > 0.4) go(world, p, m, spot.x, spot.y, 'run');
@@ -539,6 +541,12 @@ function hunt(world, p, m) {
   torch(world, p, m, m.posture !== 'ambush');
   if (m.order?.do === 'breach' && breach(world, p, m, m.order)) return;
   if (throwAt(world, p, m, d, age)) return;
+  // Whoever was there a moment ago comes out again: the gun stays on the place, and they come to it.
+  if (m.a.waits && f.lostX !== undefined && age < WAITS + (p.id % 3) && d > 4 && m.order?.do !== 'flank') {
+    i.stance = 'crouch';
+    suppress(world, p, m, d);
+    return;
+  }
   if (m.order && d > 1.6 && obey(world, p, m, m.order, d)) return;
   // Suppress what was seen a moment ago, through what a round will pass.
   if (f.lostX !== undefined && age < 2.5 && suppress(world, p, m, d)) return;
@@ -616,7 +624,7 @@ function obey(world, p, m, o, d) {
       return true;
     case 'assault':
       // One half goes while the other keeps heads down, and the other way about.
-      if (m.a.drilled && d > TURNS && (Math.floor(world.time / TURN) + p.id) % 2 === 0) {
+      if (m.a.bounds && d > TURNS && (Math.floor(world.time / TURN) + p.id) % 2 === 0) {
         i.stance = 'crouch';
         suppress(world, p, m, d, 3);
         return true;
@@ -876,7 +884,7 @@ function idleAbout(world, p, m) {
 function torch(world, p, m, wants) {
   if (world.steps % 12 >= EVERY) return;
   const dark = lightAt(world, p.x, p.y) < 0.1;
-  const drawsFire = m.a.drilled && p.suppressed > SHOT_AT && !m.foe?.seen;
+  const drawsFire = m.a.darkens && p.suppressed > SHOT_AT && !m.foe?.seen;
   const on = wants && dark && !drawsFire && m.posture !== 'ambush';
   if (on !== p.torch) p.torch = on;
 }

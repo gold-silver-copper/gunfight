@@ -10,7 +10,7 @@ import { muster } from '../src/sim/squads.js';
 import { sendAfter } from '../src/sim/bots.js';
 
 const [what = 'drilled', seeds = '1,2,3,4,5,6,7,8', light = 'sun'] = process.argv.slice(2);
-const TEAMS = ['hostile', 'yellow'], EACH = 12, MOST = 240;
+const TEAMS = ['hostile', 'yellow'], EACH = 8, MOST = 150;
 const KINDS = ['rifleman', 'rifleman', 'guard', 'smg_rusher', 'rifleman', 'breacher', 'guard', 'rifleman', 'marksman', 'rifleman', 'smg_rusher', 'heavy'];
 const PLACES = [['market', 'home', 'office'], ['home', 'compound', 'home'], ['office', 'market', 'warehouse']];
 let won = 0, lost = 0, even = 0;
