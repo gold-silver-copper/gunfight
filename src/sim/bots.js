@@ -29,7 +29,7 @@ const THROUGH = 40;
 /** One with a shotgun who sees someone within so far (m) racks it first, which takes so long (s). */
 const RACKED = 14, RACKING = 0.35;
 /** Fear from which someone keeps their head down and no longer fires back: one near miss is not enough, a stream of them is. */
-const PINNED = 9;
+const PINNED = 0;
 /** How far cover may be from someone in a fight (m), and how poor the aim still is of one who has hardly fired. */
 const STEPS = 3.5, FIRED = 0.6;
 /** Within so far (m, along both sides) someone is looked at every time. */

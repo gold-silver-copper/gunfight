@@ -21,9 +21,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ["grit=0", "grit=0.6", "grit=1", "grit=1.4", "grit=1.8", "grit=2.3", "reaches=1.8", "reaches=2.5", "shakes=0.3", "shakes=2", "nerves=0.3", "nerves=2", "hides=-0.8", "hides=0.2", "dash=6", "cover=1", "cover=0.3", "squad=8", "suppress=0.9", "flank=0.9"]
+        what: ["grit=1.8"]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
-      - run: for light in sun night; do node tools/duel.mjs '${{ matrix.what }}' $(seq -s, 301 360) $light; done
+      - run: for light in sun night; do node tools/duel.mjs '${{ matrix.what }}' $(seq -s, 401 480) $light; done
