@@ -174,6 +174,11 @@ export class Teller {
       }
       out.push(more);
     });
+    // Who has left is forgotten, as the page forgets them: should they come back, all of them is told again.
+    if (this.people.size > people.length) {
+      const here = new Set(people);
+      for (const p of this.people.keys()) if (!here.has(p)) this.people.delete(p);
+    }
     return { out, parts, player: player?.id };
   }
 

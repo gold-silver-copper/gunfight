@@ -96,6 +96,11 @@ for (const seed of seeds.split(',').map(Number)) {
       const took = news[0].cost;
       page.take(news[0]);
       said ??= (stage = 'the whole step', bad({ people: w.people, rounds: w.rounds, pieces: w.pieces, doors: w.doors.map(({ cells, ...q }) => q) }, 'world'));
+      // What the page knows of everyone is what there is to know.
+      if (k % 20 === 0) for (const [n, p] of w.people.entries()) {
+        const q = page.world.people[n];
+        for (const key of ['x', 'y', 'z', 'face', 'state', 'crouch', 'team', 'vis']) if (q?.[key] !== p[key]) said ??= (stage = 'telling the page', `of ${p.id} the page has ${key} = ${q?.[key]}, not ${p[key]}`);
+      }
       if (said) { console.log(`seed ${seed} at ${(k / 60).toFixed(1)} s, after ${stage}: NOT A NUMBER: ${said}\n   events ${[...new Set(w.events.map((e) => `${e.kind}${e.by ? ` by ${e.by}` : ''}`))].join(', ')}`); wrong++; break; }
       steps.push(took);
       people.push(w.people.length);
