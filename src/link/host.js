@@ -112,7 +112,7 @@ export class Host {
     for (const intent of intents) {
       const w = s.world, me = s.me, began = performance.now();
       if (watched) lead(s);
-      else if (intent && me.state !== 'dead') me.intent = { ...intent, act: this.resolved(intent.act) };
+      else if (intent && me.state !== 'dead') me.intent = { ...sound(intent, me), act: this.resolved(intent.act) };
       s.step();
       if (s.world.steps % 30 === 0) bindQuick(s.world, s.me);
       const replay = s.world === w && this.fight?.record(w);
@@ -182,6 +182,13 @@ export class Host {
     while (this.practice && performance.now() < until) if (this.practice.next().done) this.practice = null;
     return this.practice !== null;
   }
+}
+
+/** An intent of numbers only: what is none would spread to all it touches. */
+function sound(intent, me) {
+  const out = { ...intent }, or = { walkX: 0, walkY: 0, lean: 0, aimX: me.aimX, aimY: me.aimY, aimZ: null };
+  for (const k of Object.keys(or)) if (!Number.isFinite(out[k])) out[k] = or[k];
+  return out;
 }
 
 /** The buffers in an answer that are its own, to hand over and not copy. */
