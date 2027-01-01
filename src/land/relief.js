@@ -41,12 +41,13 @@ function shares(values) {
 }
 
 /**
- * { cols, rows, high, damp, wood, steep, wet, streams }: a number from 0 to 1
- * for each square but `wet`, which is 1 where a stream runs. A stream is
+ * { cols, rows, high, damp, wood, steep, risk, wet, streams }: a number from 0
+ * to 1 for each square but `wet`, which is 1 where a stream runs. `risk` is how
+ * bad a part of the country is: whole regions are quiet, and others are not. A stream is
  * { line, wide }, from its spring to where it joins another or leaves the land.
  */
 export function relief(seed, w, h) {
-  const cols = w / CELL, rows = h / CELL, size = cols * rows, hills = noise(seed, 'hills', 4), folds = noise(seed, 'folds', 2), rain = noise(seed, 'rain', 3), growth = noise(seed, 'growth', 3), rough = noise(seed, 'rough', 2);
+  const cols = w / CELL, rows = h / CELL, size = cols * rows, hills = noise(seed, 'hills', 4), folds = noise(seed, 'folds', 2), rain = noise(seed, 'rain', 3), growth = noise(seed, 'growth', 3), rough = noise(seed, 'rough', 2), trouble = noise(seed, 'trouble', 2);
   const lean = (hash(seed, 'lean') / 2 ** 32) * Math.PI * 2, height = new Float32Array(size), each = (f) => { for (let i = 0; i < size; i++) f(i, i % cols, Math.floor(i / cols)); };
   each((i, x, y) => {
     // It falls away to one side, so that the streams have somewhere to go.
@@ -82,13 +83,14 @@ export function relief(seed, w, h) {
     else { const q = line.at(-1); line.push({ x: q.x < CELL ? 0 : q.x > w - CELL ? w : q.x, y: q.y < CELL ? 0 : q.y > h - CELL ? h : q.y }); }
     if (line.length > 3) streams.push({ line: rounded(line), wide: WIDTH[0] + (WIDTH[1] - WIDTH[0]) * Math.sqrt(sum / line.length / most) });
   });
-  const near = spread(wet, cols, 10), steep = new Float32Array(size), damp = new Float32Array(size), wood = new Float32Array(size);
+  const near = spread(wet, cols, 10), steep = new Float32Array(size), damp = new Float32Array(size), wood = new Float32Array(size), risk = new Float32Array(size);
   each((i, x, y) => {
     steep[i] = Math.hypot(height[Math.min(size - 1, i + 1)] - height[Math.max(0, i - 1)], height[Math.min(size - 1, i + cols)] - height[Math.max(0, i - cols)]);
     damp[i] = 0.5 * rain(x / 50, y / 50) + 0.5 * (1 - near[i] / 10) - 0.5 * height[i] + 0.3 * (level[i] - height[i] > 0.01);
     wood[i] = growth(x / 20, y / 20) + 0.15 * height[i];
+    risk[i] = trouble(x / 75, y / 75);
   });
-  return { cols, rows, high: shares(height), damp: shares(damp), wood: shares(wood), steep: shares(steep), wet, streams };
+  return { cols, rows, high: shares(height), damp: shares(damp), wood: shares(wood), steep: shares(steep), risk: shares(risk), wet, streams };
 }
 
 /** How many squares each is from the nearest that is marked, up to `most`. */

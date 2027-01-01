@@ -47,7 +47,7 @@ export const crowd = (place) => [...Array(place.who?.size ?? 0).keys(), ...Array
 export function layPlace(place) {
   const { world, rooms } = place.kind === 'town' ? townOf(place) : countryOf(place), base = (place.n + 1) * EACH;
   if (place.ruin) ruin(world, place.seed, place.ruin);
-  stock(world, new Rng(hash(place.seed, 'stock')));
+  stock(world, new Rng(hash(place.seed, 'stock')), place.risk);
   const shops = (place.who?.trades ?? []).map((trade, k) => counter(world, rooms, new Rng(hash(place.seed, 'shop', k)), trade, numberOf(place.n, k)));
   for (const list of [world.doors, world.lamps, world.things, [...world.items.list.values()]]) for (const o of list) o.id += base;
   // A town is seldom as big as its plot, and stands in the middle of it.
