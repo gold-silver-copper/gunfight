@@ -53,6 +53,7 @@ test('most of a land is empty: hardly a safe town, a few strongholds far from th
     assert.ok(lived.length < places.length / 3);
     const home = places[start], near = Math.min(...lived.map((p) => Math.hypot(p.x + p.w / 2 - home.x - home.w / 2, p.y + p.h / 2 - home.y - home.h / 2)));
     assert.ok(!home.who && near > 50, `${seed}: somebody ${near.toFixed(0)} m off`);
+    for (const p of places) if (p !== home && (p.who || p.dead > 0)) assert.ok(Math.hypot(Math.max(0, p.x - home.x - home.w, home.x - p.x - p.w), Math.max(0, p.y - home.y - home.h, home.y - p.y - p.h)) > 45, `${seed}: the dead or the living are next to where one sets out`);
     all.push(lived.reduce((n, p) => n + p.who.size, 0));
     dead.push(places.reduce((n, p) => n + p.dead, 0));
     assert.equal(home.dead, 0);

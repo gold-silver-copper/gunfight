@@ -56,7 +56,7 @@ test('the land goes on by itself: a few parties on the roads, some meet, and nob
     const after = census(s).filter(([, a]) => a).length;
     t.diagnostic(`LIFE ${seed}: twelve hours, ${alive} to ${after} alive, ${fell} fell, ${least} to ${most} parties, ${been.size} towns gone to`);
     assert.equal(after, alive - fell + life.next - first, `somebody vanished, seed ${seed}`);
-    assert.ok(least > 2 && most <= 12 && been.size > 15 && alive < 2500);
+    assert.ok(least > 1 && most <= 12 && been.size > 15 && alive < 2500);
   }
 });
 

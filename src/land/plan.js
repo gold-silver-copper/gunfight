@@ -298,8 +298,10 @@ const SAFE = 2, SAFE_OF = [4, 6], STRONG = 3, STRONG_OF = [10, 16];
 const TRADES_IN = [['food', 'doctor'], ['arms', 'food']];
 /** How likely some others are to be lived in, and by how many. */
 const SQUATS = 0.25, SQUATS_OF = [2, 3], LONE = 0.08, LONE_OF = [1, 3], BLOCKS = 0.3, BLOCKS_OF = [2, 4];
-/** How far from anybody's door one sets out (m). */
-const ALONE = 110;
+/** How far from where anybody is one sets out, edge to edge (m). */
+const ALONE = 60;
+/** So many of the dead at most are no crowd. */
+const FEW = 8;
 
 /** How many of the dead are in a town nobody holds, in one where somebody hides, and in the country, where so many places have any. */
 const DEAD = { town: [24, 46], village: [9, 20], hamlet: [2, 8] }, DEAD_BY = [4, 12], DEAD_OUT = [1, 5], HAUNTED = 0.4;
@@ -324,11 +326,15 @@ function people({ seed, places }) {
   for (const p of places) p.dead = p.kind === 'town' ? (!p.who ? rng.int(...DEAD[p.size]) : p.who.size < SAFE_OF[0] ? rng.int(...DEAD_BY) : 0) : !p.who && rng.chance(HAUNTED) ? rng.int(...DEAD_OUT) : 0;
 }
 
-/** Where one sets out: somewhere to shelter, with nobody near. */
+/** How far apart two rectangles are (m). */
+const gap = (a, b) => Math.hypot(Math.max(0, a.x - b.x - b.w, b.x - a.x - a.w), Math.max(0, a.y - b.y - b.h, b.y - a.y - a.h));
+
+/** Where one sets out: somewhere to shelter, far from the living and from any crowd of the dead. The few dead that were near have gone. */
 function start({ seed, places }) {
-  const lived = places.filter((p) => p.who || p.dead > 8), far = (p) => Math.min(...lived.map((q) => Math.hypot(middle(q).x - middle(p).x, middle(q).y - middle(p).y)));
-  const all = places.filter((p) => p.kind === 'farmhouse' && !p.who && !p.dead), fit = all.filter((p) => far(p) > ALONE);
-  return (fit.length > 0 ? new Rng(hash(seed, 'start')).pick(fit) : all.reduce((a, b) => (far(b) > far(a) ? b : a))).n;
+  const taken = places.filter((p) => p.who || p.dead > FEW), farms = places.filter((p) => p.kind === 'farmhouse' && !p.who), far = new Map(farms.map((p) => [p, Math.min(...taken.map((q) => gap(p, q)))]));
+  const fit = farms.filter((p) => far.get(p) > ALONE), home = fit.length > 0 ? new Rng(hash(seed, 'start')).pick(fit) : farms.reduce((a, b) => (far.get(b) > far.get(a) ? b : a));
+  for (const p of places) if (!p.who && p.dead <= FEW && gap(p, home) <= ALONE) p.dead = 0;
+  return home.n;
 }
 
 /** What of the land lies in a tile. */
