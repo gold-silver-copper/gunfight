@@ -19,6 +19,8 @@ export const TRADES = {
 const ASKS = 1.5;
 /** From how near its counter one still minds it (m). */
 const MINDS = 3.5;
+/** How long one who has been told that it is theft may go on with it (s). */
+const SURE = 6;
 
 /** What one of a kind is worth, whole and clean. A day's food is about thirty. */
 const WORTH = {
@@ -62,6 +64,12 @@ export function dealer(world, person, shop) {
   return p && p.state === 'up' && !p.surrendered && !p.mind?.grudges?.has(person.id) ? p : null;
 }
 
+/** Whether whoever keeps a counter is at it. */
+export function minded(world, shop) {
+  const p = world.person(shop.keeper);
+  return !!p && apart(p, shop.place) < MINDS;
+}
+
 /** Moves a thing as `move` does. Over a counter it is bought or sold. */
 export function deal(world, person, item, to) {
   const from = shopOf(item), into = shopOf(to.in ?? to.item), shop = from ?? into, keeper = shop && from !== into ? dealer(world, person, shop) : null;
@@ -70,8 +78,16 @@ export function deal(world, person, item, to) {
   if (from && into) return refuse('one counter at a time');
   if (hands && hands !== item && spec(hands).kind === 'gun') return refuse('put your gun away first');
   if (from && to.at === 'on' && spec(item).kind === 'ammo') return refuse('buy it first');
-  const price = () => (from ? asked(items, item) : given(items, into, item)), was = price(), minded = apart(keeper, shop.place) < MINDS;
-  if (from && was > has && minded) return refuse(`that is ${was}, and you are owed ${has}`);
+  const price = () => (from ? asked(items, item) : given(items, into, item)), was = price();
+  if (into && !minded(world, shop)) return refuse('nobody is at the counter');
+  if (from && was > has) {
+    if (minded(world, shop)) return refuse(`that is ${was}, and you are owed ${has}`);
+    // Nobody steals by mistake.
+    if (!(world.time < shop.sure)) {
+      shop.sure = world.time + SURE;
+      return refuse('not paid for. again, to steal it');
+    }
+  }
   const r = move(world, person, item, to);
   if (!r.ok) return r;
   // A heap may have gone over in part.

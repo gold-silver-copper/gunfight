@@ -105,8 +105,11 @@ test('whoever robs or hurts one of them has all of the town against them, for go
       me.torch = true;
       Object.assign(keeper, spot, { face: Math.atan2(me.y - spot.y, me.x - spot.x) });
       for (const p of people()) if (p !== keeper) Object.assign(p, spot, { face: keeper.face });
-      const i = w.items.inGrid(shop)[0], r = deal(w, me, i, { at: 'any' });
-      assert.ok(r.ok, r.why);
+      const i = w.items.inGrid(shop)[0], take = () => deal(w, me, i, { at: 'any' });
+      assert.match(take().why, /steal/);
+      assert.ok(people().every((p) => !against(w, p, me)), 'blamed for a look');
+      assert.match(deal(w, me, have(w, me, 'med.bandage'), { at: 'on', item: shop }).why, /nobody/);
+      assert.ok(take().ok);
     }
     assert.ok(people().every((p) => against(w, p, me)), wrong);
     assert.equal(dealer(w, me, shop), null);
@@ -130,4 +133,29 @@ test('goods come each day and stay few, and none where the trader is dead', () =
   w.time = shop.due;
   s.supply();
   assert.equal(ids(), last);
+});
+
+test('one who comes to the counter with a gun in hand is told to put it away, and not shot', () => {
+  const { s, w, me, keeper } = at('food'), said = new Set();
+  w.sky = { ...w.sky, daylight: 1 };
+  hold(w, me, w.items.make('gun.maple_m4'));
+  for (let k = 0; k < 20 * 60; k++) {
+    Object.assign(me.intent, { aimX: keeper.x, aimY: keeper.y });
+    s.step();
+    for (const e of w.events) if (e.kind === 'shout') said.add(e.what);
+  }
+  assert.ok(said.has('shop'), 'told nothing');
+  assert.equal(me.hp, 100);
+  assert.ok(!against(w, keeper, me));
+});
+
+test('a trader stays at the counter whatever is heard, and is back at it after a fright', () => {
+  const { s, w, me, shop, keeper } = at('food');
+  for (let k = 0; k < 40 * 60; k++) {
+    Object.assign(me, { hp: 100, wounds: [], state: 'up' });
+    if (k % 600 === 60) w.emit({ kind: 'shot', x: me.x - 12, y: me.y - 9, z: 1.4, dx: -1, dy: 0, by: me.id, db: 160 });
+    s.step();
+    if (k % 60 === 0) assert.ok(Math.hypot(keeper.x - shop.place.x, keeper.y - shop.place.y) < 3.5, `gone ${Math.hypot(keeper.x - shop.place.x, keeper.y - shop.place.y).toFixed(1)} m after ${k / 60} s`);
+  }
+  assert.ok(s.shop === shop);
 });

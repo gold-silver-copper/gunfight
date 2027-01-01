@@ -12,7 +12,7 @@ import { DAY, HOUR, needs, pass } from '../sim/needs.js';
 import { sendAfter } from '../sim/bots.js';
 import { spec } from '../data/catalogue.js';
 import { near, put, sling, stow } from '../sim/items.js';
-import { TRADES, dealer } from '../sim/trade.js';
+import { TRADES, dealer, minded } from '../sim/trade.js';
 import { heldGun } from '../sim/weapon.js';
 import { muster } from '../sim/squads.js';
 import { UNDEAD, addUndead } from '../sim/undead.js';
@@ -181,7 +181,7 @@ export class Walk {
   /** The counter within reach of whoever is played, and somebody at it who deals with them. */
   get shop() {
     const { world: w, me } = this;
-    return w.stores.find((s) => s.trade && near(w, me, s.place.x, s.place.y) && dealer(w, me, s));
+    return w.stores.find((s) => s.trade && near(w, me, s.place.x, s.place.y) && minded(w, s) && dealer(w, me, s));
   }
 
   prompt() {
@@ -272,8 +272,8 @@ export class Walk {
   gather(people, walks = false) {
     const groups = new Map();
     for (const p of people) {
-      // The dead are with nobody.
-      if (p.undead) continue;
+      // The dead are with nobody, and a trader minds the shop.
+      if (p.undead || p.trade) continue;
       const g = `${p.team} ${p.home}`;
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(p);
@@ -288,7 +288,7 @@ export class Walk {
     const rng = new Rng(hash(this.land.seed, 'who', id));
     const p = addHostile(w, rng, { ...at, team, band: BANDS[team], kind: rng.weighted([['rifleman', 3], ['militia', 3], ['guard', 2], ['smg_rusher', 1], ['breacher', 0.7], ['marksman', 0.6]]), posture: trade ? 'guard' : rng.weighted([['guard', 3], ['free', 2]]) });
     p.id = id;
-    p.home = n;
+    Object.assign(p, { home: n, trade });
     return p;
   }
 

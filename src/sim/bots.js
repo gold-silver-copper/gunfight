@@ -111,6 +111,8 @@ function mind(world, p, m) {
 
 /** How near someone armed may come to one who has nothing against them (m), how near is too near, and for how long a gun may be on them (s). */
 const WARNS = 13, TOO_NEAR = 5, STARED = 2.5;
+/** From how near a trader's counter (m) one with a gun in hand is taken for a customer, and told to put it away. */
+const AT_COUNTER = 2;
 
 /**
  * Keeps an eye on the armed stranger who comes near, and says so. One who holds
@@ -124,9 +126,9 @@ function wary(world, p, m) {
   if (d > WARNS || shows(world, p, o) === 0) { m.stared = 0; return false; }
   face(p, o.x, o.y);
   p.intent.stance = 'stand';
-  const on = Math.abs(turn(o.face, Math.atan2(p.y - o.y, p.x - o.x))) < 0.12 && o.ready > 0.6;
-  m.stared = Math.max(0, (m.stared ?? 0) + (on ? 1 : -0.5) * STEP * (d < TOO_NEAR ? 1.6 : 1));
-  if (d < WARNS * 0.8 || on) shout(world, p, on ? 'aimed' : 'warned', o);
+  const on = Math.abs(turn(o.face, Math.atan2(p.y - o.y, p.x - o.x))) < 0.12 && o.ready > 0.6, buys = world.stores.some((s) => s.trade && apart(s.place, o) < AT_COUNTER);
+  m.stared = Math.max(0, (m.stared ?? 0) + (on && !buys ? 1 : -0.5) * STEP * (d < TOO_NEAR ? 1.6 : 1));
+  if (d < WARNS * 0.8 || on) shout(world, p, buys ? 'shop' : on ? 'aimed' : 'warned', o);
   if (m.stared > STARED) { resent(world, p, o.id); m.stared = 0; }
   return true;
 }
@@ -1056,7 +1058,7 @@ export function go(world, p, m, x, y, pace, shun = null) {
 }
 
 const WORDS = {
-  warned: ['That\'s close enough.', 'Keep walking.', 'We don\'t want trouble.', 'Who are you?'], aimed: ['Put it down!', 'Point that somewhere else!', 'Last warning!'],
+  shop: ['Put that away first.', 'No guns at the counter.', 'Put it away and we can talk.'], warned: ['That\'s close enough.', 'Keep walking.', 'We don\'t want trouble.', 'Who are you?'], aimed: ['Put it down!', 'Point that somewhere else!', 'Last warning!'],
   spotted: ['Contact!', 'There!', 'I see one!'], underFire: ['Taking fire!', 'I\'m hit!'], flanking: ['Going round!', 'On the flank!'], reloading: ['Reloading!'],
   manDown: ['Man down!'], fragOut: ['Frag out!'], breach: ['Breaching!', 'Through the wall!'], grenade: ['Grenade!'],
 };
@@ -1086,7 +1088,7 @@ export function heeds(world, p, e, db) {
   const { foe, alertUntil, posture, a } = p.mind, left = alertUntil - world.time;
   if (e.kind === 'shout') {
     // What is said to a stranger is no call to arms.
-    if (e.team !== p.team || e.what === 'warned' || e.what === 'aimed') return false;
+    if (e.team !== p.team || ['warned', 'aimed', 'shop'].includes(e.what)) return false;
     return left < ALERT_FOR - 1 || (!foe && e.what !== 'reloading' && e.what !== 'grenade') || ((e.what === 'manDown' || e.what === 'underFire') && posture !== 'free' && !a.holds);
   }
   if (e.kind === 'case' || e.kind === 'cloth' || e.kind === 'plate' || e.kind === 'whoosh') return false;
