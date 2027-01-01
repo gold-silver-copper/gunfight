@@ -173,6 +173,25 @@ antiseptic|Antiseptic|clean|5|5|0.2|1x1|0.5
 antibiotics|Antibiotics|rot|3|1|0.03|1x1|1.6
 `;
 
+/** What one fights with by hand: its edge, what a blow does, how heavy and long, how long a swing takes (s), how many it goes through. */
+const MELEE_ROWS = `
+kitchen_knife|Kitchen knife|stab|16|0.2|0.3|0.36|1|1x1|0
+hunting_knife|Hunting knife|stab|21|0.25|0.32|0.34|1|1x1|0.8
+cleaver|Meat cleaver|cut|27|0.5|0.35|0.44|1|1x2|0
+pan|Frying pan|blunt|22|1.3|0.4|0.52|1|2x2|0
+hammer|Claw hammer|blunt|28|0.6|0.35|0.46|1|1x2|0
+wrench|Pipe wrench|blunt|31|1.4|0.42|0.55|1|1x2|0
+pipe|Steel pipe|blunt|32|1.2|0.7|0.58|1|1x3|0
+bat|Baseball bat|blunt|36|1|0.85|0.58|1|1x4|0
+crowbar|Crowbar|blunt|38|1.8|0.75|0.64|1|1x3|0
+hatchet|Hatchet|cut|37|0.7|0.42|0.5|1|1x2|0.3
+machete|Machete|cut|41|0.6|0.62|0.5|2|1x3|0.6
+shovel|Shovel|blunt|39|2|1.1|0.78|2|1x4|0
+fire_axe|Fire axe|cut|62|2.7|0.9|0.9|2|1x4|0.7
+sledge|Sledgehammer|blunt|78|5|0.9|1.2|1|1x4|0.6
+sword|Old sabre|cut|50|1.1|0.95|0.54|3|1x4|2.2
+`;
+
 const GRENADES = [
   { id: 'grenade.frag', name: 'Fragmentation grenade', fuse: 3.5, blast: 0.25, fragments: 100, reach: 15, kg: 0.4, tier: 1.2, tags: ['mil'], colour: '#4c5447' },
   { id: 'grenade.smoke', name: 'Smoke grenade', fuse: 2, smoke: 22, kg: 0.45, tier: 1.5, tags: ['mil'], colour: '#8c8c80' },
@@ -259,6 +278,10 @@ const parts = rows(PARTS_ROWS).map(([id, name, fits, kg, tier, cells, does]) => 
   does: Object.fromEntries(does.split(',').map((d) => d.split(':')).map(([k, v]) => [k, +v])),
 }));
 
+const melee = rows(MELEE_ROWS).map(([id, name, edge, blow, kg, length, seconds, sweeps, cells, tier]) => ({
+  id: `melee.${id}`, name, kind: 'melee', edge, blow: +blow, kg: +kg, length: +length, seconds: +seconds, sweeps: +sweeps, long: +length > 0.55, cells: cellsOf(cells), tier: +tier, tags: ['civ', 'work'],
+}));
+
 const box = (id, name, w, h, kg) => ({ id, name, kind: 'container', grids: [[w, h]], kg, cells: [4, 4], tier: 0, tags: [] });
 
 const other = [
@@ -284,13 +307,11 @@ const other = [
   { id: 'salvage.phone.low', name: 'Phone, 10% charge', kind: 'phone', charge: 0.1, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
   { id: 'salvage.phone.half', name: 'Phone, 50% charge', kind: 'phone', charge: 0.5, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
   { id: 'salvage.phone.full', name: 'Phone, full charge', kind: 'phone', charge: 1, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
-  { id: 'salvage.bat', name: 'Baseball bat', kind: 'melee', blow: 38, kg: 1, length: 0.85, cells: [4, 1], tier: 0, tags: ['civ'] },
-  { id: 'salvage.iron', name: 'Wrecking bar', kind: 'melee', blow: 46, kg: 1.8, length: 0.75, cells: [3, 1], tier: 0, tags: ['civ', 'work'] },
   { id: 'furniture.stool', name: 'Wooden stool', kind: 'furniture', kg: 4, cells: [12, 12], tier: 0, tags: [] },
   { id: 'furniture.bed', name: 'Single bed', kind: 'furniture', kg: 32, cells: [12, 12], tier: 0, tags: [] },
 ];
 
 export const GEAR_ITEMS = [
-  ...armour, ...carry, ...clothes, ...bands, ...medical, ...parts,
+  ...armour, ...carry, ...clothes, ...bands, ...medical, ...melee, ...parts,
   ...GRENADES.map((g) => ({ ...g, kind: 'grenade', cells: [1, 1] })), ...other,
 ];

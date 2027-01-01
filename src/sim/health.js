@@ -64,7 +64,7 @@ export function hurt(world, p, hit) {
   const part = hit.part ?? 'torso';
   const zone = ZONES[ZONE_OF[PARTS.indexOf(part)]] ?? ZONES.torso;
   // The dead stop for nothing but the head.
-  const dead = p.undead ? (part === 'head' ? (hit.flat ? 2 : 1) : UNFELT) : 1;
+  const dead = p.undead ? (part === 'head' ? (hit.flat ? 2 : 1) : hit.flat ? UNFELT + 0.3 : UNFELT) : 1;
   let damage = hit.damage * (hit.flat ? 1 : zone.damage) * dead;
   if (!(damage > 0.05)) return;
   p.hp -= damage;

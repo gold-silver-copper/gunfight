@@ -7,7 +7,7 @@ import { ITEMS, spec } from '../data/catalogue.js';
 import { addRound, canReach, chamberless, count, dropAt, giveRounds, has, hold, move, put, refresh, sling, stow, takeRound } from './items.js';
 import { apply, hurt, inspectBody, treats } from './health.js';
 import { arms, legs, slowness, tremble, unsteady } from './body.js';
-import { eyeHeight, flat, gunHeight, outrun } from './people.js';
+import { eyeHeight, flat, gunHeight, outrun, topple } from './people.js';
 import { letGo, take, within } from './grip.js';
 import { eat } from './needs.js';
 import { launch } from './rounds.js';
@@ -16,6 +16,8 @@ import { strike } from './matter.js';
 import { boot, thingAt, thingById } from './things.js';
 import { doorTask, hitDoor, nearestDoor, sideOf, swing } from './doors.js';
 
+/** How long a push, a blow of the dead, one with a gun's butt and one with the fist take (s). */
+const PUSHES = 0.42, CLAWS = 0.45, BUTTS = 0.5, PUNCHES = 0.34;
 const HANDGUN = (d) => d.cls === 'pistol' || d.cls === 'revolver';
 /** Actions worked again after each shot before the next. */
 const WORKED = new Set(['pump', 'bolt']);
@@ -87,7 +89,7 @@ export function hands(world, p, dt) {
   if (p.state === 'dead') return;
   const i = p.intent;
   if (p.kick > 0) kicking(world, p, dt);
-  if (p.melee > 0 && !p.meleeHit && p.melee < 0.27) swung(world, p);
+  if (p.melee > 0 && !p.meleeHit && p.melee < p.swings * 0.6) (p.pushes ? pushed : swung)(world, p);
   if (i.act) {
     const a = i.act;
     i.act = null;
@@ -279,7 +281,7 @@ export function begin(world, p, a) {
     if (a.do === p.task.kind) return;
     p.task = null;
   }
-  if (p.task && !['reload', 'slot', 'kick', 'melee'].includes(a.do)) return;
+  if (p.task && !['reload', 'slot', 'kick', 'melee', 'push'].includes(a.do)) return;
   switch (a.do) {
     case 'reload':
       if (!p.task && gun) reload(world, p, gun, !!a.emergency);
@@ -317,11 +319,11 @@ export function begin(world, p, a) {
       break;
     case 'melee':
       if (p.melee > 0 || p.state !== 'up' || flat(p) || p.stamina < 0.05) return;
-      p.task = null;
-      p.melee = 0.45;
-      p.meleeHit = false;
-      p.stamina = Math.max(0, p.stamina - 0.07);
-      world.sound(p, 'whoosh', 1.2);
+      arc(world, p, item && spec(item), false);
+      break;
+    case 'push':
+      if (p.melee > 0 || p.state !== 'up' || flat(p) || p.stamina < 0.05) return;
+      arc(world, p, null, true);
       break;
     case 'grip':
       if (within(world, p)) p.task = { kind: 'grip', t: 0, time: 0.5, slow: 0.4 };
@@ -582,7 +584,7 @@ function shellIn(world, p, gun, t) {
 function putAway(world, p) {
   const item = p.hands;
   if (!item) return;
-  const n = spec(item).kind === 'gun' ? sling(p, spec(item)) : undefined;
+  const n = ['gun', 'melee'].includes(spec(item).kind) ? sling(p, spec(item)) : undefined;
   if (n !== undefined) put(item, { at: 'sling', in: p, n });
   else if (!stow(world, p, item)) dropAt(world, item, p.x + Math.cos(p.face) * 0.3, p.y + Math.sin(p.face) * 0.3);
 }
@@ -606,11 +608,11 @@ export function rearm(world, p) {
 }
 
 /** The first person in front of another, within reach and `cos` of straight ahead. */
-function before(world, p, reach, cos, free = () => true) {
+function before(world, p, reach, cos) {
   const c = Math.cos(p.face), s = Math.sin(p.face);
   return world.people.find((o) => {
     const d = apart(o, p);
-    return o !== p && o.state !== 'dead' && d <= reach && ((o.x - p.x) * c + (o.y - p.y) * s) / Math.max(0.01, d) >= cos && free(o);
+    return o !== p && o.state !== 'dead' && d <= reach && ((o.x - p.x) * c + (o.y - p.y) * s) / Math.max(0.01, d) >= cos;
   });
 }
 
@@ -621,6 +623,40 @@ function land(world, p, o, hit, { shove, stagger, z, db }) {
   o.stagger = Math.max(o.stagger, stagger);
   o.shoveX += dx * shove; o.shoveY += dy * shove;
   world.emit({ kind: 'kick', x: o.x, y: o.y, z, by: p.id, on: o.id, db });
+}
+
+/** Sets the arms going: a blow with what is held, or a push. What is heavy is slow and tires, and so is who is tired. */
+function arc(world, p, d, pushes) {
+  const kg = pushes ? 1 : d?.kg ?? 0;
+  p.task = null;
+  p.pushes = pushes;
+  p.swings = p.melee = (pushes ? PUSHES : p.undead ? CLAWS : d?.seconds ?? (d ? BUTTS : PUNCHES)) * (1 + 0.45 * (1 - p.stamina)) * slowness(p);
+  p.meleeHit = false;
+  p.stamina = Math.max(0, p.stamina - Math.min(0.2, 0.022 + 0.034 * kg));
+  world.sound(p, 'whoosh', 1.2);
+}
+
+/** Whoever is in front within reach, the nearest first. */
+function ahead(world, p, reach, cos, most) {
+  const c = Math.cos(p.face), s = Math.sin(p.face);
+  return world.people.filter((o) => {
+    const d = apart(o, p);
+    return o !== p && o.state !== 'dead' && d <= reach && (!p.undead || o.team !== p.team) && ((o.x - p.x) * c + (o.y - p.y) * s) / Math.max(0.01, d) >= cos
+      && world.clearLine(p.x, p.y, 1.2, o.x, o.y, Math.min(1.2, o.z + eyeHeight(o)));
+  }).sort((a, b) => apart(a, p) - apart(b, p)).slice(0, most);
+}
+
+/** Both hands against a chest: it hurts nobody, and gives room. */
+function pushed(world, p) {
+  p.meleeHit = true;
+  const dx = Math.cos(p.face), dy = Math.sin(p.face), strong = 1 - 0.6 * arms(p);
+  for (const o of ahead(world, p, 1.05, 0.45, 2)) {
+    o.shoveX += dx * 4.6 * strong; o.shoveY += dy * 4.6 * strong;
+    o.stagger = Math.max(o.stagger, 0.85);
+    // The dead have poor balance.
+    if (world.rng.chance((o.undead ? 0.4 : 0.18) * strong)) topple(o, o.undead ? 2.2 : 1.1, 1.6);
+    world.emit({ kind: 'kick', x: o.x, y: o.y, z: 1.2, by: p.id, on: o.id, db: 60 });
+  }
 }
 
 /** How high a kick may land (m), as first tried: under a desk's top, or past a hole, there may be more to meet. */
@@ -635,7 +671,10 @@ function kicking(world, p, dt) {
   const reach = 0.95, o = before(world, p, reach + 0.25, 0.6);
   if (o) {
     o.recoil.vy += world.rng.range(-4, 4);
-    return land(world, p, o, { damage: 8, part: 'pelvis', cause: 'a kick', bleed: 0, stopped: true }, { shove: 4, stagger: 0.6, z, db: 85 });
+    // One who is on the ground gets the boot.
+    if (o.state === 'down' || o.toppled > 0 || o.crouch > 1.2) return land(world, p, o, { damage: 34, part: 'head', cause: 'a boot', bleed: 0.2 }, { shove: 0.5, stagger: 0.7, z: 0.2, db: 70 });
+    if (world.rng.chance(o.undead ? 0.45 : 0.25)) topple(o, o.undead ? 2.2 : 1, 1.6);
+    return land(world, p, o, { damage: 8, part: 'pelvis', cause: 'a kick', bleed: 0, stopped: true }, { shove: 4, stagger: 0.6, z, db: 74 });
   }
   // A foot is wider than the hole it made last time.
   const leaf = nearestDoor(world, p.x, p.y, z, c, s, 0, reach, true);
@@ -668,6 +707,23 @@ function claw(world, p, o) {
   land(world, p, o, { damage: world.rng.range(6, 13) * (bite ? 1.4 : 1), part, cause: bite ? 'teeth' : 'claws', bleed: bite ? 2 : 1 }, { shove: 0.6, stagger: 0.45, z: 1.2, db: 70 });
 }
 
+/** How each edge does its work: how it bleeds, how long it checks them, how far it drives them, how far it is heard. */
+const EDGES = {
+  blunt: { bleed: 0.15, stagger: 0.5, shove: 2.4, db: 74 }, cut: { bleed: 1, stagger: 0.38, shove: 1.2, db: 66 }, stab: { bleed: 1.4, stagger: 0.24, shove: 0.5, db: 56 },
+};
+/** How often a blow finds the head, and how much worse one is from behind. */
+const FINDS_HEAD = 0.38, BEHIND = 1.7;
+
+/** A blow of a person's lands on someone, the `n`-th it goes through. */
+function strikes(world, p, o, d, n) {
+  const e = EDGES[d?.edge ?? 'blunt'], heft = Math.sqrt(d?.kg ?? 0.5), behind = Math.cos(o.face - p.face) > 0.35 && !(o.mind?.foe?.seen);
+  // Fists, or a gun swung by its butt.
+  const blow = (d?.blow ?? (d ? 18 + 8 * heft : 9)) * (behind ? BEHIND : 1) * 0.75 ** n * (1 - 0.5 * arms(p)) * world.rng.range(0.85, 1.15);
+  const part = behind || world.rng.chance(FINDS_HEAD) ? 'head' : 'torso';
+  if (e === EDGES.blunt && d && world.rng.chance(Math.min(0.5, 0.13 * d.kg))) topple(o, 1.2, 1.6);
+  land(world, p, o, { damage: blow, part, cause: d ? d.name : 'fists', bleed: d ? e.bleed : 0.05 }, { shove: e.shove * Math.min(1.5, heft), stagger: e.stagger * Math.min(1.5, d ? heft + 0.3 : 0.6), z: 1.2, db: d ? e.db : 62 });
+}
+
 function swung(world, p) {
   p.meleeHit = true;
   const item = p.hands, d = item && spec(item);
@@ -675,12 +731,8 @@ function swung(world, p) {
   const heft = Math.min(1.4, Math.sqrt(kg));
   const reach = 1.05 + Math.min(0.45, d?.length ?? 0.1);
   const c = Math.cos(p.face), s = Math.sin(p.face);
-  const o = before(world, p, reach, 0.55, (q) => (!p.undead || q.team !== p.team) && world.clearLine(p.x, p.y, 1.2, q.x, q.y, Math.min(1.2, q.z + eyeHeight(q))));
-  if (o) {
-    if (p.undead) return claw(world, p, o);
-    const damage = d?.blow ?? (d ? 20 * (0.9 + 0.55 * heft) : 10), part = world.rng.chance(0.25) ? 'head' : 'torso';
-    return land(world, p, o, { damage, part, cause: d ? d.name : 'fists', bleed: d?.blow ? 0.5 : 0.1 }, { shove: 2.6, stagger: 0.5, z: 1.2, db: 82 });
-  }
+  const met = ahead(world, p, reach, 0.5, p.undead ? 1 : d?.sweeps ?? 1);
+  if (met.length > 0) return met.forEach((o, n) => (p.undead ? claw(world, p, o) : strikes(world, p, o, d, n)));
   const leaf = nearestDoor(world, p.x, p.y, 1.2, c, s, 0, reach);
   if (leaf) return hitDoor(world, leaf.door, leaf.i, leaf.k, 40 * heft, p.id);
   const h = world.vox.hit(p.x, p.y, p.z + 1.2, c, s, 0, reach);

@@ -11,7 +11,8 @@ import { bleeding } from '../sim/health.js';
 import { bindQuick, issue } from '../sim/loadout.js';
 import { DAY, HOUR, needs, pass } from '../sim/needs.js';
 import { sendAfter } from '../sim/bots.js';
-import { stow } from '../sim/items.js';
+import { spec } from '../data/catalogue.js';
+import { put, sling, stow } from '../sim/items.js';
 import { muster } from '../sim/squads.js';
 import { UNDEAD, addUndead } from '../sim/undead.js';
 import { RES } from '../sim/voxels.js';
@@ -87,7 +88,8 @@ export class Walk {
   /** Gives somebody a body that days wear on. */
   settle(p) {
     p.needs = needs();
-    for (const id of ['provision.water', 'provision.canned']) { const i = this.world.items.make(id); if (!stow(this.world, p, i)) this.world.items.drop(i); }
+    const tool = new Rng(hash(this.land.seed, 'tool', p.id)).pick(['kitchen_knife', 'hammer', 'pan', 'wrench']);
+    for (const id of ['provision.water', 'provision.canned', `melee.${tool}`]) { const i = this.world.items.make(id), n = id.startsWith('melee') ? sling(p, spec(i)) : undefined; if (n !== undefined) put(i, { at: 'sling', in: p, n }); else if (!stow(this.world, p, i)) this.world.items.drop(i); }
     bindQuick(this.world, p);
   }
 

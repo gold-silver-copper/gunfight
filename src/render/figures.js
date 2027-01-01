@@ -241,7 +241,17 @@ export function thing(item, at, f, put, more) {
       if (d.kind === 'carry') box(0, 0.02, 0.125, 0.05, 0.05, 0.01, shade(c, 0.75));
       break;
     case 'melee':
-      box(d.length / 2 - 0.1, 0, 0.02, d.length / 2, 0.02, 0.02, d.id.includes('bat') ? [0.62, 0.45, 0.28] : STEEL);
+    {
+      const l = d.length, at = l - 0.14, WOOD = [0.62, 0.45, 0.28], [, name] = d.id.split('.');
+      if (d.edge === 'stab' || ['machete', 'sword', 'cleaver'].includes(name)) {
+        box(0, 0, 0.02, 0.06, 0.018, 0.018, [0.16, 0.14, 0.13]);
+        box(l / 2, 0, 0.02, l / 2 - 0.04, name === 'cleaver' ? 0.045 : 0.02, 0.006, STEEL);
+      } else box(l / 2 - 0.1, 0, 0.02, l / 2, name === 'bat' ? 0.03 : 0.017, 0.02, ['pipe', 'crowbar', 'wrench'].includes(name) ? STEEL : WOOD);
+      if (['hatchet', 'fire_axe'].includes(name)) box(at, 0.05, 0.02, 0.05, 0.07, 0.014, name === 'fire_axe' ? [0.7, 0.16, 0.12] : STEEL);
+      if (['hammer', 'sledge'].includes(name)) box(at, 0, 0.02, name === 'sledge' ? 0.06 : 0.03, name === 'sledge' ? 0.11 : 0.06, name === 'sledge' ? 0.05 : 0.025, STEEL);
+      if (['shovel', 'pan'].includes(name)) box(at, 0, 0.02, 0.1, 0.09, 0.012, STEEL);
+      if (name === 'wrench') box(at, 0.02, 0.02, 0.04, 0.045, 0.02, STEEL);
+    }
       break;
     default:
       box(0, 0, 0.03, 0.05, 0.035, 0.03, c);

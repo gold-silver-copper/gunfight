@@ -14,14 +14,14 @@ const KINDS = {
   home: med.filter((m) => ['med.bandage', 'med.gauze', 'med.antiseptic'].includes(m.id)), med: med.filter((m) => m.tier < 2), pills: named('med.antibiotics'),
   civil: ammo.filter((a) => a.tier < 1 && ['.22', '.38', '9x19', '.380', '.40', '.45', '12ga', '20ga'].includes(a.cartridge)), army: ammo.filter((a) => a.tier <= 2),
   clothes: clothing, work: clothing.filter((c) => c.tags.includes('work')), packs: ofKind('carry'), parts: ofKind('part').filter((p) => p.tier <= 2),
-  grenades: ofKind('grenade'), tools: ofKind('melee'), junk: [...ofKind('salvage'), ...ofKind('phone')],
+  grenades: ofKind('grenade'), tools: ofKind('melee').filter((m) => m.tier < 1), blades: named('melee.kitchen_knife', 'melee.kitchen_knife', 'melee.cleaver', 'melee.pan'), junk: [...ofKind('salvage'), ...ofKind('phone')],
   handguns: GUN_ITEMS.filter((g) => !g.long && g.tier < 1.6 && g.tags.some((t) => ['civ', 'old', 'police'].includes(t))),
   longs: GUN_ITEMS.filter((g) => g.long && g.tier < 1.2 && g.tags.some((t) => ['civ', 'old'].includes(t))), arms: GUN_ITEMS.filter((g) => g.long && g.tier < 2.6 && g.tags.includes('mil')),
 };
 /** By what it is: how likely it holds nothing, how many things at most, and of what kinds, how likely each. */
 const HOLDS = {
   'container.fridge': [0.5, 2, [['fresh', 4], ['kept', 1]]],
-  'container.cupboard': [0.45, 2, [['kept', 5], ['junk', 1]]],
+  'container.cupboard': [0.45, 2, [['kept', 5], ['junk', 1], ['blades', 1.3]]],
   'container.shelf': [0.5, 3, [['kept', 4], ['fresh', 2], ['junk', 1.5], ['home', 0.6]]],
   'container.washstand': [0.6, 1, [['home', 5], ['pills', 0.7]]],
   'container.cabinet': [0.3, 3, [['med', 5], ['home', 3], ['pills', 1.4]]],
