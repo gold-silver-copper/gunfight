@@ -44,7 +44,7 @@ export const crowd = (place) => [...Array(place.who?.size ?? 0).keys(), ...Array
 
 /** Lays a place out: { world, rooms, stands, x, y }, its world's corner being at (x, y) in the land, `stands` all in it that is no matter, and the posts people have there. Everything in it has the number it keeps for good. */
 export function layPlace(place) {
-  const { world, rooms } = place.kind === 'town' ? townOf(place.seed) : countryOf(place), base = (place.n + 1) * EACH;
+  const { world, rooms } = place.kind === 'town' ? townOf(place) : countryOf(place), base = (place.n + 1) * EACH;
   stock(world, new Rng(hash(place.seed, 'stock')));
   const shops = (place.who?.trades ?? []).map((trade, k) => counter(world, rooms, new Rng(hash(place.seed, 'shop', k)), trade, numberOf(place.n, k)));
   for (const list of [world.doors, world.lamps, world.things, [...world.items.list.values()]]) for (const o of list) o.id += base;

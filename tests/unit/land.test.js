@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { layPlace, layTile } from '../../src/land/ground.js';
 import { TILE, along, passes, planLand, within } from '../../src/land/plan.js';
 import { Sky } from '../../src/land/sky.js';
-import { MAT } from '../../src/sim/materials.js';
+import { GROUND, MAT } from '../../src/sim/materials.js';
 import { tile } from '../../src/sim/strips.js';
 import { CRACK } from '../../src/sim/voxels.js';
 import { World } from '../../src/sim/world.js';
@@ -81,16 +81,19 @@ function piece(land, x0, y0, x1, y1) {
 }
 
 test('from one town one walks to the next, over ground laid tile by tile', (t) => {
-  const land = planLand(3), [a, b] = land.places, lo = (v) => Math.floor(v / TILE) * TILE, hi = (v) => Math.ceil(v / TILE) * TILE;
-  const { w, all, laid, times } = piece(land, lo(a.x), lo(Math.min(a.y, b.y)), hi(b.x + b.w), hi(Math.max(a.y + a.h, b.y + b.h)));
+  // The shortest road there is that goes over water.
+  const land = planLand(3), over = (r) => land.streams.some((s) => r.line.some((q, k) => k > 0 && passes({ x: Math.min(q.x, r.line[k - 1].x), y: Math.min(q.y, r.line[k - 1].y), w: Math.abs(q.x - r.line[k - 1].x), h: Math.abs(q.y - r.line[k - 1].y) }, s.line)));
+  const road = land.roads.filter(over).sort((p, q) => p.metres - q.metres)[0], [a, b] = [land.places[road.a], land.places[road.b]].sort((p, q) => p.x - q.x), lo = (v) => Math.floor(v / TILE) * TILE, hi = (v) => Math.ceil(v / TILE) * TILE;
+  const { w, all, laid, times } = piece(land, lo(a.x), lo(Math.min(a.y, b.y)), hi(Math.max(a.x + a.w, b.x + b.w)), hi(Math.max(a.y + a.h, b.y + b.h)));
   const x0 = lo(a.x), y0 = lo(Math.min(a.y, b.y)), into = (p, q) => w.nav.near(p.x + q.x - x0, p.y + q.y - y0, 3);
-  const spot = (n) => laid.get(n).rooms[0].open[0], from = into(laid.get(0), spot(0)), to = into(laid.get(1), spot(1));
+  const spot = (n) => laid.get(n).rooms[0].open[0], from = into(laid.get(a.n), spot(a.n)), to = into(laid.get(b.n), spot(b.n));
   const reach = w.nav.flood(from.x, from.y);
   assert.ok(w.nav.reached(reach, to.x, to.y), 'there is no way over');
   const lying = all.flatMap((q) => q.extras.items.map((i) => i.id));
   assert.equal(new Set(lying).size, lying.length, 'something lies in two tiles');
   // Every wall, door and crate of a town is in the land, once.
-  for (const n of [0, 1]) {
+  assert.ok(w.ground.includes(GROUND.water) && w.ground.includes(GROUND.concrete), 'no stream, or no bridge over it');
+  for (const n of [a.n, b.n]) {
     const p = laid.get(n), v = p.world.vox;
     let wrong = 0;
     for (let k = 0; k < 40000; k++) {

@@ -10,7 +10,7 @@ import { CELL } from '../src/land/relief.js';
 const [out, seeds = '1,2,3,4,5,6'] = process.argv.slice(2), lands = seeds.split(',').map((s) => planLand(+s));
 /** Picture pixels to a metre, the gap between two lands, and how many are in a row. */
 const K = 0.32, GAP = 14, ACROSS = 3;
-const KINDS = { town: '#a9aca0', woods: '#35502f', open: '#8b9a58', farmhouse: '#b58a5a', marsh: '#4d5a50', roadblock: '#e0902a', quarry: '#b0aa98', camp: '#8a5a3a', railyard: '#56606e', ruin: '#6c5650', works: '#7d8790' };
+const KINDS = { town: '#a9aca0', woods: '#35502f', open: '#8b9a58', farmhouse: '#b58a5a', marsh: '#4d5a50', roadblock: '#e0902a', quarry: '#b0aa98', camp: '#8a5a3a', railyard: '#56606e', ruin: '#6c5650', works: '#7d8790', shelter: '#d04a3a', compound: '#d04a3a' };
 const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const W = Math.round(lands[0].w * K), H = Math.round(lands[0].h * K), w = ACROSS * (W + GAP) + GAP, h = Math.ceil(lands.length / ACROSS) * (H + GAP) + GAP, px = new Uint8Array(w * h * 3).fill(20);
 
@@ -20,8 +20,8 @@ lands.forEach((land, n) => {
   const box = (r, c) => { for (let y = r.y; y < r.y + r.h; y += 1 / K) for (let x = r.x; x < r.x + r.w; x += 1 / K) dot(x, y, c); };
   const stroke = ({ line, wide }, c) => { for (let k = 1; k < line.length; k++) { const p = line[k - 1], q = line[k], l = Math.ceil(apart(p, q)); for (let m = 0; m <= l; m++) for (let a = -wide / 2; a <= wide / 2; a++) for (let b = -wide / 2; b <= wide / 2; b++) dot(p.x + ((q.x - p.x) * m) / l + a, p.y + ((q.y - p.y) * m) / l + b, c); } };
   for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) {
-    const x = a / K, y = land.h - (b + 0.5) / K, i = Math.min(lie.rows - 1, Math.floor(y / CELL)) * lie.cols + Math.min(lie.cols - 1, Math.floor(x / CELL)), light = 0.62 + 0.55 * lie.high[i], wood = Math.max(0, lie.wood[i] - 0.5), damp = Math.max(0, lie.damp[i] - 0.8);
-    dot(x, y, [(96 - 70 * wood - 120 * damp) * light, (108 - 40 * wood - 60 * damp) * light, (70 - 50 * wood + 80 * damp) * light]);
+    const x = a / K, y = land.h - (b + 0.5) / K, i = Math.min(lie.rows - 1, Math.floor(y / CELL)) * lie.cols + Math.min(lie.cols - 1, Math.floor(x / CELL)), light = 0.62 + 0.55 * lie.high[i], wood = Math.max(0, lie.wood[i] - 0.5), damp = Math.max(0, lie.damp[i] - 0.8), forest = lie.wood[i] > 0.66 ? 0.62 : 1;
+    dot(x, y, [(96 - 70 * wood - 120 * damp) * light * forest, (108 - 40 * wood - 60 * damp) * light * (forest + 0.12 * (forest < 1)), (70 - 50 * wood + 80 * damp) * light * forest]);
   }
   for (const p of land.places) if (p.kind !== 'town') box(p, rgb(KINDS[p.kind]));
   for (const s of land.streams) stroke(s, [70, 120, 150]);

@@ -5,13 +5,18 @@
 import { apart } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
 import { THEMES } from '../data/themes.js';
+import { LIVES } from '../map/district.js';
 import { Heap } from '../sim/nav.js';
 import { CELL, relief, rounded, spread } from './relief.js';
 
 /** Ground comes and goes by squares of so many metres. */
 export const TILE = 32;
-/** How big a land is (m), how many towns are on it, how big their plots are and how near each other (m). */
-const WIDE = TILE * 54, HIGH = TILE * 45, TOWNS = 24, PLOT = 144, BETWEEN = 36;
+/** How big a land is (m). */
+const WIDE = TILE * 54, HIGH = TILE * 45;
+/** What people lived in: how many of each, how big the plot is and how near to another it may be (m). The city is towns grown together. */
+const SETTLED = [['town', 6, 144, 90], ['village', 8, 104, 50], ['hamlet', 13, 82, 34]], QUARTERS = [[152, 0], [0, 152], [-152, 0], [0, -152]], CITY = 3;
+/** What the quarters of the city are called after its name. */
+const PARTS = ['', 'End', 'Gate'];
 const NAMES = ['Ford', 'Mill', 'Heath', 'Quay', 'Vale', 'Ridge', 'Marsh', 'Combe', 'Holt', 'Thorpe', 'Stoke', 'Barrow', 'Wick', 'Fell', 'Garth', 'Leigh', 'Dale', 'Holme', 'Shaw', 'Beck', 'Firth', 'Tarn', 'Croft', 'Down', 'Hythe', 'Brook', 'Cross', 'Moor', 'Stead', 'Weir'];
 /** Places stand on a grid this fine (m), a brick, and so are set into the land without cutting one. */
 const BRICK = 0.25;
@@ -36,15 +41,18 @@ const TRACKS = new Set(['farmhouse', 'quarry', 'works', 'railyard', 'camp', 'rui
  * are (squares).
  */
 const COUNTRY = {
-  woods: (q) => 14 * Math.max(0, q.wood - 0.5) ** 1.2 + 0.1,
+  woods: (q) => 5 * Math.max(0, q.wood - 0.5),
   marsh: (q) => (q.damp > 0.84 ? 9 : 0),
   quarry: (q) => (q.high > 0.72 ? 1.2 + 5 * Math.max(0, q.steep - 0.6) : 0),
-  open: (q) => (q.wood < 0.6 && q.damp < 0.85 ? 3.2 * (1.1 - q.steep) : 0.05),
+  open: (q) => (q.wood < 0.6 && q.damp < 0.85 ? 0.8 * (1.1 - q.steep) : 0),
   farmhouse: (q) => (q.wood < 0.72 && q.damp < 0.84 ? (q.road < 9 ? 3.4 : 0.5) * (1.1 - q.steep) : 0.05),
   works: (q) => (q.town < 9 ? 1.3 : 0.02),
   railyard: (q) => (q.town < 11 && q.road < 8 ? 1.8 : 0),
   ruin: (q) => 0.3 + 0.7 * q.high,
   camp: (q) => (q.road > 12 ? 0.45 : 0.03),
+  // What is worth a long walk.
+  shelter: (q) => (q.road > 14 ? 0.16 : 0),
+  compound: (q) => (q.road > 11 ? 0.08 : 0),
 };
 
 const meets = (a, b, by = 0) => a.x < b.x + b.w + by && a.x + a.w > b.x - by && a.y < b.y + b.h + by && a.y + a.h > b.y - by;
@@ -76,19 +84,37 @@ function squares({ cols, rows }, r, by = 0) {
   return out;
 }
 
-/** Where towns grew up: on level ground out of the wet, not far from water, some in company and some alone. */
+/** The mean of some values over any rectangle, at once. */
+function sums(values, { cols, rows }) {
+  const all = new Float64Array((cols + 1) * (rows + 1)), to = (v, most) => Math.max(0, Math.min(most, v));
+  for (let y = 0; y < rows; y++) for (let x = 0, row = 0; x < cols; x++) { row += values[y * cols + x]; all[(y + 1) * (cols + 1) + x + 1] = all[y * (cols + 1) + x + 1] + row; }
+  return ({ x, y, w, h }) => {
+    const a = to(Math.floor(x / CELL), cols), b = to(Math.floor(y / CELL), rows) * (cols + 1), c = to(Math.ceil((x + w) / CELL), cols), d = to(Math.ceil((y + h) / CELL), rows) * (cols + 1);
+    return (all[d + c] - all[b + c] - all[d + a] + all[b + a]) / Math.max(1, (c - a) * ((d - b) / (cols + 1)));
+  };
+}
+
+/** Where people settled: on level ground out of the wet, not far from water. The first are the quarters of the city. */
 function sites(rng, lie, w, h) {
-  const fair = [], out = [], far = spread(lie.wet, lie.cols, 20), step = CELL * 2;
-  for (let y = EDGE; y + PLOT < h - EDGE; y += step) for (let x = EDGE; x + PLOT < w - EDGE; x += step) {
-    const r = { x, y, w: PLOT, h: PLOT };
-    let steep = 0, damp = 0, near = 20, n = 0;
-    for (const i of squares(lie, r)) { near = Math.min(near, far[i]); steep += lie.steep[i]; damp += lie.damp[i]; n++; }
-    if (near > 1) fair.push({ ...r, good: 1 - steep / n - 0.5 * damp / n - 0.03 * near + 0.5 * rng.next() });
-  }
-  fair.sort((a, b) => b.good - a.good);
-  for (const r of fair) {
-    if (out.length === TOWNS) break;
-    if (!out.some((q) => meets(r, q, BETWEEN)) && !lie.streams.some((s) => passes(r, s.line, s.wide / 2 + VERGE))) out.push(r);
+  const out = [], step = CELL * 2, far = sums(spread(lie.wet, lie.cols, 20), lie), steep = sums(lie.steep, lie), damp = sums(lie.damp, lie), wet = sums(lie.wet, lie);
+  const dry = (r) => r.x > EDGE && r.y > EDGE && r.x + r.w < w - EDGE && r.y + r.h < h - EDGE && !lie.streams.some((s) => passes(r, s.line, s.wide / 2 + VERGE));
+  for (const [size, many, plot, between] of SETTLED) {
+    const fair = [];
+    for (let y = EDGE; y + plot < h - EDGE; y += step) for (let x = EDGE; x + plot < w - EDGE; x += step) {
+      const r = { x, y, w: plot, h: plot };
+      if (wet(r) === 0) fair.push({ ...r, good: 1 - steep(r) - 0.5 * damp(r) - 0.03 * far(r) + 0.5 * rng.next() });
+    }
+    fair.sort((a, b) => b.good - a.good);
+    if (out.length === 0) {
+      const city = fair.find((r) => dry(r) && QUARTERS.filter(([x, y]) => dry({ ...r, x: r.x + x, y: r.y + y })).length >= CITY - 1) ?? fair.find(dry);
+      out.push(...[[0, 0], ...QUARTERS].map(([x, y]) => ({ x: city.x + x, y: city.y + y, w: plot, h: plot, size })).filter(dry).slice(0, CITY).map((q, part) => ({ ...q, part })));
+    }
+    for (let n = 0, k = 0; n < many && k < fair.length; k++) {
+      const { good, ...r } = fair[k];
+      if (out.some((q) => meets(r, q, between)) || !dry(r)) continue;
+      out.push({ ...r, size });
+      n++;
+    }
   }
   return out;
 }
@@ -107,7 +133,7 @@ function pairs(towns) {
     return far.get(b) ?? Infinity;
   };
   for (const p of all) if (root(p.a) !== root(p.b)) { joined[root(p.a)] = root(p.b); out.push(p); }
-  for (const p of all) if (p.far < 480 && round(p.a, p.b) > 2.4 * p.far) out.push(p);
+  for (const p of all) if (p.far < 480 && round(p.a, p.b) > 1.8 * p.far) out.push(p);
   // Whoever goes from any town to any other goes by the main roads.
   for (const p of out) p.by = 0;
   for (const a of towns) {
@@ -195,11 +221,16 @@ function straight(line, by) {
 
 /** { w, h, lie, streams, places, roads, ways }: all in metres from the land's corner. The first places are the towns. */
 export function planLand(seed) {
-  const rng = new Rng(hash(seed, 'land')), w = WIDE, h = HIGH, lie = relief(seed, w, h), { streams, cols } = lie, places = [], names = rng.shuffle([...NAMES]);
+  const rng = new Rng(hash(seed, 'land')), w = WIDE, h = HIGH, lie = relief(seed, w, h), { streams, cols } = lie, places = [], names = rng.shuffle([...NAMES]), city = names[0];
   const add = (kind, r, more = {}) => places.push({ n: places.length, kind, x: snap(r.x), y: snap(r.y), w: snap(r.w), h: snap(r.h), seed: hash(seed, 'place', places.length), ...more });
-  for (const r of sites(rng, lie, w, h)) add('town', r, { name: names[places.length] });
+  for (const { size, part, ...r } of sites(rng, lie, w, h)) {
+    // Where the rock is they cut stone. The rest is as it happened.
+    const high = lie.high[Math.floor(middle(r).y / CELL) * cols + Math.floor(middle(r).x / CELL)];
+    add('town', r, { size, ...(part !== undefined && { part }), name: part ? `${city} ${PARTS[part]}` : names.shift(), lives: size === 'hamlet' ? 'farms' : high > 0.75 && rng.chance(0.6) ? 'stone' : rng.pick(LIVES) });
+  }
   const towns = [...places], { roads, ways } = roadsOf(lie, towns), size = (kind) => { const [a, b] = THEMES[kind].size; return { w: rng.range(a[0], b[0]), h: rng.range(a[1], b[1]) }; };
   const inside = (r) => r.x > EDGE && r.y > EDGE && r.x + r.w < w - EDGE && r.y + r.h < h - EDGE, free = (r) => inside(r) && !places.some((p) => meets(r, p, APART)), dry = (r) => !streams.some((s) => passes(r, s.line, s.wide / 2 + VERGE));
+  const fits = (r) => free(r) && dry(r) && !ways.some((l) => passes(r, l.line, l.wide / 2 + VERGE));
   // The best place to stop anyone is before a bridge. Other blocks stand anywhere on a main road.
   const spots = [];
   for (const { line } of ways) for (let d = 30, all = lengthOf(line); d < all - 30; d += 6) {
@@ -222,7 +253,13 @@ export function planLand(seed) {
     if (town[i] === 0 || !rng.chance(road[i] < NEAR_ROAD ? 1 : WILDS)) continue;
     const spot = { high: lie.high[i], damp: lie.damp[i], wood: lie.wood[i], steep: lie.steep[i], road: road[i], town: town[i] };
     const kind = rng.weighted(Object.entries(COUNTRY).map(([name, suits]) => [name, suits(spot)])), s = size(kind), r = { x: q.x - s.w / 2, y: q.y - s.h / 2, ...s };
-    if (free(r) && dry(r) && !ways.some((l) => passes(r, l.line, l.wide / 2 + VERGE))) add(kind, r);
+    if (!fits(r)) continue;
+    add(kind, r);
+    // Round a farm are its fields, side by side.
+    if (kind === 'farmhouse') for (const [dx, dy] of rng.shuffle([[1, 0], [-1, 0], [0, 1], [0, -1]])) {
+      const f = size('open'), o = { x: r.x + r.w / 2 - f.w / 2 + dx * ((r.w + f.w) / 2 + APART + 0.5), y: r.y + r.h / 2 - f.h / 2 + dy * ((r.h + f.h) / 2 + APART + 0.5), ...f };
+      if (fits(o)) add('open', o);
+    }
   }
   for (const p of places) if (TRACKS.has(p.kind)) {
     const line = track(p, places, ways, streams);
@@ -265,25 +302,26 @@ const SQUATS = 0.25, SQUATS_OF = [2, 3], LONE = 0.08, LONE_OF = [1, 3], BLOCKS =
 const ALONE = 110;
 
 /** How many of the dead are in a town nobody holds, in one where somebody hides, and in the country, where so many places have any. */
-const DEAD = [24, 46], DEAD_BY = [10, 20], DEAD_OUT = [1, 5], HAUNTED = 0.4;
+const DEAD = { town: [24, 46], village: [9, 20], hamlet: [2, 8] }, DEAD_BY = [4, 12], DEAD_OUT = [1, 5], HAUNTED = 0.4;
 
 /** Hardly anyone is left alive. `who` of a place where somebody is: { team, size }, and `dead` how many walk there. */
 function people({ seed, places }) {
   const rng = new Rng(hash(seed, 'people')), gang = () => rng.pick(['hostile', 'yellow']);
   const live = (p, team, of) => { p.who = { team, size: rng.int(...of) }; };
-  const towns = rng.shuffle(places.filter((p) => p.kind === 'town')), safe = towns.splice(0, SAFE);
+  // Who trades has to have a market. The strong hold what is big.
+  const towns = rng.shuffle(places.filter((p) => p.kind === 'town')), safe = towns.filter((p) => p.size !== 'hamlet' && p.part === undefined).slice(0, SAFE), others = towns.filter((p) => !safe.includes(p));
   // Between them they have food, a doctor and arms.
   safe.forEach((p, k) => { live(p, 'others', SAFE_OF); p.who.trades = TRADES_IN[k]; });
   // The strong keep well away from them.
   const off = (p) => Math.min(...safe.map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
-  towns.sort((a, b) => off(b) - off(a));
-  for (const p of towns.splice(0, STRONG)) live(p, gang(), STRONG_OF);
-  for (const p of towns) if (rng.chance(SQUATS)) live(p, gang(), SQUATS_OF);
+  others.sort((a, b) => (b.size === 'town') - (a.size === 'town') || off(b) - off(a));
+  for (const p of others.splice(0, STRONG)) live(p, gang(), STRONG_OF);
+  for (const p of others) if (rng.chance(SQUATS)) live(p, gang(), SQUATS_OF);
   for (const p of places) {
     if (p.kind === 'town') continue;
     if (p.kind === 'roadblock') { if (rng.chance(BLOCKS)) live(p, gang(), BLOCKS_OF); } else if (rng.chance(LONE)) live(p, rng.chance(0.06) ? 'others' : gang(), LONE_OF);
   }
-  for (const p of places) p.dead = p.kind === 'town' ? (!p.who ? rng.int(...DEAD) : p.who.size < SAFE_OF[0] ? rng.int(...DEAD_BY) : 0) : !p.who && rng.chance(HAUNTED) ? rng.int(...DEAD_OUT) : 0;
+  for (const p of places) p.dead = p.kind === 'town' ? (!p.who ? rng.int(...DEAD[p.size]) : p.who.size < SAFE_OF[0] ? rng.int(...DEAD_BY) : 0) : !p.who && rng.chance(HAUNTED) ? rng.int(...DEAD_OUT) : 0;
 }
 
 /** Where one sets out: somewhere to shelter, with nobody near. */
