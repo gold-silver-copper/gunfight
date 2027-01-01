@@ -209,7 +209,36 @@ function scope(box, x) {
   box(x + 0.042, 0, 0.09, 0.002, 0.017, 0.017, [0.3, 0.5, 0.62]);
 }
 
-const KIND_COLOURS = { medical: '#dcdad2', ammo: '#b98a3e', magazine: '#24282b', part: '#2c3033', food: '#6d93a8', phone: '#1b2024', salvage: '#8b8f92', goal: '#d9a93c' };
+const KIND_COLOURS = { ammo: '#b98a3e', magazine: '#24282b', part: '#2c3033', phone: '#1b2024', salvage: '#8b8f92' };
+
+/** A tin lying on its side, its label in one colour and what is pictured on it in another. */
+const tin = (label, what) => [[0, 0, 0.03, 0.038, 0.05, 0.028, '#a9adb0'], [0, 0, 0.032, 0.039, 0.036, 0.029, label], [0, 0, 0.062, 0.02, 0.016, 0.002, what]];
+/** A bag, sealed along the top. */
+const bag = (colour, what) => [[0, -0.004, 0.02, 0.042, 0.046, 0.018, colour], [0, 0.05, 0.02, 0.042, 0.007, 0.008, '#d8d2c0'], [0, -0.008, 0.039, 0.024, 0.018, 0.002, what]];
+/** A cross, over whatever it is on. */
+const cross = (colour, z, size = 0.028) => [[0, 0, z, size, size * 0.32, 0.002, colour], [0, 0, z, size * 0.32, size, 0.002, colour]];
+const RED = '#b32222', PALE = '#efece2';
+/** What each food and each thing of a doctor's looks like, as boxes: middle, half sizes and colour. */
+export const LOOKS = {
+  bandage: [[0, 0, 0.022, 0.05, 0.036, 0.02, PALE], ...cross(RED, 0.044)],
+  gauze: [[0, 0, 0.03, 0.03, 0.045, 0.03, '#f4f2ea'], [0, 0, 0.061, 0.012, 0.045, 0.002, '#d5d1c2'], [0.036, -0.03, 0.01, 0.01, 0.015, 0.006, '#f4f2ea']],
+  field_dressing: [[0, 0, 0.022, 0.05, 0.036, 0.02, '#6d7350'], ...cross(PALE, 0.044)],
+  hemostatic: [[0, 0, 0.018, 0.046, 0.044, 0.016, '#2f6f78'], [0, 0.032, 0.035, 0.046, 0.007, 0.002, PALE], ...cross(PALE, 0.036, 0.02)],
+  hemostat_gauze: [[0, 0, 0.018, 0.046, 0.044, 0.016, '#3a3f44'], [0, 0.032, 0.035, 0.046, 0.007, 0.002, '#e08a2a'], ...cross('#e08a2a', 0.036, 0.02)],
+  tourniquet: [[0, 0, 0.012, 0.052, 0.013, 0.01, '#1f2326'], [0, 0.026, 0.012, 0.052, 0.009, 0.01, '#1f2326'], [0.02, 0.012, 0.028, 0.009, 0.046, 0.007, '#d9661f']],
+  medkit: [[0, 0, 0.03, 0.1, 0.08, 0.03, '#a32626'], [0, 0.088, 0.03, 0.035, 0.008, 0.012, '#5c1717'], ...cross(PALE, 0.062, 0.045)],
+  trauma_kit: [[0, 0, 0.03, 0.1, 0.085, 0.03, '#39402f'], [0, 0.093, 0.03, 0.035, 0.008, 0.012, '#1f241a'], [0, 0.05, 0.062, 0.1, 0.006, 0.002, '#1f241a'], ...cross(RED, 0.062, 0.042)],
+  antiseptic: [[0, -0.01, 0.03, 0.03, 0.042, 0.03, '#7a4a22'], [0, 0.042, 0.03, 0.013, 0.014, 0.013, '#e8e6df'], [0, -0.012, 0.061, 0.03, 0.02, 0.002, PALE], [0, -0.012, 0.064, 0.01, 0.01, 0.002, '#3f7a4a']],
+  antibiotics: [[0, -0.008, 0.03, 0.028, 0.038, 0.028, '#e07b2a'], [0, 0.038, 0.03, 0.03, 0.012, 0.03, '#f4f2ea'], [0, -0.01, 0.059, 0.028, 0.016, 0.002, '#f4f2ea']],
+  canned: tin('#3f7a4a', '#b5542c'), soup: tin('#b8362c', '#f0e2c0'), meat: tin('#2f4f86', '#d98a7a'), peaches: tin('#e0a030', '#f4d27a'),
+  trail_mix: bag('#6a8f3c', '#a8743c'), jerky: bag('#5a2a22', '#a04a34'),
+  water: [[0, -0.01, 0.035, 0.034, 0.085, 0.034, '#8fc3dc'], [0, 0.085, 0.035, 0.016, 0.014, 0.016, '#8fc3dc'], [0, 0.104, 0.035, 0.018, 0.009, 0.018, '#f2f4f5'], [0, -0.01, 0.07, 0.034, 0.024, 0.002, '#2f6fb0']],
+  cola: [[0, 0, 0.03, 0.032, 0.056, 0.03, '#b9bdc0'], [0, 0, 0.032, 0.033, 0.046, 0.03, '#c02a26'], [0, 0, 0.063, 0.007, 0.046, 0.002, '#f2efe8']],
+  juice: [[0, -0.01, 0.04, 0.042, 0.08, 0.04, '#e58a2a'], [0, 0.083, 0.04, 0.042, 0.013, 0.02, '#f2efe8'], [0.016, 0.1, 0.04, 0.012, 0.008, 0.012, '#3f7a4a'], [0, -0.02, 0.081, 0.024, 0.024, 0.002, '#f4d27a']],
+  chocolate: [[0, 0, 0.012, 0.03, 0.056, 0.01, '#5a3424'], [0, 0.046, 0.013, 0.031, 0.012, 0.011, '#c9ccd0'], [0, -0.01, 0.023, 0.022, 0.014, 0.002, '#e0b13e']],
+  crackers: [[0, 0, 0.025, 0.05, 0.036, 0.024, '#d9b25a'], [0, 0.022, 0.026, 0.051, 0.01, 0.025, '#a33a2a'], [0, -0.01, 0.05, 0.016, 0.014, 0.002, '#f0dca8']],
+  ration: [[0, 0, 0.03, 0.05, 0.085, 0.028, '#6b6a48'], [0, 0.02, 0.059, 0.034, 0.03, 0.002, '#cdbf94'], [0, -0.05, 0.059, 0.034, 0.006, 0.002, '#2c2f26']],
+};
 
 /** Anything but a gun, lying or held: a small box or two that says what it is. */
 export function thing(item, at, f, put, more) {
@@ -217,11 +246,6 @@ export function thing(item, at, f, put, more) {
   const box = (x, y, z, hx, hy, hz, colour, extra) => put(from(at, f, x, y, z), [hx, hy, hz], f, colour, extra ? { ...more, ...extra } : more);
   const c = tint(d.colour ?? KIND_COLOURS[d.kind] ?? '#7a7f83');
   switch (d.kind) {
-    case 'medical':
-      box(0, 0, 0.03, d.cells[0] * 0.055, d.cells[1] * 0.045, 0.03, d.treats === 'kit' ? [0.62, 0.13, 0.13] : c);
-      box(0, 0, 0.062, 0.03, 0.009, 0.003, d.treats === 'kit' ? [0.93, 0.92, 0.88] : [0.7, 0.12, 0.12]);
-      box(0, 0, 0.062, 0.009, 0.03, 0.003, d.treats === 'kit' ? [0.93, 0.92, 0.88] : [0.7, 0.12, 0.12]);
-      break;
     case 'grenade':
       box(0, 0, 0.035, 0.032, 0.03, 0.032, c);
       box(0.03, 0, 0.05, 0.012, 0.01, 0.012, STEEL);
@@ -252,6 +276,10 @@ export function thing(item, at, f, put, more) {
       if (['shovel', 'pan'].includes(name)) box(at, 0, 0.02, 0.1, 0.09, 0.012, STEEL);
       if (name === 'wrench') box(at, 0.02, 0.02, 0.04, 0.045, 0.02, STEEL);
     }
+      break;
+    case 'food':
+    case 'medical':
+      for (const [x, y, z, hx, hy, hz, colour] of LOOKS[d.id.split('.')[1]]) box(x, y, z, hx, hy, hz, tint(colour));
       break;
     default:
       box(0, 0, 0.03, 0.05, 0.035, 0.03, c);

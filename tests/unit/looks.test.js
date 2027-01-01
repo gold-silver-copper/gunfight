@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DYES, EYES, SKINS, anyone, known } from '../../src/data/looks.js';
+import { ofKind } from '../../src/data/catalogue.js';
+import { LOOKS } from '../../src/render/figures.js';
 import { Rng } from '../../src/core/rng.js';
 import { district } from '../../src/map/district.js';
 import { Host } from '../../src/link/host.js';
@@ -24,4 +26,10 @@ test('the player looks as they chose', async () => {
   const host = new Host(({ error }) => assert.equal(error, undefined));
   await host.hear({ id: 1, ask: 'begin', kind: 'quick', options: { seed: 5, theme: 'home' }, look });
   assert.deepEqual(host.session.me.look, look);
+});
+
+test('every food and every medicine has a look of its own', () => {
+  const all = [...ofKind('food'), ...ofKind('medical')].map((d) => [d.id, JSON.stringify(LOOKS[d.id.split('.')[1]])]);
+  for (const [id, look] of all) assert.ok(look, `${id} has none`);
+  assert.equal(new Set(all.map(([, look]) => look)).size, all.length);
 });
