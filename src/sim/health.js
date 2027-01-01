@@ -9,6 +9,8 @@ import { letGo } from './grip.js';
 import { dropAt } from './items.js';
 import { fallen } from './ragdoll.js';
 
+/** What of a blow anywhere but the head one of the dead takes. */
+const UNFELT = 0.4;
 const WOUND_MOST = 2.5, DOWN_BLEED = 0.6;
 /** From how near (m) seeing a friend die frightens, and how much. */
 const FRIEND_NEAR = 9, FRIEND_LOST = 0.45;
@@ -60,13 +62,15 @@ export function hurt(world, p, hit) {
   if (p.state === 'dead') return;
   const part = hit.part ?? 'torso';
   const zone = ZONES[ZONE_OF[PARTS.indexOf(part)]] ?? ZONES.torso;
-  let damage = hit.damage * (hit.flat ? 1 : zone.damage);
+  // The dead stop for nothing but the head.
+  const dead = p.undead ? (part === 'head' ? (hit.flat ? 2 : 1) : UNFELT) : 1;
+  let damage = hit.damage * (hit.flat ? 1 : zone.damage) * dead;
   if (!(damage > 0.05)) return;
   p.hp -= damage;
-  const rate = hit.stopped ? 0 : Math.min(WOUND_MOST, damage * zone.bleed * (hit.bleed ?? 1));
+  const rate = hit.stopped || p.undead ? 0 : Math.min(WOUND_MOST, damage * zone.bleed * (hit.bleed ?? 1));
   if (rate > 0.03) p.wounds.push({ part, rate, damage, tied: false, open: true, at: world.time });
   const limb = LIMB[part];
-  if (limb && !hit.stopped) p.limbs[limb] = Math.min(1, p.limbs[limb] + damage / 45);
+  if (limb && !hit.stopped) p.limbs[limb] = Math.min(1, p.limbs[limb] + damage / dead / 45);
   if (part === 'torso' && !hit.stopped && damage > 12) p.limbs.lung = Math.min(1, p.limbs.lung + damage / 90);
   ache(p, damage);
   // A round that hits has mostly frightened as it came, and does not twice.
@@ -86,7 +90,7 @@ export function hurt(world, p, hit) {
   // A hit breaks off what the hands were doing to a wound.
   if (p.task?.kind === 'treat') p.task = null;
   if (p.hp <= 0) return die(world, p, hit);
-  if (p.hp <= DOWN_HP && p.state === 'up') goDown(world, p);
+  if (p.hp <= DOWN_HP && p.state === 'up' && !p.undead) goDown(world, p);
 }
 
 function goDown(world, p) {

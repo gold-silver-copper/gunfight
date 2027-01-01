@@ -13,7 +13,7 @@ const PACE = 2.8, AHEAD = 15, FILE = 1.6;
 /** How near two parties come before they fight (m). */
 const MEET = 25;
 /** How many parties there are on the roads, how many in one, whose, and how long until another comes for one that is no more (s). */
-const ROAM = 11, PARTY = [1, 4], WHOSE = [['others', 4], ['hostile', 3], ['yellow', 3]], COMES = 1500;
+const ROAM = 9, PARTY = [1, 4], WHOSE = [['others', 0.5], ['hostile', 3], ['yellow', 3]], COMES = 1500;
 /** How long they stay in a town they come to (s). */
 const STAYS = [20, 180];
 /** How long the dead lie where nobody has seen them (s). */
@@ -72,7 +72,7 @@ export class Life {
 
   /** A party sets out from some town, `share` of the way along its first road. */
   party(share = 0) {
-    const team = this.rng.weighted(WHOSE), from = this.towns.filter((t) => this.welcome(t.n, team) && !this.open(this.walk.land.places[t.n]));
+    const team = this.rng.weighted(WHOSE), from = this.towns.filter((t) => this.welcome(t.n, team) && t.roads.some((r) => this.welcome(r.to, team)) && !this.open(this.walk.land.places[t.n]));
     if (from.length === 0) return;
     const trip = this.onward(this.rng.pick(from).n, null, team, this.names++);
     trip.d = lengthOf(trip.line) * share;
@@ -88,7 +88,7 @@ export class Life {
   /** The next way to go from town `n`, not back to where they were unless there is no other. */
   onward(n, was, team, id) {
     const { roads } = this.towns[n], open = roads.filter((r) => this.welcome(r.to, team)), on = open.filter((r) => r.to !== was);
-    const { to, line } = this.rng.pick(on.length > 0 ? on : open.length > 0 ? open : roads);
+    const { to, line } = this.rng.pick(on.length > 0 ? on : open);
     return { id, n, to, d: 0, line, stays: this.rng.range(...STAYS) };
   }
 

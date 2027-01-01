@@ -38,18 +38,20 @@ test('the same seed is the same land, and every tile of it says what is in it', 
   assert.equal(found.size, land.places.length);
 });
 
-test('most of a land is empty: a few safe towns, a few strongholds far from them, and one sets out alone', (t) => {
-  const all = [];
+test('most of a land is empty: hardly a safe town, a few strongholds far from them, and one sets out alone', (t) => {
+  const all = [], dead = [];
   for (let seed = 0; seed < 100; seed++) {
     const { places, start } = planLand(seed), lived = places.filter((p) => p.who), towns = lived.filter((p) => p.kind === 'town');
-    assert.equal(towns.filter((p) => p.who.team === 'others').length, 4);
+    assert.equal(towns.filter((p) => p.who.team === 'others').length, 2);
     assert.ok(towns.filter((p) => p.who.size >= 10 && p.who.team !== 'others').length >= 3);
     assert.ok(lived.length < places.length / 3);
     const home = places[start], near = Math.min(...lived.map((p) => Math.hypot(p.x + p.w / 2 - home.x - home.w / 2, p.y + p.h / 2 - home.y - home.h / 2)));
-    assert.ok(!home.who && near > 60, `${seed}: somebody ${near.toFixed(0)} m off`);
+    assert.ok(!home.who && near > 50, `${seed}: somebody ${near.toFixed(0)} m off`);
     all.push(lived.reduce((n, p) => n + p.who.size, 0));
+    dead.push(places.reduce((n, p) => n + p.dead, 0));
+    assert.equal(home.dead, 0);
   }
-  t.diagnostic(`LAND people: ${Math.min(...all)} to ${Math.max(...all)}`);
+  t.diagnostic(`LAND people: ${Math.min(...all)} to ${Math.max(...all)} alive, ${Math.min(...dead)} to ${Math.max(...dead)} dead`);
   assert.ok(Math.max(...all) < 400);
 });
 

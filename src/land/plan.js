@@ -73,14 +73,17 @@ export function planLand(seed) {
   return land;
 }
 
-/** How many towns are safe and how many are strongholds, with how many in each. */
-const SAFE = 4, SAFE_OF = [8, 13], STRONG = 3, STRONG_OF = [10, 16];
+/** How many towns are safe and how many are strongholds, with how many in each. Friends are few. */
+const SAFE = 2, SAFE_OF = [4, 6], STRONG = 3, STRONG_OF = [10, 16];
 /** How likely some others are to be lived in, and by how many. */
-const SQUATS = 0.25, SQUATS_OF = [2, 3], LONE = 0.14, LONE_OF = [1, 3], BLOCKS = 0.3, BLOCKS_OF = [2, 4];
+const SQUATS = 0.25, SQUATS_OF = [2, 3], LONE = 0.08, LONE_OF = [1, 3], BLOCKS = 0.3, BLOCKS_OF = [2, 4];
 /** How far from anybody's door one sets out (m). */
-const ALONE = 130;
+const ALONE = 110;
 
-/** Most of the land is empty. `who` of a place that is not: { team, size }. */
+/** How many of the dead are in a town nobody holds, in one where somebody hides, and in the country, where so many places have any. */
+const DEAD = [24, 46], DEAD_BY = [10, 20], DEAD_OUT = [1, 5], HAUNTED = 0.4;
+
+/** Hardly anyone is left alive. `who` of a place where somebody is: { team, size }, and `dead` how many walk there. */
 function people({ seed, places }) {
   const rng = new Rng(hash(seed, 'people')), gang = () => rng.pick(['hostile', 'yellow']);
   const live = (p, team, of) => { p.who = { team, size: rng.int(...of) }; };
@@ -93,14 +96,15 @@ function people({ seed, places }) {
   for (const p of towns) if (rng.chance(SQUATS)) live(p, gang(), SQUATS_OF);
   for (const p of places) {
     if (p.kind === 'town') continue;
-    if (p.kind === 'roadblock') { if (rng.chance(BLOCKS)) live(p, gang(), BLOCKS_OF); } else if (rng.chance(LONE)) live(p, rng.chance(0.5) ? 'others' : gang(), LONE_OF);
+    if (p.kind === 'roadblock') { if (rng.chance(BLOCKS)) live(p, gang(), BLOCKS_OF); } else if (rng.chance(LONE)) live(p, rng.chance(0.06) ? 'others' : gang(), LONE_OF);
   }
+  for (const p of places) p.dead = p.kind === 'town' ? (!p.who ? rng.int(...DEAD) : p.who.size < SAFE_OF[0] ? rng.int(...DEAD_BY) : 0) : !p.who && rng.chance(HAUNTED) ? rng.int(...DEAD_OUT) : 0;
 }
 
 /** Where one sets out: somewhere to shelter, with nobody near. */
 function start({ seed, places }) {
-  const lived = places.filter((p) => p.who), far = (p) => Math.min(...lived.map((q) => Math.hypot(middle(q).x - middle(p).x, middle(q).y - middle(p).y)));
-  const all = places.filter((p) => p.kind === 'farmhouse' && !p.who), fit = all.filter((p) => far(p) > ALONE);
+  const lived = places.filter((p) => p.who || p.dead > 8), far = (p) => Math.min(...lived.map((q) => Math.hypot(middle(q).x - middle(p).x, middle(q).y - middle(p).y)));
+  const all = places.filter((p) => p.kind === 'farmhouse' && !p.who && !p.dead), fit = all.filter((p) => far(p) > ALONE);
   return (fit.length > 0 ? new Rng(hash(seed, 'start')).pick(fit) : all.reduce((a, b) => (far(b) > far(a) ? b : a))).n;
 }
 

@@ -17,6 +17,7 @@ import { command } from './squads.js';
 import { bleeding, treats } from './health.js';
 import { lightAt, shows, sightOf } from './sight.js';
 import { along } from './doors.js';
+import { roam, roused, shoots } from './undead.js';
 
 const EVERY = 4, STEP = EVERY / 60;
 /** Cells looked at for a way out of sight, and for any way across the ground. */
@@ -74,6 +75,8 @@ const friends = (world, p) => world.people.filter((o) => o !== p && o.team === p
 function mind(world, p, m) {
   const i = p.intent;
   i.walkX = 0; i.walkY = 0; i.trigger = false; i.vault = false; i.lean = 0; i.useHeld = p.task?.kind === 'treat';
+  // The dead think with their hands, but for those with rounds left.
+  if (p.undead && !(shoots(p) && canFight(world, p))) return roam(world, p, m);
   if (p.surrendered) return leave(world, p, m);
   look(world, p, m);
   nerves(world, p, m);
@@ -901,7 +904,7 @@ function torch(world, p, m, wants) {
 /** Looks a way, at nothing. */
 const gaze = (p, a, far) => face(p, p.x + Math.cos(a) * far, p.y + Math.sin(a) * far);
 
-function face(p, x, y) {
+export function face(p, x, y) {
   p.intent.aimX = x; p.intent.aimY = y; p.intent.aimZ = null;
 }
 
@@ -960,7 +963,7 @@ function forces(world, p, m, dx, dy) {
 }
 
 /** Walks a route to a place, looking where it goes if nothing else holds the eye. */
-function go(world, p, m, x, y, pace, shun = null) {
+export function go(world, p, m, x, y, pace, shun = null) {
   const i = p.intent;
   i.pace = pace;
   const moved = !m.goalAt || Math.hypot(m.goalAt[0] - x, m.goalAt[1] - y) > 2;
@@ -1059,7 +1062,7 @@ const WORDS = {
 /** A shout: a real sound that friends and the player hear by the same rule. Returns whether there was breath for it. */
 function shout(world, p, what, about, urgent = false) {
   const m = p.mind;
-  if (p.state !== 'up' || world.time - m.shoutAt < (urgent ? 2.5 : 4.5)) return false;
+  if (p.undead || p.state !== 'up' || world.time - m.shoutAt < (urgent ? 2.5 : 4.5)) return false;
   m.shoutAt = world.time;
   const a = about ? Math.atan2(about.y - p.y, about.x - p.x) : m.foe ? Math.atan2(m.foe.y - p.y, m.foe.x - p.x) : p.face;
   world.emit({ kind: 'shout', what, words: world.rng.pick(WORDS[what]), x: p.x, y: p.y, z: 1.6, by: p.id, db: 88, toward: a, team: p.team, voice: p.id % 5 });
@@ -1077,6 +1080,7 @@ export function sendAfter(world, p, { id, x, y }, off = 0) {
 /** Whether a sound would mean anything to someone, were it to reach them. */
 export function heeds(world, p, e, db) {
   if (p.surrendered || e.by === p.id) return false;
+  if (p.undead) return db >= 40 && (e.by != null ? world.person(e.by)?.team !== p.team : e.kind === 'blast' || e.kind === 'broke') && (db >= 90 || !(p.mind.after?.until > world.time + 15));
   const { foe, alertUntil, posture, a } = p.mind, left = alertUntil - world.time;
   if (e.kind === 'shout') {
     // What is said to a stranger is no call to arms.
@@ -1098,6 +1102,8 @@ export function heeds(world, p, e, db) {
 /** A bot hears something it heeds: it may learn roughly where a foe is. */
 export function heard(world, p, e, db) {
   const m = p.mind;
+  if (p.undead) roused(world, p, e, db);
+  if (p.undead && !shoots(p)) return;
   if (e.kind === 'shout') {
     m.alertUntil = world.time + ALERT_FOR;
     const d = apart(e, p);

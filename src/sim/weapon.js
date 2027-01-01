@@ -653,6 +653,12 @@ function kicking(world, p, dt) {
   }
 }
 
+/** What the dead do with hands and teeth: it tears, and it holds one up. */
+function claw(world, p, o) {
+  const bite = world.rng.chance(0.25), part = world.rng.weighted([['torso', 4], ['upperArmL', 2], ['upperArmR', 2], ['forearmL', 2], ['forearmR', 2], ['thighL', 1], ['head', 0.5]]);
+  land(world, p, o, { damage: world.rng.range(6, 13) * (bite ? 1.4 : 1), part, cause: bite ? 'teeth' : 'claws', bleed: bite ? 2 : 1 }, { shove: 0.6, stagger: 0.45, z: 1.2, db: 70 });
+}
+
 function swung(world, p) {
   p.meleeHit = true;
   const item = p.hands, d = item && spec(item);
@@ -660,8 +666,9 @@ function swung(world, p) {
   const heft = Math.min(1.4, Math.sqrt(kg));
   const reach = 1.05 + Math.min(0.45, d?.length ?? 0.1);
   const c = Math.cos(p.face), s = Math.sin(p.face);
-  const o = before(world, p, reach, 0.55, (q) => world.clearLine(p.x, p.y, 1.2, q.x, q.y, Math.min(1.2, q.z + eyeHeight(q))));
+  const o = before(world, p, reach, 0.55, (q) => (!p.undead || q.team !== p.team) && world.clearLine(p.x, p.y, 1.2, q.x, q.y, Math.min(1.2, q.z + eyeHeight(q))));
   if (o) {
+    if (p.undead) return claw(world, p, o);
     const damage = d?.blow ?? (d ? 20 * (0.9 + 0.55 * heft) : 10), part = world.rng.chance(0.25) ? 'head' : 'torso';
     return land(world, p, o, { damage, part, cause: d ? d.name : 'fists', bleed: d?.blow ? 0.5 : 0.1 }, { shove: 2.6, stagger: 0.5, z: 1.2, db: 82 });
   }

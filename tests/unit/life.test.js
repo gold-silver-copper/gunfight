@@ -11,7 +11,7 @@ import { Walk } from '../../src/land/walk.js';
 function census(s) {
   const met = [...s.world.people, ...[...s.asleep.values()].flat().map((e) => e.p)].filter((p) => p !== s.me).map((p) => [p.id, p.state !== 'dead']);
   const off = [...s.waiting, ...[...s.life.placed.values()].flat()].map((e) => [e.ref.id, !e.dead]), road = s.life.away.flatMap((g) => g.of.map((r) => [r.id, true]));
-  const never = s.land.places.flatMap((p) => Array.from({ length: crowd(p) }, (_, k) => numberOf(p.n, k))).filter((id) => !s.life.gone.has(id)).map((id) => [id, true]);
+  const never = s.land.places.flatMap((p) => crowd(p).map((k) => numberOf(p.n, k))).filter((id) => !s.life.gone.has(id)).map((id) => [id, true]);
   return [...met, ...off, ...road, ...never];
 }
 
@@ -56,7 +56,7 @@ test('the land goes on by itself: a few parties on the roads, some meet, and nob
     const after = census(s).filter(([, a]) => a).length;
     t.diagnostic(`LIFE ${seed}: twelve hours, ${alive} to ${after} alive, ${fell} fell, ${least} to ${most} parties, ${been.size} towns gone to`);
     assert.equal(after, alive - fell + life.next - first, `somebody vanished, seed ${seed}`);
-    assert.ok(least > 4 && most <= 12 && been.size > 15 && alive < 400);
+    assert.ok(least > 2 && most <= 12 && been.size > 15 && alive < 2500);
   }
 });
 

@@ -45,6 +45,8 @@ export function after(p, dt) {
 
 /** One step of a body: `effort` is 1 for a run, less for hauling, 0 for anything else. */
 export function live(p, dt, effort) {
+  // They never tire.
+  if (p.undead) return;
   const now = after(p, dt);
   p.suppressed = now.suppressed;
   p.shock = now.shock;
@@ -53,11 +55,13 @@ export function live(p, dt, effort) {
 }
 
 export function frighten(p, much) {
+  if (p.undead) return;
   p.suppressed = Math.min(TERROR, p.suppressed + much);
 }
 
 /** Hit points lost, to a blow or to bleeding, hurt and tire. */
 export function ache(p, points) {
+  if (p.undead) return;
   p.shock = Math.min(1, p.shock + points / 120);
   p.tired = Math.min(1, p.tired + points / 500);
 }

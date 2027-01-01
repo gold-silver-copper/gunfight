@@ -10,9 +10,11 @@ import { bring, depart } from '../sim/carry.js';
 import { bleeding } from '../sim/health.js';
 import { issue } from '../sim/loadout.js';
 import { muster } from '../sim/squads.js';
+import { UNDEAD, addUndead } from '../sim/undead.js';
 import { RES } from '../sim/voxels.js';
 import { DT, World } from '../sim/world.js';
 import { Ahead, key } from './ahead.js';
+import { FIRST_DEAD } from './ground.js';
 import { Life, numberOf, tileOf } from './life.js';
 import { TILE, planLand } from './plan.js';
 
@@ -148,7 +150,7 @@ export class Walk {
         const id = numberOf(q.n, q.k);
         if (this.life.gone.has(id)) continue;
         this.life.gone.add(id);
-        this.waiting.push({ ref: { id, team: this.land.places[q.n].who.team }, x: q.x, y: q.y, n: q.n });
+        this.waiting.push({ ref: { id, ...(q.k >= FIRST_DEAD ? { team: UNDEAD } : { team: this.land.places[q.n].who.team }) }, x: q.x, y: q.y, n: q.n });
       }
       this.waiting.push(...(this.life.placed.get(k) ?? []));
       this.life.placed.delete(k);
@@ -180,6 +182,8 @@ export class Walk {
   gather(people, walks = false) {
     const groups = new Map();
     for (const p of people) {
+      // The dead are with nobody.
+      if (p.undead) continue;
       const g = `${p.team} ${p.home}`;
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(p);
@@ -189,7 +193,9 @@ export class Walk {
 
   /** Someone met for the first time. Neither their post nor their looks hang on who comes by. */
   settler({ id, team }, a, b, n) {
-    const w = this.world, rng = new Rng(hash(this.land.seed, 'who', id));
+    const w = this.world;
+    if (team === UNDEAD) return Object.assign(addUndead(w, { x: a, y: b, id, seed: this.land.seed }), { home: n });
+    const rng = new Rng(hash(this.land.seed, 'who', id));
     const p = addHostile(w, rng, { x: a, y: b, team, band: bands[team], room: n, kind: rng.weighted([['rifleman', 3], ['militia', 3], ['guard', 2], ['smg_rusher', 1], ['breacher', 0.7], ['marksman', 0.6]]), posture: rng.weighted([['guard', 3], ['free', 2]]) });
     p.id = id;
     p.home = n;

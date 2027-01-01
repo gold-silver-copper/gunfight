@@ -52,7 +52,7 @@ test('one runs to a far town and back, and finds all as it was left', (t) => {
   for (const name of ['step', 'advance']) timed(w, name);
   // To the nearest safe town, and back.
   const mid = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 }), from = { x: me.x, y: me.y }, far = (p) => Math.hypot(mid(p).x - me.x, mid(p).y - me.y);
-  const away = land.places.filter((p) => p.kind === 'town' && p.who?.team === 'others').reduce((a, b) => (far(b) < far(a) ? b : a)), half = { x: (from.x + mid(away).x) / 2, y: (from.y + mid(away).y) / 2 };
+  const away = land.places.filter((p) => p.kind === 'town' && far(p) > 350).reduce((a, b) => (far(b) < far(a) ? b : a)), half = { x: (from.x + mid(away).x) / 2, y: (from.y + mid(away).y) / 2 };
   // A mark on the way out: a wall with a hole, and something dropped by it.
   const x = me.x + 2, y = me.y + 1;
   w.vox.box(x, y, 0, x + 2, y + 0.3, 2, MAT.brick);

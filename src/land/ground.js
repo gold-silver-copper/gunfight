@@ -30,8 +30,10 @@ function countryOf({ kind, w, h, seed }) {
   });
 }
 
-/** How many live in a place. */
-export const crowd = (place) => place.who?.size ?? 0;
+/** From which number on those of a place are the dead. */
+export const FIRST_DEAD = 50;
+/** The numbers within a place of all who are in it, alive or not. */
+export const crowd = (place) => [...Array(place.who?.size ?? 0).keys(), ...Array.from({ length: place.dead }, (_, k) => FIRST_DEAD + k)];
 
 /** Lays a place out: { world, rooms, posts, x, y }, its world's corner being at (x, y) in the land, `posts` where people stand in it. Everything in it has the number it keeps for good. */
 export function layPlace(place) {
@@ -40,8 +42,8 @@ export function layPlace(place) {
   for (const list of [world.doors, world.lamps, world.things, [...world.items.list.values()]]) for (const o of list) o.id += base;
   // A town is seldom as big as its plot, and stands in the middle of it.
   const off = (size, own) => Math.round(((size - own) / 2) * BRICKS) / BRICKS;
-  const rng = new Rng(hash(place.seed, 'posts')), open = rng.shuffle(rooms.flatMap((r) => r.open)), posts = open.slice(0, crowd(place));
-  return { world, rooms, posts: posts.map((q, k) => ({ x: q.x, y: q.y, n: place.n, k })), x: place.x + off(place.w, world.w), y: place.y + off(place.h, world.h) };
+  const rng = new Rng(hash(place.seed, 'posts')), open = rng.shuffle(rooms.flatMap((r) => r.open)), who = crowd(place), posts = open.slice(0, who.length);
+  return { world, rooms, posts: posts.map((q, k) => ({ x: q.x, y: q.y, n: place.n, k: who[k] })), x: place.x + off(place.w, world.w), y: place.y + off(place.h, world.h) };
 }
 
 /** What grows and lies about by itself, clear of roads and places. */
