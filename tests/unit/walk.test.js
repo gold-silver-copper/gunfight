@@ -63,7 +63,7 @@ test('one runs to a far town and back, and finds all as it was left', (t) => {
   s.step();
   const there = run(s, half), on = run(s, mid(away)), met = new Set(w.people.map((p) => p.home));
   assert.ok(Math.min(there.least, on.least) > 80, `the end of the ground came to ${Math.min(there.least, on.least).toFixed(0)} m`);
-  assert.ok(met.has(away.n), 'nobody lives there');
+  assert.ok(met.has(away.n), `nobody lives in ${away.n} ${away.name} ${JSON.stringify(away.who)}, ${Math.hypot(mid(away).x - me.x, mid(away).y - me.y).toFixed(0)} m off; about are ${JSON.stringify([...met])}, waiting ${s.waiting.length}`);
   assert.equal(w.items.get(bag.id), null, 'the bag came along');
   assert.ok(w.finite());
   const all = everyone(s), things = items(s);

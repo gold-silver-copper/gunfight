@@ -17,7 +17,7 @@ import { boot, thingAt, thingById } from './things.js';
 import { doorTask, hitDoor, nearestDoor, sideOf, swing } from './doors.js';
 
 /** How long a push, a blow of the dead, one with a gun's butt and one with the fist take (s). */
-const PUSHES = 0.42, CLAWS = 0.45, BUTTS = 0.5, PUNCHES = 0.34;
+const PUSHES = 0.42, CLAWS = 0.7, BUTTS = 0.5, PUNCHES = 0.34;
 const HANDGUN = (d) => d.cls === 'pistol' || d.cls === 'revolver';
 /** Actions worked again after each shot before the next. */
 const WORKED = new Set(['pump', 'bolt']);
@@ -703,8 +703,10 @@ function kicking(world, p, dt) {
 
 /** What the dead do with hands and teeth: it tears, and it holds one up. */
 function claw(world, p, o) {
-  const bite = world.rng.chance(0.25), part = world.rng.weighted([['torso', 4], ['upperArmL', 2], ['upperArmR', 2], ['forearmL', 2], ['forearmR', 2], ['thighL', 1], ['head', 0.5]]);
-  land(world, p, o, { damage: world.rng.range(6, 13) * (bite ? 1.4 : 1), part, cause: bite ? 'teeth' : 'claws', bleed: bite ? 2 : 1 }, { shove: 0.6, stagger: 0.45, z: 1.2, db: 70 });
+  // They are clumsy.
+  if (world.rng.chance(0.35)) return;
+  const bite = world.rng.chance(0.2), part = world.rng.weighted([['torso', 4], ['upperArmL', 2], ['upperArmR', 2], ['forearmL', 2], ['forearmR', 2], ['thighL', 1], ['head', 0.5]]);
+  land(world, p, o, { damage: world.rng.range(4, 9) * (bite ? 1.5 : 1), part, cause: bite ? 'teeth' : 'claws', bleed: bite ? 1.2 : 0.5 }, { shove: 0.5, stagger: 0.3, z: 1.2, db: 70 });
 }
 
 /** How each edge does its work: how it bleeds, how long it checks them, how far it drives them, how far it is heard. */

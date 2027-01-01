@@ -20,7 +20,7 @@ export const KINDS = {
 };
 const SKINS = ['#8b937a', '#79856c', '#9a9a86', '#6f7a68', '#a19c8c'];
 /** How near they see anyone at all (m), how near their hands reach, and how long between blows (s). */
-const SEES = 22, REACH = 0.95, BLOWS = 1.1;
+const SEES = 22, REACH = 0.95, BLOWS = 1.6;
 /** How long they go on after what they no longer see or hear (s), and how near to it they think themselves there (m). */
 const SEEKS = 25, THERE = 1.5;
 /** In so many thoughts they look about once. */
@@ -62,7 +62,7 @@ export function roam(world, p, m) {
   if (o && o.state !== 'dead' && apart(o, p) < REACH + 0.3) {
     face(p, o.x, o.y);
     if (now > (m.blowAt ?? 0) && apart(o, p) < REACH) {
-      m.blowAt = now + BLOWS;
+      m.blowAt = now + BLOWS * world.rng.range(0.8, 1.3);
       i.act = { do: 'melee' };
     } else pace(i, o.x - p.x, o.y - p.y, k, p, 0.5);
     return;

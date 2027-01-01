@@ -20,19 +20,19 @@ const KINDS = {
 };
 /** By what it is: how likely it holds nothing, how many things at most, and of what kinds, how likely each. */
 const HOLDS = {
-  'container.fridge': [0.5, 2, [['fresh', 4], ['kept', 1]]],
-  'container.cupboard': [0.45, 2, [['kept', 5], ['junk', 1], ['blades', 1.3]]],
-  'container.shelf': [0.5, 3, [['kept', 4], ['fresh', 2], ['junk', 1.5], ['home', 0.6]]],
+  'container.fridge': [0.68, 2, [['fresh', 4], ['kept', 1]]],
+  'container.cupboard': [0.66, 1, [['kept', 5], ['junk', 0.7], ['blades', 1.3]]],
+  'container.shelf': [0.66, 2, [['kept', 4], ['fresh', 2], ['junk', 1], ['home', 0.6]]],
   'container.washstand': [0.6, 1, [['home', 5], ['pills', 0.7]]],
   'container.cabinet': [0.3, 3, [['med', 5], ['home', 3], ['pills', 1.4]]],
-  'container.nightstand': [0.7, 1, [['junk', 3], ['civil', 1.4], ['home', 1], ['handguns', 0.6]]],
+  'container.nightstand': [0.74, 1, [['junk', 1.6], ['civil', 1.4], ['home', 1], ['handguns', 0.6]]],
   'container.desk': [0.75, 1, [['junk', 4], ['kept', 1], ['civil', 0.5], ['handguns', 0.12]]],
   'container.bookshelf': [0.93, 1, [['junk', 1]]],
   'container.filing': [0.92, 1, [['junk', 3], ['civil', 0.3]]],
   'container.wardrobe': [0.3, 2, [['clothes', 6], ['packs', 1], ['longs', 0.15], ['civil', 0.4]]],
   'container.locker': [0.45, 2, [['work', 4], ['kept', 1], ['tools', 1], ['civil', 1], ['parts', 0.7], ['home', 0.8]]],
-  'container.boot': [0.65, 2, [['tools', 2], ['junk', 2], ['fresh', 1], ['packs', 0.5], ['longs', 0.1]]],
-  'container.crate': [0.5, 2, [['kept', 3], ['work', 1], ['tools', 1], ['civil', 0.8], ['parts', 0.5]]],
+  'container.boot': [0.72, 2, [['tools', 2], ['junk', 1], ['fresh', 1], ['packs', 0.5], ['longs', 0.1]]],
+  'container.crate': [0.62, 2, [['kept', 1.2], ['work', 1], ['tools', 1], ['civil', 0.8], ['parts', 0.5]]],
   'container.weapons_crate': [0.15, 3, [['army', 5], ['rations', 1.5], ['grenades', 0.8], ['parts', 1.2], ['arms', 0.8]]],
 };
 /** How many rounds lie together. */

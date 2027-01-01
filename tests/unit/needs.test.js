@@ -29,7 +29,7 @@ test('thirst kills within days, hunger within weeks, and both weaken long before
   hours = 0;
   while (thin.hp > 0 && hours < 2000) { live(thin, 12, { eats: false }); hours += 12; }
   assert.ok(hours > 200 && hours < 600, `starved after ${hours} h`);
-  const p = live(body(), 40, { eats: false });
+  const p = live(body(), 26, { eats: false });
   assert.ok(feels(p).some((s) => s.includes('HUNGRY')) && p.hp === 100);
   Object.assign(p.needs, { fed: 0.05, water: 0.05 });
   assert.ok(weakness(p) > 0.5);
