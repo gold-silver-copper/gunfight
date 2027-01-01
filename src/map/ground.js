@@ -85,9 +85,8 @@ function finish(g) {
   const { world, L } = g;
   world.ready();
   const at = (p) => {
-    const [x, y] = L.at(p.x, p.y);
-    const near = world.nav.near(x, y, 6);
-    return near ? { ...p, x: near[0], y: near[1], mid: [x, y] } : null;
+    const near = world.nav.near(...L.at(p.x, p.y), 6);
+    return near && { ...p, ...near };
   };
   g.start = at(g.start);
   g.exit = at(g.exit);
@@ -147,7 +146,7 @@ export function garrison(g, { rng, counts, minimum = 8 }) {
   return taken.length;
 }
 
-const beat = (rng, r) => Array.from({ length: rng.int(2, 4) }, () => rng.pick(r.open)).map((q) => [q.x, q.y]);
+const beat = (rng, r) => Array.from({ length: rng.int(2, 4) }, () => rng.pick(r.open));
 
 export function addHostile(world, rng, { x, y, kind, boost = 0, band = null, posture = 'free', beat: walk = null, team = 'hostile' }) {
   const p = world.add({ team, x, y, face: rng.range(-Math.PI, Math.PI) });

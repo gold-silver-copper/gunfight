@@ -88,7 +88,7 @@ test('the whole of a district from far off, as sharp and as true as from near by
   await steps(page, 5);
   await page.evaluate(() => {
     const { world: w, me } = globalThis.gunfight.app.far.host.session, at = w.nav.near(w.w / 2, w.h / 2, 8);
-    Object.assign(me, { x: at[0], y: at[1], hp: 1e6 });
+    Object.assign(me, at, { hp: 1e6 });
     for (const p of w.people) if (p !== me) p.mind = null;
     globalThis.gunfight.app.renderer.seeAll = true;
   });
@@ -518,9 +518,9 @@ test('a crowd with torches at night is drawn without lights going missing, and w
     const { world: w, me } = globalThis.gunfight.app.far.host.session;
     me.hp = 1e6;
     w.people.filter((p) => p !== me).slice(0, 40).forEach((p, k) => {
-      const at = w.nav.near(me.x + 3 + (k % 8) * 1.6, me.y - 5 + Math.floor(k / 8) * 2.2, 4) ?? [p.x, p.y];
+      const at = w.nav.near(me.x + 3 + (k % 8) * 1.6, me.y - 5 + Math.floor(k / 8) * 2.2, 4) ?? { x: p.x, y: p.y };
       p.mind = null;
-      Object.assign(p, { x: at[0], y: at[1], torch: true, face: Math.atan2(me.y - at[1], me.x - at[0]) });
+      Object.assign(p, at, { torch: true, face: Math.atan2(me.y - at.y, me.x - at.x) });
     });
     w.addLamp(me.x + 1, me.y + 1, { kind: 'warm', on: true });
   });

@@ -82,8 +82,8 @@ test('from one town one walks to the next, over ground laid tile by tile', (t) =
   const { w, all, laid, times } = piece(land, lo(a.x), lo(Math.min(a.y, b.y)), hi(b.x + b.w), hi(Math.max(a.y + a.h, b.y + b.h)));
   const x0 = lo(a.x), y0 = lo(Math.min(a.y, b.y)), into = (p, q) => w.nav.near(p.x + q.x - x0, p.y + q.y - y0, 3);
   const spot = (n) => laid.get(n).rooms[0].open[0], from = into(laid.get(0), spot(0)), to = into(laid.get(1), spot(1));
-  const reach = w.nav.flood(...from);
-  assert.ok(w.nav.reached(reach, ...to), 'there is no way over');
+  const reach = w.nav.flood(from.x, from.y);
+  assert.ok(w.nav.reached(reach, to.x, to.y), 'there is no way over');
   const lying = all.flatMap((q) => q.extras.items.map((i) => i.id));
   assert.equal(new Set(lying).size, lying.length, 'something lies in two tiles');
   // Every wall, door and crate of a town is in the land, once.

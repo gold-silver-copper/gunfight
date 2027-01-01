@@ -134,7 +134,7 @@ export function comeIn(g) {
   const { world: w, others } = g, me = w.player, up = w.people.filter((p) => p !== me && p.state !== 'dead'), spots = [];
   for (let d = 4; d < w.w + w.h; d += 5) {
     for (const [x, y] of d < w.w ? [[d, 2.5], [d, w.h - 2.5]] : [[2.5, d - w.w], [w.w - 2.5, d - w.w]]) {
-      const near = w.nav.near(x, y, 3), at = near && { x: near[0], y: near[1] };
+      const at = w.nav.near(x, y, 3);
       if (!at || !w.nav.reached(g.reach, at.x, at.y) || apart(at, me) < 45 || w.clearLine(me.x, me.y, 1.6, at.x, at.y, 1.6)) continue;
       const seen = up.filter((p) => w.clearLine(p.x, p.y, 1.6, at.x, at.y, 1.6)).length;
       spots.push({ ...at, seen, far: Math.min(Infinity, ...up.map((p) => apart(p, at))) });
@@ -154,15 +154,15 @@ function patrol(g, rng, { squads, size, team, band, from = null }) {
     const n = Math.max(1, Math.round(Math.max(x1 - x0, y1 - y0) / 9)), along = x1 - x0 > y1 - y0;
     for (let k = 0; k <= n; k++) {
       const near = world.nav.near(...L.at(along ? x0 + ((x1 - x0) * k) / n : (x0 + x1) / 2, along ? (y0 + y1) / 2 : y0 + ((y1 - y0) * k) / n), 3);
-      if (near && world.nav.reached(g.reach, ...near)) spots.push({ x: near[0], y: near[1] });
+      if (near && world.nav.reached(g.reach, near.x, near.y)) spots.push(near);
     }
   }
   const open = rng.shuffle(spots.filter((q) => apart(q, g.start) > 34 && !world.clearLine(g.start.x, g.start.y, 1.6, q.x, q.y, 1.6)));
   for (let k = 0; k < squads && open.length > 0; k++) {
     const at = from ?? open.pop(), round = [...spots].sort((a, b) => apart(a, at) - apart(b, at)).slice(2, 14);
-    const beat = [at, ...Array.from({ length: 3 }, () => rng.pick(round))].map((q) => [q.x, q.y]);
+    const beat = [at, ...Array.from({ length: 3 }, () => rng.pick(round))];
     const squad = Array.from({ length: size }, () => {
-      const [x, y] = world.nav.near(at.x + rng.range(-2, 2), at.y + rng.range(-2, 2), 4) ?? [at.x, at.y];
+      const { x, y } = world.nav.near(at.x + rng.range(-2, 2), at.y + rng.range(-2, 2), 4) ?? at;
       return addHostile(world, rng, { x, y, kind: rng.weighted([['rifleman', 3], ['militia', 2], ['smg_rusher', 1.5]]), boost: 0.4, band, beat, team });
     });
     // One leads; the others go where that one goes.
