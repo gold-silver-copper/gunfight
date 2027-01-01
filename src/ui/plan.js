@@ -63,7 +63,8 @@ export function landscape({ options, me }) {
   const x = c.getContext('2d'), box = (r, colour) => { x.fillStyle = colour; x.fillRect(r.x * K, (land.h - r.y - r.h) * K, r.w * K, r.h * K); };
   relief(c, land, K);
   const stroke = ({ line, wide }, colour) => { x.strokeStyle = colour; x.lineWidth = Math.max(1.2, wide * K); x.beginPath(); for (const q of line) x.lineTo(q.x * K, (land.h - q.y) * K); x.stroke(); };
-  for (const s of land.streams) stroke(s, '#48728c');
+  for (const s of land.streams) stroke(s, '#5b8aa3');
+  for (const s of land.deeps) stroke({ ...s, wide: s.wide + 2 }, '#21465c');
   for (const p of land.places) if (p.kind !== 'town') box(p, COLOURS[p.kind] ?? '#7b7b70');
   for (const s of land.ways) stroke(s, GROUND_COLOURS[GROUND[s.ground]][s.ground === 'asphalt' ? 1 : 2]);
   x.font = `600 ${land.places[0].w * K > 150 ? 20 : 15}px sans-serif`; x.textAlign = 'center';

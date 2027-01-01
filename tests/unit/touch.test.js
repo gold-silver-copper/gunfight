@@ -215,7 +215,7 @@ test('a hundred shoves keep every voxel, hole and crack of a desk, and lose none
   took.sort((a, b) => a - b);
   t.diagnostic(`SHOVE a desk, walking grid and all: half ${took[50].toFixed(2)} ms, p95 ${took[95].toFixed(2)}, worst ${took[99].toFixed(2)}`);
   // The walking grid is what it would be, read afresh.
-  const fresh = new Nav(w.vox);
+  const fresh = new Nav(w.vox, w.ground);
   for (const k of ['fine', 'way']) assert.deepEqual(w.nav[k], fresh[k], k);
 });
 

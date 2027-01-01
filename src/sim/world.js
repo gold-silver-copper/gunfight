@@ -119,7 +119,7 @@ export class World {
 
   /** Reads the walking grid once the matter is laid. */
   ready() {
-    this.nav = new Nav(this.vox);
+    this.nav = new Nav(this.vox, this.ground);
   }
 
   emit(event) {

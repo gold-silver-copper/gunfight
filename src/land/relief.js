@@ -9,7 +9,7 @@ import { Heap } from '../sim/nav.js';
 /** One square of it (m). */
 export const CELL = 8;
 /** From the rain of how many squares on there is a stream, and how wide the least and the greatest are (m). */
-const SPRING = 620, WIDTH = [2.2, 7];
+const SPRING = 620, WIDTH = [2.2, 8.5];
 
 /** Smooth noise about 0 to 1, in layers each twice as fine and half as strong. */
 export function noise(seed, name, layers) {

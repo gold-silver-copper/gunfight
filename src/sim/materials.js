@@ -100,14 +100,14 @@ export const HOLDS = table(Float32Array, (m) => m.holds ?? m.knock);
 
 /** What the ground may be surfaced with: a 2D look, over uniform earth. */
 export const GROUND = {
-  turf: 0, gravel: 1, asphalt: 2, mud: 3, concrete: 4, tile: 5, parquet: 6, carpet: 7, linoleum: 8, plank: 9, water: 10, ash: 11,
+  turf: 0, gravel: 1, asphalt: 2, mud: 3, concrete: 4, tile: 5, parquet: 6, carpet: 7, linoleum: 8, plank: 9, water: 10, ash: 11, deep: 12,
 };
 /** How much louder a footfall is on each ground (dB), by GROUND id. */
-export const STEP_DB = [-3, 3, 0, -1, 1, 2, 3, -7, 0, 4, 5, 0];
+export const STEP_DB = [-3, 3, 0, -1, 1, 2, 3, -7, 0, 4, 5, 0, 5];
 
 export const GROUND_COLOURS = [
   ['#566240', '#434e35', '#6a7750'], ['#7b7b70', '#5f6058', '#98978a'], ['#41464a', '#33383b', '#525960'],
   ['#5d4e3e', '#483c30', '#716150'], ['#858a84', '#6c726d', '#9da19a'], ['#a3aaa4', '#979f99', '#b4bbb5'],
   ['#8a6a48', '#6c5236', '#a5825c'], ['#56606e', '#4f5966', '#6d7783'], ['#97997f', '#7c7e67', '#adae95'],
-  ['#77604a', '#5d4a38', '#90765c'], ['#2f4148', '#24343b', '#48606a'], ['#37332f', '#282523', '#4a453f'],
+  ['#77604a', '#5d4a38', '#90765c'], ['#2f4148', '#24343b', '#48606a'], ['#37332f', '#282523', '#4a453f'], ['#1b2c36', '#14222b', '#284250'],
 ];

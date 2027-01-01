@@ -111,6 +111,32 @@ test('from one town one walks to the next, over ground laid tile by tile', (t) =
   t.diagnostic(`GROUND ${all.length} tiles, each in ${times[times.length >> 1].toFixed(1)} ms, worst ${times.at(-1).toFixed(1)}, ${(all.reduce((n, q) => n + q.vox.store.byteLength + q.vox.index.byteLength + q.ground.length * 2, 0) / 1e6 / all.length).toFixed(2)} MB; trees and rubble in ${all.filter((q) => q.extras.things.length > 0).length}`);
 });
 
+test('a great river is waded only at its fords, and there is one within reach of every bank', (t) => {
+  let rivers = 0, metres = 0;
+  for (let seed = 0; seed < 40; seed++) {
+    const land = planLand(seed);
+    for (const s of land.streams) {
+      const own = land.deeps.filter((d) => s.line.length > 1 && passes({ ...d.line[1], w: 0, h: 0 }, s.line, 0.5));
+      if (own.length === 0) continue;
+      rivers++;
+      for (const d of own) { const long = d.line.slice(1).reduce((n, q, k) => n + Math.hypot(q.x - d.line[k].x, q.y - d.line[k].y), 0); metres += long; assert.ok(long < 110, `${seed}: ${long.toFixed(0)} m with no ford`); }
+    }
+  }
+  t.diagnostic(`RIVERS ${(rivers / 40).toFixed(1)} a land, ${(metres / 40).toFixed(0)} m of them deep`);
+  assert.ok(rivers > 40);
+  // One stretch and the ford at the end of it, laid.
+  const land = planLand(3), d = land.deeps.reduce((a, b) => (a.wide > b.wide ? a : b)), mid = d.line[d.line.length >> 1], end = d.line.at(-1), lo = (v) => Math.floor(v / TILE) * TILE;
+  const x0 = Math.max(0, lo(Math.min(mid.x, end.x) - 40)), y0 = Math.max(0, lo(Math.min(mid.y, end.y) - 40)), { w } = piece(land, x0, y0, Math.min(land.w, lo(Math.max(mid.x, end.x) + 40) + TILE), Math.min(land.h, lo(Math.max(mid.y, end.y) + 40) + TILE));
+  assert.equal(w.nav.fineAt(mid.x - x0, mid.y - y0), 2, 'the middle of it can be walked in');
+  const k = d.line.length >> 1, p = d.line[k - 1], l = Math.hypot(mid.x - p.x, mid.y - p.y), nx = -(mid.y - p.y) / l, ny = (mid.x - p.x) / l, side = (s) => w.nav.near(mid.x - x0 + nx * s * (d.wide / 2 + 3), mid.y - y0 + ny * s * (d.wide / 2 + 3), 2), a = side(1), b = side(-1);
+  assert.ok(a && b && w.nav.reached(w.nav.flood(a.x, a.y), b.x, b.y), 'the other bank cannot be got to');
+  // Whoever runs at it stops at the bank, and a round goes over.
+  const me = w.add({ team: 'player', ...a, player: true });
+  Object.assign(me.intent, { walkX: b.x - a.x, walkY: b.y - a.y, pace: 'run' });
+  for (let n = 0; n < 240; n++) { w.step(); assert.notEqual(w.groundAt(me.x, me.y), GROUND.deep, 'in over their head'); }
+  assert.ok(w.clearLine(a.x, a.y, 1.5, b.x, b.y, 1.5));
+});
+
 test('every kind of place can be laid, wherever it stands', (t) => {
   const worst = {};
   for (let seed = 10; seed < 11; seed++) for (const p of planLand(seed).places) {
