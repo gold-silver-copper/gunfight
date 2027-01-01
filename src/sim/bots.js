@@ -30,8 +30,6 @@ const THROUGH = 40;
 const RACKED = 14, RACKING = 0.35;
 /** Within so far (m, along both sides) someone is looked at every time. */
 const NIGH = 26;
-/** Fear from which someone in the dark puts their torch out. */
-const SHOT_AT = 0.4;
 
 export function giveMind(world, p, kind, { posture = 'free', post = null, beat = null, home = null } = {}) {
   p.mind = {
