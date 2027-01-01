@@ -1,4 +1,4 @@
-// Crossing between grounds: a region has one clock and keeps the same numbers
+// Leaving a ground and coming to it: whoever goes keeps the same numbers
 // on both sides of a road.
 
 import { refresh } from './items.js';

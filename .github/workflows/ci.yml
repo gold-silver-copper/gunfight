@@ -152,7 +152,7 @@ jobs:
           cp -R index.html style.css icon.svg manifest.webmanifest sw.js src _site/gunfight/
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - name: Keep and reopen a region, then play offline
+      - name: Keep and reopen the land, then play offline
         env:
           PAGES_BROWSER: ${{ matrix.browser }}
           LIBGL_ALWAYS_SOFTWARE: '1'

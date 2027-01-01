@@ -7,7 +7,7 @@ test('a strip uploaded in pieces has the same pixels across both wraps', async (
     const { Effects } = await import('./src/render/effects.js');
     const { World } = await import('./src/sim/world.js');
     const { MAT } = await import('./src/sim/materials.js');
-    const { shut } = await import('./src/region/matter.js');
+    const { shut } = await import('./src/land/matter.js');
     const canvas = document.createElement('canvas');
     canvas.width = 256; canvas.height = 192;
     const r = new Renderer(canvas), gl = r.gl;

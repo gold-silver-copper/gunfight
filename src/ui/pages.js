@@ -7,8 +7,7 @@ import { Rng } from '../core/rng.js';
 import { SKIES } from '../map/ground.js';
 import { PRESETS, SANDBOX, clock } from '../modes/quick.js';
 import { h, fill } from './dom.js';
-import { landscape, plan, roads } from './plan.js';
-import { KEPT } from './store.js';
+import { landscape, plan } from './plan.js';
 import { portrait } from './portrait.js';
 import { replay } from './replay.js';
 import { ACTIONS, keyName } from './input.js';
@@ -71,11 +70,9 @@ export class Pages {
     const a = this.app;
     return h('main.title', h('header', h('h1', 'Gunfight'), h('p', 'One life. Walls that do not hold.')), message ? h('p.message', { role: 'alert' }, message) : null,
       h('nav', { 'aria-label': 'Menu' },
-        a.land ? this.item('Continue land', () => a.load('land'), { first: true, id: 'continue-land', note: a.land.over ? 'Dead' : `${clock(a.land.time)} since you came` }) : null,
+        a.land ? this.item('Continue land', () => a.load(), { first: true, id: 'continue-land', note: a.land.over ? 'Dead' : `${clock(a.land.time)} since you came` }) : null,
         this.item('Open land', () => a.begin('land'), { first: !a.land, id: 'land', note: 'Scavenge, and stay alive' }),
         this.item('Quick fight', () => this.show('quick'), { id: 'quick', note: 'A district full of people. Leave when you like' }),
-        a.region ? this.item('Continue region', () => a.load('region'), { id: 'continue-region', note: a.region.name + (a.region.over ? ', dead' : '') }) : null,
-        this.item('Region', () => a.begin('region'), { id: 'region', note: 'Six districts joined by roads' }),
         this.item('Sandbox', () => this.show('box'), { id: 'sandbox', note: 'Choose the place, the light and the trouble' }),
         this.item('Character', () => this.show('character'), { id: 'character', note: 'Your skin, hair and eyes' }),
         this.item('Settings', () => this.show('settings', 'title')), this.item('Controls', () => this.show('controls', 'title'))));
@@ -151,7 +148,7 @@ export class Pages {
   pause(session) {
     const a = this.app;
     return h('main.sheet', h('h1', 'Paused'), h('nav', this.item('Resume', () => a.resume(), { first: true, id: 'resume' }),
-      KEPT[session.kind] ? null : this.item('Start again', () => a.replay()), this.item('Settings', () => this.show('settings', 'pause', session)), this.item('Controls', () => this.show('controls', 'pause', session)),
+      session.kind === 'land' ? null : this.item('Start again', () => a.replay()), this.item('Settings', () => this.show('settings', 'pause', session)), this.item('Controls', () => this.show('controls', 'pause', session)),
       this.item('Title', () => a.toTitle())), h('p.quiet', `Seed ${session.options.seed}`));
   }
 
@@ -165,8 +162,8 @@ export class Pages {
     return h('main.sheet.end', h('h1', 'Dead'), h('p.order', how), figure, places.length > 0 ? h('p', `Hit in the ${places.join(', ')}.`) : null,
       h('p', `Alive for ${clock(session.clock)}.`),
       h('p.quiet.tip', tip(a.input.keys)),
-      KEPT[session.kind] && a.saveError ? h('p.message', a.saveError) : null,
-      h('div.row', KEPT[session.kind] ? this.item('New person', () => a.another(), { first: true, id: 'another', letter: 'R' }) : this.item('Again', () => a.replay(), { first: true, id: 'again', letter: 'R' }), KEPT[session.kind] ? null : this.item('New seed', () => a.reroll(), { letter: 'N' }), this.item('Title', () => a.toTitle(), { letter: 'M' })));
+      session.kind === 'land' && a.saveError ? h('p.message', a.saveError) : null,
+      h('div.row', session.kind === 'land' ? this.item('New person', () => a.another(), { first: true, id: 'another', letter: 'R' }) : this.item('Again', () => a.replay(), { first: true, id: 'again', letter: 'R' }), session.kind === 'land' ? null : this.item('New seed', () => a.reroll(), { letter: 'N' }), this.item('Title', () => a.toTitle(), { letter: 'M' })));
   }
 
   left(session) {
@@ -204,9 +201,7 @@ export class Pages {
 
   /** The ground, where the player is on it, and the ways out. */
   map(session) {
-    const { chart } = session;
-    return h('main.sheet.wide', h('h1', chart ? chart.names[chart.here] : session.date ?? 'Map'), session.kind === 'land' ? landscape(session) : plan(session), chart ? roads(chart) : null,
-      chart ? this.item(`${session.hour}   Rest four hours`, () => this.app.waitHere(), { id: 'rest-here', off: !session.canRest, note: !session.canRest ? 'Not safe here' : session.bleeding ? 'You could bleed out' : 'Until trouble comes' }) : null,
+    return h('main.sheet.wide', h('h1', session.date ?? 'Map'), session.kind === 'land' ? landscape(session) : plan(session),
       h('div.row', this.item('Back', () => this.app.resume(), { first: true, key: keyName(this.app.input.keys.map) })));
   }
 

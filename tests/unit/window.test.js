@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { Rng } from '../../src/core/rng.js';
 import { Mirror } from '../../src/link/mirror.js';
 import { Teller } from '../../src/link/tell.js';
-import { wake } from '../../src/region/district.js';
-import { shut } from '../../src/region/matter.js';
+import { streetsOf } from '../../src/map/district.js';
+import { shut } from '../../src/land/matter.js';
 import { Marks, PATCH } from '../../src/render/marks.js';
 import { hang } from '../../src/sim/doors.js';
 import { put } from '../../src/sim/items.js';
@@ -313,7 +313,7 @@ function districtTiles(district) {
 test('cost of moving at a run over distinct districts', (t) => {
   const tiles = [];
   for (let n = 0; tiles.length < 72; n++) {
-    const district = wake({ seed: 30 + n, n, people: [] }, 0);
+    const district = streetsOf(30 + n).g.world;
     if (n === 0) memory(t, district, 'district');
     tiles.push(...districtTiles(district));
   }

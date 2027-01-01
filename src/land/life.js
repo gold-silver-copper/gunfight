@@ -4,7 +4,7 @@
 
 import { apart } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
-import { able } from '../region/district.js';
+import { able } from '../sim/rest.js';
 import { key } from './ahead.js';
 import { TILE } from './plan.js';
 

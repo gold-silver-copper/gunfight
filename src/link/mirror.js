@@ -9,20 +9,8 @@ import { apply } from '../sim/strips.js';
 import { World } from '../sim/world.js';
 
 export class Mirror {
-  constructor(opening) {
-    this.open(opening);
-  }
-
-  get me() {
-    return this.world.player;
-  }
-
-  prompt() {
-    return this.said.prompt;
-  }
-
-  /** Comes to a ground: the one it opens on, or another. */
-  open({ ground: g, news }) {
+  /** The ground it opens on, and the first news of it. */
+  constructor({ ground: g, news }) {
     const w = new World({ x: g.x, y: g.y, w: g.w, h: g.h, seed: 0 }), { vox } = w;
     Object.assign(w, { ground: g.ground, roof: g.roof, sky: g.sky, stains: g.stains });
     Object.assign(vox, g.vox);
@@ -32,6 +20,14 @@ export class Mirror {
     this.doors = new Map();
     this.take(news);
     w.stores = g.stores.map((id) => w.items.get(id));
+  }
+
+  get me() {
+    return this.world.player;
+  }
+
+  prompt() {
+    return this.said.prompt;
   }
 
   /** Takes in one step's news. */

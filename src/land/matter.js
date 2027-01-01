@@ -57,12 +57,3 @@ export function open({ w, h, edits, length, index: codes, store: patterns }) {
   }
   return { w, h, edits, index, store: new Uint8Array(store.buffer), used, free: [] };
 }
-
-export function compress(data) {
-  return { ...data, vox: shut(data.vox), ground: runs(data.ground), roof: runs(data.roof) };
-}
-
-export function restore(data) {
-  const layer = (r) => expand(r, new Uint8Array(data.gw * data.gh));
-  return { ...data, vox: open(data.vox), ground: layer(data.ground), roof: layer(data.roof) };
-}

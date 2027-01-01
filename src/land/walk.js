@@ -4,8 +4,6 @@
 import { apart, clamp } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
 import { addHostile } from '../map/ground.js';
-import { able, bands, bury, calm, elapse } from '../region/district.js';
-import { SKY_STEP, Sky } from '../region/sky.js';
 import { bring, depart } from '../sim/carry.js';
 import { bleeding } from '../sim/health.js';
 import { bindQuick, issue } from '../sim/loadout.js';
@@ -15,12 +13,14 @@ import { spec } from '../data/catalogue.js';
 import { put, sling, stow } from '../sim/items.js';
 import { muster } from '../sim/squads.js';
 import { UNDEAD, addUndead } from '../sim/undead.js';
+import { able, bury, calm, elapse } from '../sim/rest.js';
 import { RES } from '../sim/voxels.js';
 import { DT, World } from '../sim/world.js';
 import { Ahead, key } from './ahead.js';
 import { FIRST_DEAD } from './ground.js';
 import { Life, numberOf, tileOf } from './life.js';
 import { TILE, planLand } from './plan.js';
+import { SKY_STEP, Sky } from './sky.js';
 
 /** How much of the land is there at once (m), and how far from its middle one may go before it follows. */
 export const SPAN = 256;
@@ -38,6 +38,8 @@ const NAP = 30, NEAR_BY = 90;
 /** How long a weather lasts (s). */
 const WEATHER = 900;
 
+/** What each band wears. */
+const BANDS = { hostile: 'armband.red', others: 'armband.white', yellow: 'armband.yellow' };
 const LISTS = ['doors', 'lamps', 'things', 'stains'];
 
 export class Walk {
@@ -262,7 +264,7 @@ export class Walk {
     const w = this.world;
     if (team === UNDEAD) return Object.assign(addUndead(w, { x: a, y: b, id, seed: this.land.seed }), { home: n });
     const rng = new Rng(hash(this.land.seed, 'who', id));
-    const p = addHostile(w, rng, { x: a, y: b, team, band: bands[team], room: n, kind: rng.weighted([['rifleman', 3], ['militia', 3], ['guard', 2], ['smg_rusher', 1], ['breacher', 0.7], ['marksman', 0.6]]), posture: rng.weighted([['guard', 3], ['free', 2]]) });
+    const p = addHostile(w, rng, { x: a, y: b, team, band: BANDS[team], room: n, kind: rng.weighted([['rifleman', 3], ['militia', 3], ['guard', 2], ['smg_rusher', 1], ['breacher', 0.7], ['marksman', 0.6]]), posture: rng.weighted([['guard', 3], ['free', 2]]) });
     p.id = id;
     p.home = n;
     return p;

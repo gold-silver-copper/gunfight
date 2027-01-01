@@ -8,7 +8,7 @@ import { makeGround } from '../map/ground.js';
 import { Lay } from '../map/lay.js';
 import { scatter, site } from '../map/sites.js';
 import { stock } from '../map/stock.js';
-import { shut } from '../region/matter.js';
+import { shut } from './matter.js';
 import { GROUND } from '../sim/materials.js';
 import { RES } from '../sim/voxels.js';
 import { World } from '../sim/world.js';

@@ -4,7 +4,6 @@
 import { adopt, lead } from '../modes/auto.js';
 import { QuickFight, Sandbox } from '../modes/quick.js';
 import { Walk } from '../land/walk.js';
-import { Roam } from '../region/play.js';
 import { explode } from '../sim/blasts.js';
 import { grips } from '../sim/grip.js';
 import { split, unload } from '../sim/items.js';
@@ -12,15 +11,15 @@ import { bindQuick } from '../sim/loadout.js';
 import { hidden } from '../sim/sight.js';
 import { LastFight } from './death.js';
 import { resumeLand, saveLand } from './land.js';
-import { resumeRegion, saveRegion } from './region.js';
 import { Teller } from './tell.js';
-import { KEPT } from '../ui/store.js';
 
-const SESSIONS = { land: (o) => new Walk(o), region: (o) => new Roam(o), quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o) };
+const SESSIONS = { land: (o) => new Walk(o), quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o) };
 /** Steps of the fight played to nobody. */
 const REHEARSAL = 900;
 /** The land is kept every so often (steps), as nothing else ends there. */
 const KEEPS = 60 * 60;
+/** What is asked that the land is kept after at once. */
+const SAVES = new Set(['save', 'begin', 'another', 'sleep']);
 
 export class Host {
   /** `answer` is called with every answer and what of it may be handed over. */
@@ -28,8 +27,6 @@ export class Host {
     this.answer = answer;
     this.session = null;
     this.teller = null;
-    /** How the player has chosen to look, if they have. */
-    this.look = null;
     this.practice = this.rehearsal();
   }
 
@@ -39,24 +36,18 @@ export class Host {
     const { id, ask, ...rest } = message;
     const answer = (out) => this.answer({ id, out }, handed(out));
     const fail = (e) => this.answer({ id, error: e.message });
+    const later = (work) => { this.busy = work.then(answer).catch(fail).finally(() => { this.busy = null; }); };
     try {
-      if (ask === 'resumeRegion' || ask === 'resumeLand') {
-        this.look = null;
+      if (ask === 'resume') {
         this.stamp = rest.stamp;
-        this.busy = (ask === 'resumeLand' ? resumeLand : resumeRegion)(this.stamp).then((s) => answer(this.take(s))).catch(fail).finally(() => { this.busy = null; });
-        return;
+        return void later(resumeLand(this.stamp).then((s) => this.take(s)));
       }
-      const before = this.session, world = before?.world, dead = before?.over;
-      const out = ask === 'saveRegion' || ask === 'saveLand' ? {} : this[ask](rest) ?? {};
-      const s = this.session;
-      if (s?.kind === 'region' && (ask === 'saveRegion' || ask === 'another' || ask === 'waitHere' || world !== s.world || (!dead && s.over))) {
-        if (ask === 'begin') this.stamp = rest.previous;
-        this.busy = saveRegion(this, !dead && !!s.over).then((save) => answer({ ...out, save })).catch(fail).finally(() => { this.busy = null; });
-      } else if (s?.kind === 'land' && (ask === 'saveLand' || ask === 'begin' || ask === 'another' || ask === 'sleep' || (!dead && s.over))) {
-        this.busy = Promise.resolve(this.writing).then(() => {
+      const was = this.session?.over, out = ask === 'save' ? {} : this[ask](rest) ?? {}, s = this.session, died = !was && !!s?.over;
+      if (s?.kind === 'land' && (SAVES.has(ask) || died)) {
+        later(Promise.resolve(this.writing).then(() => {
           if (ask === 'begin') this.stamp = rest.previous;
-          return saveLand(this, !dead && !!s.over);
-        }).then((save) => answer({ ...out, save })).catch(fail).finally(() => { this.busy = null; });
+          return saveLand(this, died);
+        }).then((save) => ({ ...out, save })));
       } else {
         if (ask === 'go' && s?.kind === 'land') this.keep(out);
         answer(out);
@@ -76,8 +67,9 @@ export class Host {
   }
 
   begin({ kind, options, look = null }) {
-    this.look = look;
-    return this.take(SESSIONS[kind](options));
+    const session = SESSIONS[kind](options);
+    if (look) session.me.look = look;
+    return this.take(session);
   }
 
   take(session) {
@@ -89,8 +81,6 @@ export class Host {
 
   /** The ground the session is on, whole. */
   arrive() {
-    if (this.look) this.session.me.look = this.look;
-    if (KEPT[this.session.kind]) this.look = null;
     this.teller = new Teller(this.session.world);
     this.fight = new LastFight();
     const ground = this.teller.ground();
@@ -100,33 +90,29 @@ export class Host {
   /** What the page is told after a step, or after anything that may change something. */
   tell(whole = false) {
     const s = this.session, { over, clock } = s;
-    const facts = { over, clock, dark: hidden(s.world, s.me), grips: grips(s.world, s.me) };
-    if (s.date) facts.date = s.date;
-    if (s.chart) Object.assign(facts, { chart: s.chart, canRest: s.canRest, hour: s.hour, bleeding: s.me.wounds.some((q) => q.open && !q.tied) });
+    const facts = { over, clock, date: s.date, dark: hidden(s.world, s.me), grips: grips(s.world, s.me) };
     if (whole) Object.assign(facts, { kind: s.kind, options: s.options, short: s.short, g: { gates: s.g.gates?.map(({ x, y }) => ({ x, y })) } });
     return { said: { facts, prompt: s.prompt() }, news: this.teller.tell() };
   }
 
   /** Plays a step for each intent, and tells of each. */
   go({ intents, watched }) {
-    const s = this.session, news = [];
-    for (const intent of intents) {
-      const w = s.world, me = s.me, began = performance.now();
-      if (watched) lead(s);
-      else if (intent && me.state !== 'dead') me.intent = { ...sound(intent, me), act: this.resolved(intent.act) };
-      s.step();
-      if (s.world.steps % 30 === 0) bindQuick(s.world, s.me);
-      const replay = s.world === w && this.fight?.record(w);
-      const cost = performance.now() - began;
-      const update = s.world === w ? this.tell() : this.arrive();
-      if (replay) {
-        update.said.facts.replay = replay;
-        this.fight = null;
-      }
-      news.push({ ...update, cost });
-      if (s.world !== w) break;
-    }
-    return { news };
+    const s = this.session, { world: w, me } = s;
+    return {
+      news: intents.map((intent) => {
+        const began = performance.now();
+        if (watched) lead(s);
+        else if (intent && me.state !== 'dead') me.intent = { ...sound(intent, me), act: this.resolved(intent.act) };
+        s.step();
+        if (w.steps % 30 === 0) bindQuick(w, me);
+        const replay = this.fight?.record(w), cost = performance.now() - began, update = this.tell();
+        if (replay) {
+          update.said.facts.replay = replay;
+          this.fight = null;
+        }
+        return { ...update, cost };
+      }),
+    };
   }
 
   /** An act with the things it names, or none if one is gone. */
@@ -141,11 +127,6 @@ export class Host {
   kit({ what, item }) {
     const { world, me } = this.session, i = world.items.get(item);
     return { why: i ? ({ split, unload }[what](world, me, i).why ?? '') : '' };
-  }
-
-  waitHere() {
-    const message = this.session.waitHere();
-    return { ...this.arrive(), message };
   }
 
   sleep() {

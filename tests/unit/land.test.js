@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layPlace, layTile } from '../../src/land/ground.js';
 import { TILE, planLand, within } from '../../src/land/plan.js';
-import { open } from '../../src/region/matter.js';
+import { open, shut } from '../../src/land/matter.js';
+import { Sky } from '../../src/land/sky.js';
+import { MAT } from '../../src/sim/materials.js';
+import { CRACK, Voxels } from '../../src/sim/voxels.js';
 import { World } from '../../src/sim/world.js';
 
 const meets = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -110,4 +113,33 @@ test('every kind of place can be laid, wherever it stands', (t) => {
     assert.ok(x >= p.x - 0.3 && y >= p.y - 0.3 && x + world.w <= p.x + p.w + 0.3 && y + world.h <= p.y + p.h + 0.3, `${p.kind} is bigger than its plot`);
   }
   t.diagnostic(`GROUND places, ms at worst: ${Object.entries(worst).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', ')}`);
+});
+
+/** What is in every brick, whatever slot it is kept in. */
+const matter = (v) => Array.from(v.index, (i) => (i <= 0 ? i : [...v.store.subarray(i * 512, i * 512 + 512)].join()));
+
+test('bricks packed and opened are the same: empty, whole, cracked, alike, and freed', () => {
+  const v = new Voxels(2, 2, MAT.earth);
+  v.index.fill(0);
+  assert.deepEqual(matter(open(shut(v))), matter(v));
+  v.set(0, 0, 0, MAT.wood);
+  v.set(8, 0, 0, CRACK | MAT.wood);
+  v.set(16, 0, 0, CRACK | MAT.wood);
+  v.fill(0, 0, 0, 8, 8, 8, MAT.concrete);
+  assert.ok(v.free.length > 0);
+  const back = open(shut(v));
+  assert.deepEqual(matter(back), matter(v));
+  assert.notEqual(back.index[1], back.index[2], 'two bricks that are alike share a slot to write in');
+});
+
+test('the sun goes round in a day, nights are dark, and a front takes half an hour to pass', () => {
+  const sky = new Sky(4), day = 86400;
+  sky.hour = 8;
+  assert.ok(sky.read(5).daylight > sky.read(0).daylight);
+  assert.equal(sky.read(day).angle, sky.read(0).angle);
+  assert.equal(sky.read(14 * 3600).daylight, 0.05);
+  sky.change(3600);
+  assert.notEqual(sky.from.name, sky.to.name);
+  assert.equal(sky.read(3600).name, sky.from.name);
+  assert.equal(sky.read(3600 + 1800).name, sky.to.name);
 });

@@ -1,4 +1,4 @@
-// One sky over the whole region. A front takes half an hour to pass and
+// One sky over the whole land. A front takes half an hour to pass and
 // never draws on the dice that decide who marches.
 
 import { lerp, smooth } from '../core/math.js';
