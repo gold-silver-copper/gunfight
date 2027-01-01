@@ -28,10 +28,6 @@ const BLOCKED = 60, ROUND = 30;
 const THROUGH = 40;
 /** One with a shotgun who sees someone within so far (m) racks it first, which takes so long (s). */
 const RACKED = 14, RACKING = 0.35;
-/** What hands are at while a gun is no use. */
-const FEEDING = new Set(['reload', 'shells', 'load']);
-/** From how far off (m) those sent in go by turns, and how long a turn is (s). */
-const TURNS = 13, TURN = 2.2;
 /** Within so far (m, along both sides) someone is looked at every time. */
 const NIGH = 26;
 /** Fear from which someone in the dark puts their torch out. */
@@ -363,15 +359,6 @@ function fight(world, p, m) {
   aimAt(world, p, m, d);
   torch(world, p, m, true);
   const i = p.intent;
-  // Nobody drilled stands in the open with an empty gun, if there is anything to be behind.
-  if (m.a.drilled && FEEDING.has(p.task?.kind) && d > 4) {
-    const spot = coverSpot(world, p, m, true);
-    if (spot) {
-      if (apart(spot, p) > 0.4) go(world, p, m, spot.x, spot.y, 'run');
-      else i.stance = 'crouch';
-      return;
-    }
-  }
   i.pace = m.a.pace === 'run' && d > c.ideal ? 'run' : m.a.pace === 'creep' ? 'creep' : 'walk';
   const spot = coverSpot(world, p, m, false);
   const usesCover = spot && d > c.ideal * 0.45 && !(m.a.holds && d < c.ideal * 0.55);
@@ -615,12 +602,6 @@ function obey(world, p, m, o, d) {
       else go(world, p, m, o.x, o.y, d > 9 ? 'run' : 'walk', f);
       return true;
     case 'assault':
-      // One half goes while the other keeps heads down, and the other way about.
-      if (m.a.drilled && d > TURNS && (Math.floor(world.time / TURN) + p.id) % 2 === 0) {
-        i.stance = 'crouch';
-        suppress(world, p, m, d, 3);
-        return true;
-      }
       i.stance = 'stand';
       go(world, p, m, f.x, f.y, d > 6 ? 'run' : 'walk');
       return true;
@@ -876,8 +857,7 @@ function idleAbout(world, p, m) {
 function torch(world, p, m, wants) {
   if (world.steps % 12 >= EVERY) return;
   const dark = lightAt(world, p.x, p.y) < 0.1;
-  const drawsFire = m.a.drilled && p.suppressed > SHOT_AT && !m.foe?.seen;
-  const on = wants && dark && !drawsFire && m.posture !== 'ambush';
+  const on = wants && dark && m.posture !== 'ambush';
   if (on !== p.torch) p.torch = on;
 }
 
