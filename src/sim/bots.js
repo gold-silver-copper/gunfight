@@ -28,6 +28,8 @@ const BLOCKED = 60, ROUND = 30;
 const THROUGH = 40;
 /** One with a shotgun who sees someone within so far (m) racks it first, which takes so long (s). */
 const RACKED = 14, RACKING = 0.35;
+/** Fear from which someone keeps their head down and no longer fires back: one near miss is not enough, a stream of them is. */
+const PINNED = 9;
 /** How far cover may be from someone in a fight (m), and how poor the aim still is of one who has hardly fired. */
 const STEPS = 3.5, FIRED = 0.6;
 /** Within so far (m, along both sides) someone is looked at every time. */
@@ -211,7 +213,7 @@ function look(world, p, m) {
   }
   if (p.struckAt > m.wound) {
     m.wound = p.struckAt;
-    m.shakenUntil = world.time + m.a.shaken;
+    m.shakenUntil = world.time + m.a.shaken * (m.a.shakes ?? 1);
     m.poor = 1;
     m.alertUntil = world.time + ALERT_FOR;
     const by = world.person(p.lastHit?.by);
@@ -243,7 +245,7 @@ function nerves(world, p, m) {
   const pinned = p.suppressed > 0.1 || world.time < m.shakenUntil;
   const alone = world.time - m.sawFriend > 3;
   const bereaved = world.time < m.bereavedUntil;
-  if (pinned) m.nerve = Math.max(0, m.nerve - STEP * (0.17 + (alone ? 0.1 : 0) + (bereaved ? 0.12 : 0)));
+  if (pinned) m.nerve = Math.max(0, m.nerve - (m.a.nerves ?? 1) * STEP * (0.17 + (alone ? 0.1 : 0) + (bereaved ? 0.12 : 0)));
   else m.nerve = Math.min(1, m.nerve + STEP * 0.14);
   const broken = m.nerve < 0.22 && (pinned || bereaved);
   const dry = !canFight(world, p);
@@ -363,7 +365,7 @@ function fight(world, p, m) {
   const spot = coverSpot(world, p, m, false);
   // Rounds go out first: cover is for one who has fired or is fired at, and only if it is a few steps off.
   const exposed = m.poor < FIRED || p.suppressed > 0.3;
-  const usesCover = spot && exposed && apart(spot, p) < STEPS && d > c.ideal * 0.45 && !(m.a.holds && d < c.ideal * 0.55);
+  const usesCover = spot && exposed && apart(spot, p) < (m.a.dash ?? STEPS) && d > c.ideal * 0.45 && !(m.a.holds && d < c.ideal * 0.55);
   if (usesCover) {
     const away = apart(spot, p);
     if (away > 0.35) {
@@ -419,7 +421,7 @@ function shoot(world, p, m, d) {
   const g = heldGun(p);
   if (!g || p.task || world.time < m.aimedAt || p.ready < 0.6) return false;
   const def = spec(g), c = CLASSES[def.cls];
-  if (d > c.engage * 1.35) return false;
+  if (d > c.engage * (m.a.reaches ?? 1.35)) return false;
   const want = Math.atan2(p.intent.aimY - p.y, p.intent.aimX - p.x);
   if (Math.abs(turn(p.face, want)) > 0.12) return false;
   const h = p.z + gunHeight(p), tz = p.intent.aimZ ?? h;
@@ -449,7 +451,7 @@ function shoot(world, p, m, d) {
 function peek(world, p, m, spot, ux, uy) {
   const i = p.intent;
   const busy = p.task || world.time < m.aimedAt - 0.15 || p.suppressed > 0.6;
-  const cycle = Math.sin(world.time * 1.7 + p.id) > -0.45;
+  const cycle = Math.sin(world.time * 1.7 + p.id) > (m.a.hides ?? -0.45);
   if (spot.kind === 'low') i.stance = busy || !cycle ? 'crouch' : 'stand';
   else {
     i.stance = 'stand';
@@ -514,6 +516,15 @@ function getAway(world, p, m, pace) {
 function fallBack(world, p, m, pinned) {
   m.plan = 'back';
   const f = m.foe, i = p.intent;
+  if (f.seen && p.suppressed < (m.a.grit ?? PINNED) && p.task?.kind !== 'treat' && canFight(world, p)) {
+    // Backward, and firing: a turned back only draws more.
+    const d = Math.max(0.1, apart(f, p));
+    i.stance = getAway(world, p, m, 'walk') || pinned ? 'crouch' : 'stand';
+    i.pace = 'walk';
+    aimAt(world, p, m, d);
+    i.trigger = shoot(world, p, m, d);
+    return;
+  }
   face(p, f.x, f.y);
   i.stance = getAway(world, p, m, pinned ? 'walk' : 'run') || pinned ? 'crouch' : 'stand';
   if (!canFight(world, p)) smokeOut(world, p, m, 0.3);
