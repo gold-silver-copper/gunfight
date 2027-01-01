@@ -43,7 +43,7 @@ export function makePerson(world, { team, x, y, face = 0, name = '', look = {} }
     // As `fresh` in body.js, by name: a spread here would make everyone slow to read.
     suppressed: 0, stamina: 1, shock: 0, tired: 0,
     wounds: [], limbs: { armL: 0, armR: 0, legL: 0, legR: 0, lung: 0 }, deaf: 0, flinch: 0, rock: { x: 0, y: 0, vx: 0, vy: 0 }, stoop: 0, settled: 0,
-    shoveX: 0, shoveY: 0, stagger: 0, kick: 0, kickHit: false, melee: 0, vault: null, aimP: 0, recoil: { p: 0, y: 0, vp: 0, vy: 0, back: 0 },
+    shoveX: 0, shoveY: 0, stagger: 0, kick: 0, kickHit: false, melee: 0, swings: 0.45, pushes: false, vault: null, aimP: 0, recoil: { p: 0, y: 0, vp: 0, vy: 0, back: 0 },
     swayT: 0, ready: 1, reachIn: 0, intent: idle(), hands: null, slots: [null, null, null], quick: [null, null, null, null, null, null, null],
     worn: {}, held: null, torch: false, load: 0, parts: PARTS.map(() => ({ a: [0, 0, 0], b: [0, 0, 0], r: 0 })), hold: null, task: null,
     ragdoll: null, killedBy: null, grip: null, surrendered: false, firedAt: -99, vis: 0,

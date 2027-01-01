@@ -272,7 +272,7 @@ function attempt(world, person, item, to) {
       hold(world, person, item);
       return OK;
     case 'sling':
-      if (d.kind !== 'gun') return refuse('only a gun is slung');
+      if (d.kind !== 'gun' && d.kind !== 'melee') return refuse('that cannot be slung');
       if (person.slots[to.n]) return refuse('that sling is taken');
       if (to.n === 2 && d.long) return refuse('the holster takes a pistol');
       put(item, { at: 'sling', in: person, n: to.n });
@@ -282,7 +282,7 @@ function attempt(world, person, item, to) {
     default: {
       if (d.slot && wear(person, item).ok) return OK;
       const free = !person.hands;
-      if (d.kind === 'gun') {
+      if (d.kind === 'gun' || d.kind === 'melee') {
         const n = sling(person, d);
         if (free && !person.slots.some(Boolean)) return attempt(world, person, item, { at: 'hands' });
         if (n !== undefined && (d.long || n === 2)) return attempt(world, person, item, { at: 'sling', n });
@@ -414,7 +414,7 @@ export function refresh(world, person) {
     const f = figures(item);
     const barrel = Math.max(0.1, f.length * (d.shape === 'bullpup' ? 0.72 : d.long ? 0.6 : 0.8));
     person.held = { long: d.long, barrel, support: d.long ? Math.min(0.38, barrel * 0.62) : 0.05, shape: d.shape, f, kg: world.items.weight(item) + (item.mag ? world.items.weight(item.mag) : 0) };
-  } else person.held = { long: d.kind === 'melee', barrel: d.length ?? 0.15, support: 0.15, shape: d.kind, f: null, kg: d.kg };
+  } else person.held = { long: !!d.long, barrel: d.length ?? 0.15, support: 0.15, shape: d.kind, f: null, kg: d.kg };
 }
 
 /** Whether an action fires straight from its feed, chambering nothing. */

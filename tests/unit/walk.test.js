@@ -15,11 +15,14 @@ const slow = [];
 
 /** Goes to a place at a run, through whatever is in the way, and tells how near the end of the ground was on the way. */
 function run(s, to, each = () => {}) {
-  const { me, world: w } = s, times = [];
+  // Its own count of where it has got to: what pushes back at a wall does not hold it up.
+  const { me, world: w } = s, times = [], at = { x: me.x, y: me.y };
   let least = Infinity;
-  for (let k = 0; k < 9000 && Math.hypot(to.x - me.x, to.y - me.y) > 0.2; k++) {
-    const l = Math.hypot(to.x - me.x, to.y - me.y), step = Math.min(0.1, l);
-    Object.assign(me, { x: me.x + ((to.x - me.x) / l) * step, y: me.y + ((to.y - me.y) / l) * step, hp: 1e6, wounds: [], state: 'up', toppled: 0 });
+  for (let k = 0; k < 20000 && Math.hypot(to.x - at.x, to.y - at.y) > 0.2; k++) {
+    const l = Math.hypot(to.x - at.x, to.y - at.y), step = Math.min(0.1, l);
+    at.x += ((to.x - at.x) / l) * step;
+    at.y += ((to.y - at.y) / l) * step;
+    Object.assign(me, { x: at.x, y: at.y, hp: 1e6, wounds: [], state: 'up', toppled: 0 });
     // Laying is left out, as a page has a thread for it.
     const parts = { laid: 0 }, began = performance.now();
     s.timing = parts;
@@ -35,9 +38,9 @@ function run(s, to, each = () => {}) {
   return { least, times: times.sort((a, b) => a - b) };
 }
 
-test('one runs from town to town and back, and finds all as it was left', (t) => {
+test('one runs to a far town and back, and finds all as it was left', (t) => {
   const began = performance.now(), s = new Walk({ seed: 3 }), made = performance.now() - began, { me, world: w, land } = s;
-  assert.ok(w.people.length > 20, `${w.people.length} people about`);
+  assert.ok(w.people.every((p) => p === me || Math.hypot(p.x - me.x, p.y - me.y) > 40), 'somebody is on top of them');
   assert.ok(w.nav.wayAt(me.x, me.y) === 0, 'set down in a wall');
   // Timed from outside, so the game itself carries no clocks.
   const timed = (of, name) => {
@@ -50,8 +53,9 @@ test('one runs from town to town and back, and finds all as it was left', (t) =>
   timed(s.ahead, 'take');
   for (const name of ['enter', 'retire', 'leave', 'write', 'follow']) timed(s, name);
   for (const name of ['step', 'advance']) timed(w, name);
-  const home = s.holds.indexOf('others'), road = land.roads.find((r) => r.a === home || r.b === home), out = road.a === home, mid = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-  const away = land.places[out ? road.b : road.a], from = { x: me.x, y: me.y };
+  // To the nearest place out of sight where somebody lives, and back.
+  const mid = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 }), from = { x: me.x, y: me.y }, far = (p) => Math.hypot(mid(p).x - me.x, mid(p).y - me.y);
+  const away = land.places.filter((p) => p.who && far(p) > 350).reduce((a, b) => (far(b) < far(a) ? b : a)), half = { x: (from.x + mid(away).x) / 2, y: (from.y + mid(away).y) / 2 };
   // A mark on the way out: a wall with a hole, and something dropped by it.
   const x = me.x + 2, y = me.y + 1;
   w.vox.box(x, y, 0, x + 2, y + 0.3, 2, MAT.brick);
@@ -60,16 +64,15 @@ test('one runs from town to town and back, and finds all as it was left', (t) =>
   dropAt(w, bag, x, y - 0.5);
   const place = { ...bag.place };
   s.step();
-  const [turn] = [out ? road.strips[1] : road.strips[1]];
-  const there = run(s, mid(turn)), on = run(s, mid(away)), met = new Set(w.people.map((p) => p.home));
+  const there = run(s, half), on = run(s, mid(away)), met = new Set(w.people.map((p) => p.home));
   assert.ok(Math.min(there.least, on.least) > 80, `the end of the ground came to ${Math.min(there.least, on.least).toFixed(0)} m`);
-  assert.ok(met.has(away.n), 'nobody lives there');
+  assert.ok(met.has(away.n), `nobody lives in ${away.n} ${away.name} ${JSON.stringify(away.who)}, ${Math.hypot(mid(away).x - me.x, mid(away).y - me.y).toFixed(0)} m off; about are ${JSON.stringify([...met])}, waiting ${s.waiting.length}`);
   assert.equal(w.items.get(bag.id), null, 'the bag came along');
   assert.ok(w.finite());
   const all = everyone(s), things = items(s);
   assert.equal(new Set(all).size, all.length, 'someone is in two places');
   assert.equal(new Set(things).size, things.length, 'something is in two places');
-  const back = run(s, mid(turn)), again = run(s, from);
+  const back = run(s, half), again = run(s, from);
   assert.deepEqual({ x: w.items.get(bag.id)?.place.x, y: w.items.get(bag.id)?.place.y }, { x: place.x, y: place.y });
   assert.equal(w.vox.at(x + 1, y + 0.1, 1), 0, 'the hole is mended');
   assert.equal(w.vox.at(x + 0.3, y + 0.1, 1), MAT.brick, 'the wall is gone');

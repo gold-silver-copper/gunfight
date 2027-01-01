@@ -256,7 +256,7 @@ export function pose(world, p, dt = 0) {
   p.carry = null;
   if (h) {
     const aim = p.aimP + p.recoil.p, slack = 1 - p.ready, two = h.long;
-    const yaw = p.face + p.settled + p.recoil.y - slack * 0.5 + (p.melee > 0 ? Math.sin((p.melee / 0.45) * Math.PI) * -1.1 : 0);
+    const yaw = p.face + p.settled + p.recoil.y - slack * 0.5 + (p.melee > 0 ? (p.pushes ? 0 : Math.sin((p.melee / p.swings) * Math.PI) * -1.1) : 0);
     const gz = gunHeight(p) - slack * 0.16, px = ahead - back * 1.4 + (two ? 0.2 : 0.42) - slack * 0.16;
     const line = [Math.cos(yaw) * Math.cos(aim), Math.sin(yaw) * Math.cos(aim), Math.sin(aim)];
     const muzzle = at(px, -0.03 - lean, gz).map((v, i) => v + line[i] * h.barrel);
@@ -309,7 +309,7 @@ export function pose(world, p, dt = 0) {
   } else {
     p.hold = null;
     b.gun.x = [...SLUNG];
-    const hit = p.melee > 0 ? Math.sin((p.melee / 0.45) * Math.PI) * 0.4 : 0, arms = Math.cos(p.phase) * (0.06 + 0.2 * pace) * Math.min(1, p.speed / 1.5);
+    const hit = p.melee > 0 ? Math.sin((p.melee / p.swings) * Math.PI) * 0.4 : 0, arms = Math.cos(p.phase) * (0.06 + 0.2 * pace) * Math.min(1, p.speed / 1.5);
     const free = (side) => {
       if (p.grip) return [0.44, side * 0.22, shZ - 0.55];
       if (p.surrendered) return [0.08, side * 0.27, shZ + 0.33];

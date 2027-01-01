@@ -2,6 +2,7 @@
 // each wears off by itself, and all that follows from them for hands and legs.
 
 import { clamp, lerp } from '../core/math.js';
+import { weakness } from './needs.js';
 
 /**
  * What a body remembers. `suppressed` is fear, in near misses; `stamina` the
@@ -33,7 +34,7 @@ export const strain = (p) => fear(p) + felt(p);
 
 /** The stores after `dt` seconds in which nothing happens, however many. */
 export function after(p, dt) {
-  const was = p.tired, tired = was * Math.exp(-dt / REST_S), room = lerp(0.3, 1, use(p, 'lung')) * (1 - WINDED * tired);
+  const was = p.tired, tired = was * Math.exp(-dt / REST_S), room = lerp(0.3, 1, use(p, 'lung')) * (1 - WINDED * tired) * (1 - 0.5 * weakness(p));
   return {
     suppressed: Math.max(0, p.suppressed - CALMS * dt),
     // Breath comes back the faster the more they have rested meanwhile.
@@ -45,6 +46,8 @@ export function after(p, dt) {
 
 /** One step of a body: `effort` is 1 for a run, less for hauling, 0 for anything else. */
 export function live(p, dt, effort) {
+  // They never tire.
+  if (p.undead) return;
   const now = after(p, dt);
   p.suppressed = now.suppressed;
   p.shock = now.shock;
@@ -53,17 +56,19 @@ export function live(p, dt, effort) {
 }
 
 export function frighten(p, much) {
+  if (p.undead) return;
   p.suppressed = Math.min(TERROR, p.suppressed + much);
 }
 
 /** Hit points lost, to a blow or to bleeding, hurt and tire. */
 export function ache(p, points) {
+  if (p.undead) return;
   p.shock = Math.min(1, p.shock + points / 120);
   p.tired = Math.min(1, p.tired + points / 500);
 }
 
 /** How fast the legs go, against a whole and rested pair with nothing to carry. */
-export const swiftness = (p) => lerp(0.45, 1, legs(p)) * clamp(1.08 - p.load / 90, 0.45, 1) * (1 + 0.1 * fear(p) - 0.15 * felt(p) - 0.15 * p.tired);
+export const swiftness = (p) => lerp(0.45, 1, legs(p)) * clamp(1.08 - p.load / 90, 0.45, 1) * (1 + 0.1 * fear(p) - 0.15 * felt(p) - 0.15 * p.tired - 0.3 * weakness(p));
 
 /** The most one person with two good arms can shift along the ground (kg). */
 export const STRONG = 700;
@@ -72,7 +77,7 @@ export const heave = (p, kg) => 0.45 * clamp(1 - kg / (STRONG * (1 - 0.6 * arms(
 export const strive = (kg) => 0.15 + kg / STRONG;
 
 /** How much longer than whole hands these take over anything. */
-export const slowness = (p) => 1 + 0.75 * arms(p) + 0.3 * felt(p) + 0.2 * p.tired;
+export const slowness = (p) => 1 + 0.75 * arms(p) + 0.3 * felt(p) + 0.2 * p.tired + 0.6 * weakness(p);
 
 /** How much more the hands wander for blood lost and breath spent. */
 export function unsteady(p) {
@@ -80,4 +85,4 @@ export function unsteady(p) {
   return 1 + 0.45 * bad + 0.25 * (1 - p.stamina);
 }
 /** And how far they tremble, whatever they hold (rad). */
-export const tremble = (p) => 0.012 * strain(p);
+export const tremble = (p) => 0.012 * (strain(p) + weakness(p));

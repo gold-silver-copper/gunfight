@@ -4,6 +4,9 @@ import { Rng } from '../../src/core/rng.js';
 import { addHostile } from '../../src/map/ground.js';
 import { against, heard } from '../../src/sim/bots.js';
 import { hurt } from '../../src/sim/health.js';
+import { def } from '../../src/data/catalogue.js';
+import { hold } from '../../src/sim/items.js';
+import { makeGun } from '../../src/sim/loadout.js';
 import { MAT } from '../../src/sim/materials.js';
 import { muster } from '../../src/sim/squads.js';
 import { World } from '../../src/sim/world.js';
@@ -125,4 +128,27 @@ test('the bands of a district find and fight each other while the player only st
     assert.ok(met === null || met > 3, `${seed}: they came in under fire`);
   }
   assert.ok(hurtBy > 0, 'they never met');
+});
+
+test('a stranger warns an armed one off, and only one who keeps a gun on them makes an enemy', () => {
+  const meet = (act) => {
+    const w = new World({ w: 60, h: 40, seed: 5 });
+    w.ready();
+    w.peace = ['player', 'others'];
+    const me = w.add({ team: 'player', x: 20, y: 20, player: true }), p = addHostile(w, new Rng(3), { x: 29, y: 20, team: 'others', kind: 'rifleman', posture: 'guard' });
+    hold(w, me, makeGun(w, new Rng(1), def('gun.jay40'), 1).gun);
+    p.face = Math.PI;
+    const said = new Set();
+    for (let k = 0; k < 600; k++) {
+      act(me, p);
+      w.step();
+      for (const e of w.events) if (e.kind === 'shout') said.add(e.what);
+    }
+    return { said, foe: against(w, p, me), shots: w.shots };
+  };
+  const away = meet((me) => Object.assign(me.intent, { aimX: 20, aimY: 35 }));
+  assert.ok(away.said.has('warned') && !away.foe && away.shots === 0);
+  const on = meet((me, p) => Object.assign(me.intent, { aimX: p.x, aimY: p.y }));
+  assert.ok(on.said.has('aimed'), 'not told to put it down');
+  assert.ok(on.foe, 'stared down a barrel for ten seconds and thought nothing of it');
 });

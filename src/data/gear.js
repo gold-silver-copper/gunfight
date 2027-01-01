@@ -169,6 +169,27 @@ hemostat_gauze|Haemostatic gauze|dress|1.5|2|0.1|1x1|2.8
 tourniquet|Tourniquet|tourniquet|4|1|0.09|1x1|1
 medkit|Medkit|kit|1|100|0.4|2x2|1
 trauma_kit|Trauma kit|kit|1.2|125|0.9|2x2|2.4
+antiseptic|Antiseptic|clean|5|5|0.2|1x1|0.5
+antibiotics|Antibiotics|rot|3|1|0.03|1x1|1.6
+`;
+
+/** What one fights with by hand: its edge, what a blow does, how heavy and long, how long a swing takes (s), how many it goes through. */
+const MELEE_ROWS = `
+kitchen_knife|Kitchen knife|stab|16|0.2|0.3|0.36|1|1x1|0
+hunting_knife|Hunting knife|stab|21|0.25|0.32|0.34|1|1x1|0.8
+cleaver|Meat cleaver|cut|27|0.5|0.35|0.44|1|1x2|0
+pan|Frying pan|blunt|22|1.3|0.4|0.52|1|2x2|0
+hammer|Claw hammer|blunt|28|0.6|0.35|0.46|1|1x2|0
+wrench|Pipe wrench|blunt|31|1.4|0.42|0.55|1|1x2|0
+pipe|Steel pipe|blunt|32|1.2|0.7|0.58|1|1x3|0
+bat|Baseball bat|blunt|36|1|0.85|0.58|1|1x4|0
+crowbar|Crowbar|blunt|38|1.8|0.75|0.64|1|1x3|0
+hatchet|Hatchet|cut|37|0.7|0.42|0.5|1|1x2|0.3
+machete|Machete|cut|41|0.6|0.62|0.5|2|1x3|0.6
+shovel|Shovel|blunt|39|2|1.1|0.78|2|1x4|0
+fire_axe|Fire axe|cut|62|2.7|0.9|0.9|2|1x4|0.7
+sledge|Sledgehammer|blunt|78|5|0.9|1.2|1|1x4|0.6
+sword|Old sabre|cut|50|1.1|0.95|0.54|3|1x4|2.2
 `;
 
 const GRENADES = [
@@ -257,27 +278,40 @@ const parts = rows(PARTS_ROWS).map(([id, name, fits, kg, tier, cells, does]) => 
   does: Object.fromEntries(does.split(',').map((d) => d.split(':')).map(([k, v]) => [k, +v])),
 }));
 
+const melee = rows(MELEE_ROWS).map(([id, name, edge, blow, kg, length, seconds, sweeps, cells, tier]) => ({
+  id: `melee.${id}`, name, kind: 'melee', edge, blow: +blow, kg: +kg, length: +length, seconds: +seconds, sweeps: +sweeps, long: +length > 0.55, cells: cellsOf(cells), tier: +tier, tags: ['civ', 'work'],
+}));
+
 const box = (id, name, w, h, kg) => ({ id, name, kind: 'container', grids: [[w, h]], kg, cells: [4, 4], tier: 0, tags: [] });
 
 const other = [
   { id: 'utility.ear_pro', name: 'Ear protection', kind: 'armour', slot: 'ears', armour: null, ears: 0.8, kg: 0.25, tier: 1, tags: ['mil', 'police', 'work'], cells: [1, 1], colour: '#3a3f42' },
   box('container.ammo_can', 'Ammo can', 4, 2, 0.9), box('container.cabinet', 'Medical cabinet', 4, 3, 12),
+  box('container.fridge', 'Fridge', 4, 5, 40), box('container.cupboard', 'Cupboard', 5, 3, 30), box('container.nightstand', 'Nightstand', 3, 2, 8), box('container.desk', 'Desk drawer', 3, 3, 20),
+  box('container.shelf', 'Shelf', 6, 3, 30), box('container.washstand', 'Mirror cabinet', 3, 2, 8), box('container.bookshelf', 'Bookshelf', 4, 2, 30), box('container.boot', 'Car boot', 8, 4, 900), box('container.filing', 'Filing cabinet', 3, 3, 20),
   box('container.crate', 'Supply crate', 6, 4, 9), box('container.locker', 'Equipment locker', 4, 6, 20),
   box('container.weapons_crate', 'Weapons crate', 8, 4, 14), box('container.wardrobe', 'Wardrobe', 6, 6, 40),
-  { id: 'provision.water', name: 'Water bottle', kind: 'food', drink: 0.55, eat: 0, uses: 2, kg: 1.06, cells: [1, 2], tier: 0, tags: ['civ'] },
-  { id: 'provision.trail_mix', name: 'Trail mix', kind: 'food', drink: 0, eat: 0.35, uses: 1, kg: 0.42, cells: [1, 1], tier: 0, tags: ['civ'] },
-  { id: 'provision.canned', name: 'Canned beans', kind: 'food', drink: 0.05, eat: 0.5, uses: 1, kg: 0.46, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.water', name: 'Water bottle', kind: 'food', eat: 0, drink: 0.5, uses: 2, kg: 1.06, cells: [1, 2], tier: 0, tags: ['civ'] },
+  { id: 'provision.canned', name: 'Canned beans', kind: 'food', eat: 0.42, drink: 0.04, uses: 1, kg: 0.46, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.trail_mix', name: 'Trail mix', kind: 'food', eat: 0.3, drink: -0.03, uses: 1, kg: 0.3, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.soup', name: 'Tinned soup', kind: 'food', eat: 0.28, drink: 0.15, uses: 1, kg: 0.42, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.meat', name: 'Tinned meat', kind: 'food', eat: 0.4, drink: -0.02, uses: 1, kg: 0.34, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.peaches', name: 'Tinned peaches', kind: 'food', eat: 0.22, drink: 0.15, uses: 1, kg: 0.48, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.crackers', name: 'Crackers', kind: 'food', eat: 0.2, drink: -0.05, uses: 2, kg: 0.25, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.chocolate', name: 'Chocolate bar', kind: 'food', eat: 0.18, drink: -0.02, uses: 1, kg: 0.1, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.jerky', name: 'Jerky', kind: 'food', eat: 0.25, drink: -0.06, uses: 2, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.ration', name: 'Field ration', kind: 'food', eat: 0.75, drink: -0.05, uses: 1, kg: 0.7, cells: [1, 2], tier: 1.2, tags: ['civ'] },
+  { id: 'provision.cola', name: 'Can of cola', kind: 'food', eat: 0.06, drink: 0.2, uses: 1, kg: 0.35, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.juice', name: 'Carton of juice', kind: 'food', eat: 0.1, drink: 0.3, uses: 2, kg: 1.0, cells: [1, 2], tier: 0, tags: ['civ'] },
   { id: 'salvage.battery', name: 'D-cell battery', kind: 'salvage', kg: 0.14, cells: [1, 1], tier: 0, tags: ['civ'] },
   { id: 'salvage.phone.low', name: 'Phone, 10% charge', kind: 'phone', charge: 0.1, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
   { id: 'salvage.phone.half', name: 'Phone, 50% charge', kind: 'phone', charge: 0.5, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
   { id: 'salvage.phone.full', name: 'Phone, full charge', kind: 'phone', charge: 1, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
-  { id: 'salvage.bat', name: 'Baseball bat', kind: 'melee', blow: 38, kg: 1, length: 0.85, cells: [4, 1], tier: 0, tags: ['civ'] },
-  { id: 'salvage.iron', name: 'Wrecking bar', kind: 'melee', blow: 46, kg: 1.8, length: 0.75, cells: [3, 1], tier: 0, tags: ['civ', 'work'] },
   { id: 'furniture.stool', name: 'Wooden stool', kind: 'furniture', kg: 4, cells: [12, 12], tier: 0, tags: [] },
   { id: 'furniture.bed', name: 'Single bed', kind: 'furniture', kg: 32, cells: [12, 12], tier: 0, tags: [] },
 ];
 
 export const GEAR_ITEMS = [
-  ...armour, ...carry, ...clothes, ...bands, ...medical, ...parts,
+  ...armour, ...carry, ...clothes, ...bands, ...medical, ...melee, ...parts,
   ...GRENADES.map((g) => ({ ...g, kind: 'grenade', cells: [1, 1] })), ...other,
 ];

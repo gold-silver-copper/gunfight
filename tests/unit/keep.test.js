@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { keepLand, openLand } from '../../src/land/keep.js';
-import { SMALL } from '../../src/land/plan.js';
 import { Walk } from '../../src/land/walk.js';
 import { dropAt } from '../../src/sim/items.js';
 import { MAT } from '../../src/sim/materials.js';
@@ -60,17 +59,6 @@ test('who died stays dead, and another goes on in the same land', () => {
   assert.equal(o.me.state, 'up');
 });
 
-test('a land kept before it grew, and before towns gathered themselves, still opens as it was', () => {
-  const kept = structuredClone(keepLand(new Walk({ seed: 3, size: SMALL })));
-  delete kept.life.gathered;
-  delete kept.size;
-  const o = openLand(kept);
-  assert.equal(o.life.towns.length, 6);
-  o.life.towns.forEach((q) => { q.at = 0; });
-  go(o, 40);
-  assert.ok(o.life.away.length > 0, 'nobody set out');
-});
-
 test('a land from another version is refused', () => {
-  assert.throws(() => openLand({ format: 0 }), /another version/);
+  assert.throws(() => openLand({ format: 1 }), /another version/);
 });

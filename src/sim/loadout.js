@@ -143,10 +143,10 @@ function give(world, p, item) {
 /** Binds keys 4 to 0 to what is carried: dressings first, then what is thrown. */
 export function bindQuick(world, p) {
   const have = [...new Set(world.items.ownedBy(p).map(spec))];
-  const order = { dress: 0, kit: 1, tourniquet: 2 };
+  const order = { dress: 0, kit: 1, tourniquet: 2, clean: 3, rot: 4 };
   const want = [
     ...have.filter((d) => d.kind === 'medical').sort((a, b) => order[a.treats] - order[b.treats]),
-    ...have.filter((d) => d.kind === 'grenade'),
+    ...(p.needs ? have.filter((d) => d.kind === 'food').sort((a, b) => b.drink - a.drink || b.eat - a.eat) : []), ...have.filter((d) => d.kind === 'grenade'),
   ].map((d) => d.id);
   const kept = p.quick.map((id) => (want.includes(id) ? id : null));
   for (const id of want) if (!kept.includes(id)) {

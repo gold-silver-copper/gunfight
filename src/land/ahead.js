@@ -10,8 +10,8 @@ export const key = ({ x, y }) => `${x},${y}`;
 
 /** Lays tiles of a land, each of its places once for as long as it is at hand. */
 export class Layer {
-  constructor(seed, size) {
-    this.land = planLand(seed, size);
+  constructor(seed) {
+    this.land = planLand(seed);
     this.laid = new Map();
   }
 
@@ -29,9 +29,9 @@ export class Layer {
 }
 
 export class Ahead {
-  constructor(seed, size) {
-    this.of = { seed, size };
-    this.layer = new Layer(seed, size);
+  constructor(seed) {
+    this.seed = seed;
+    this.layer = new Layer(seed);
     this.ready = new Map();
     this.asked = new Set();
     /** How many had to be laid on the spot after the first. */
@@ -52,7 +52,7 @@ export class Ahead {
     for (const rect of rects) {
       if (this.ready.has(key(rect)) || this.asked.has(key(rect))) continue;
       this.asked.add(key(rect));
-      this.thread.postMessage({ ...this.of, rect });
+      this.thread.postMessage({ seed: this.seed, rect });
     }
   }
 

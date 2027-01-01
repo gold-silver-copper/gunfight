@@ -390,7 +390,7 @@ test('a kick shoves and staggers a man, and flings a shut door', () => {
 
 test('a bat hurts who is in reach and nobody else', () => {
   const { w, me } = room1();
-  hold(w, me, w.items.make('salvage.bat'));
+  hold(w, me, w.items.make('melee.bat'));
   const near = w.add({ team: 'hostile', x: 7.1, y: 10 }), far = w.add({ team: 'hostile', x: 9, y: 10 });
   me.intent.act = { do: 'melee' };
   run(w, 0.6);

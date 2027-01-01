@@ -52,7 +52,7 @@ export class Host {
       if (s?.kind === 'region' && (ask === 'saveRegion' || ask === 'another' || ask === 'waitHere' || world !== s.world || (!dead && s.over))) {
         if (ask === 'begin') this.stamp = rest.previous;
         this.busy = saveRegion(this, !dead && !!s.over).then((save) => answer({ ...out, save })).catch(fail).finally(() => { this.busy = null; });
-      } else if (s?.kind === 'land' && (ask === 'saveLand' || ask === 'begin' || ask === 'another' || (!dead && s.over))) {
+      } else if (s?.kind === 'land' && (ask === 'saveLand' || ask === 'begin' || ask === 'another' || ask === 'sleep' || (!dead && s.over))) {
         this.busy = Promise.resolve(this.writing).then(() => {
           if (ask === 'begin') this.stamp = rest.previous;
           return saveLand(this, !dead && !!s.over);
@@ -101,6 +101,7 @@ export class Host {
   tell(whole = false) {
     const s = this.session, { over, clock } = s;
     const facts = { over, clock, dark: hidden(s.world, s.me), grips: grips(s.world, s.me) };
+    if (s.date) facts.date = s.date;
     if (s.chart) Object.assign(facts, { chart: s.chart, canRest: s.canRest, hour: s.hour, bleeding: s.me.wounds.some((q) => q.open && !q.tied) });
     if (whole) Object.assign(facts, { kind: s.kind, options: s.options, short: s.short, g: { gates: s.g.gates?.map(({ x, y }) => ({ x, y })) } });
     return { said: { facts, prompt: s.prompt() }, news: this.teller.tell() };
@@ -144,6 +145,13 @@ export class Host {
 
   waitHere() {
     const message = this.session.waitHere();
+    return { ...this.arrive(), message };
+  }
+
+  sleep() {
+    const why = this.session.awake();
+    if (why) return { message: why };
+    const message = this.session.sleep();
     return { ...this.arrive(), message };
   }
 

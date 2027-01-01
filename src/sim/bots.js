@@ -17,6 +17,7 @@ import { command } from './squads.js';
 import { bleeding, treats } from './health.js';
 import { lightAt, shows, sightOf } from './sight.js';
 import { along } from './doors.js';
+import { roam, roused, shoots } from './undead.js';
 
 const EVERY = 4, STEP = EVERY / 60;
 /** Cells looked at for a way out of sight, and for any way across the ground. */
@@ -74,6 +75,8 @@ const friends = (world, p) => world.people.filter((o) => o !== p && o.team === p
 function mind(world, p, m) {
   const i = p.intent;
   i.walkX = 0; i.walkY = 0; i.trigger = false; i.vault = false; i.lean = 0; i.useHeld = p.task?.kind === 'treat';
+  // The dead think with their hands, but for those with rounds left.
+  if (p.undead && !(shoots(p) && canFight(world, p))) return roam(world, p, m);
   if (p.surrendered) return leave(world, p, m);
   look(world, p, m);
   nerves(world, p, m);
@@ -96,9 +99,32 @@ function mind(world, p, m) {
   if (m.order?.do === 'hold' && m.foe && apart(m.foe, p) > 25) return keepWatch(world, p, m);
   if (m.order?.do === 'search' && !m.order.done) return seek(world, p, m, m.order);
   if (m.foe) return hunt(world, p, m);
+  if (wary(world, p, m)) return;
   if (m.blood) return followBlood(world, p, m);
   if (world.time < m.lookUntil) return lookRound(world, p, m);
   idleAbout(world, p, m);
+}
+
+/** How near someone armed may come to one who has nothing against them (m), how near is too near, and for how long a gun may be on them (s). */
+const WARNS = 13, TOO_NEAR = 5, STARED = 2.5;
+
+/**
+ * Keeps an eye on the armed stranger who comes near, and says so. One who holds
+ * a gun on them for long, or will not keep off, has made an enemy. Returns
+ * whether there is such a one.
+ */
+function wary(world, p, m) {
+  const o = world.player;
+  if (!o || o === p || o.state !== 'up' || p.team === o.team || against(world, p, o) || !heldGun(o)) return false;
+  const d = apart(o, p);
+  if (d > WARNS || shows(world, p, o) === 0) { m.stared = 0; return false; }
+  face(p, o.x, o.y);
+  p.intent.stance = 'stand';
+  const on = Math.abs(turn(o.face, Math.atan2(p.y - o.y, p.x - o.x))) < 0.12 && o.ready > 0.6;
+  m.stared = Math.max(0, (m.stared ?? 0) + (on ? 1 : -0.5) * STEP * (d < TOO_NEAR ? 1.6 : 1));
+  if (d < WARNS * 0.8 || on) shout(world, p, on ? 'aimed' : 'warned', o);
+  if (m.stared > STARED) { resent(m, o.id); m.stared = 0; }
+  return true;
 }
 
 /** Kneels with hands up while a foe is by, then walks off to the edge of things. */
@@ -878,7 +904,7 @@ function torch(world, p, m, wants) {
 /** Looks a way, at nothing. */
 const gaze = (p, a, far) => face(p, p.x + Math.cos(a) * far, p.y + Math.sin(a) * far);
 
-function face(p, x, y) {
+export function face(p, x, y) {
   p.intent.aimX = x; p.intent.aimY = y; p.intent.aimZ = null;
 }
 
@@ -937,7 +963,7 @@ function forces(world, p, m, dx, dy) {
 }
 
 /** Walks a route to a place, looking where it goes if nothing else holds the eye. */
-function go(world, p, m, x, y, pace, shun = null) {
+export function go(world, p, m, x, y, pace, shun = null) {
   const i = p.intent;
   i.pace = pace;
   const moved = !m.goalAt || Math.hypot(m.goalAt[0] - x, m.goalAt[1] - y) > 2;
@@ -1028,6 +1054,7 @@ function go(world, p, m, x, y, pace, shun = null) {
 }
 
 const WORDS = {
+  warned: ['That\'s close enough.', 'Keep walking.', 'We don\'t want trouble.', 'Who are you?'], aimed: ['Put it down!', 'Point that somewhere else!', 'Last warning!'],
   spotted: ['Contact!', 'There!', 'I see one!'], underFire: ['Taking fire!', 'I\'m hit!'], flanking: ['Going round!', 'On the flank!'], reloading: ['Reloading!'],
   manDown: ['Man down!'], fragOut: ['Frag out!'], breach: ['Breaching!', 'Through the wall!'], grenade: ['Grenade!'],
 };
@@ -1035,7 +1062,7 @@ const WORDS = {
 /** A shout: a real sound that friends and the player hear by the same rule. Returns whether there was breath for it. */
 function shout(world, p, what, about, urgent = false) {
   const m = p.mind;
-  if (p.state !== 'up' || world.time - m.shoutAt < (urgent ? 2.5 : 4.5)) return false;
+  if (p.undead || p.state !== 'up' || world.time - m.shoutAt < (urgent ? 2.5 : 4.5)) return false;
   m.shoutAt = world.time;
   const a = about ? Math.atan2(about.y - p.y, about.x - p.x) : m.foe ? Math.atan2(m.foe.y - p.y, m.foe.x - p.x) : p.face;
   world.emit({ kind: 'shout', what, words: world.rng.pick(WORDS[what]), x: p.x, y: p.y, z: 1.6, by: p.id, db: 88, toward: a, team: p.team, voice: p.id % 5 });
@@ -1053,9 +1080,11 @@ export function sendAfter(world, p, { id, x, y }, off = 0) {
 /** Whether a sound would mean anything to someone, were it to reach them. */
 export function heeds(world, p, e, db) {
   if (p.surrendered || e.by === p.id) return false;
+  if (p.undead) return db >= 40 && (e.by != null ? world.person(e.by)?.team !== p.team : e.kind === 'blast' || e.kind === 'broke') && (db >= 90 || !(p.mind.after?.until > world.time + 15));
   const { foe, alertUntil, posture, a } = p.mind, left = alertUntil - world.time;
   if (e.kind === 'shout') {
-    if (e.team !== p.team) return false;
+    // What is said to a stranger is no call to arms.
+    if (e.team !== p.team || e.what === 'warned' || e.what === 'aimed') return false;
     return left < ALERT_FOR - 1 || (!foe && e.what !== 'reloading' && e.what !== 'grenade') || ((e.what === 'manDown' || e.what === 'underFire') && posture !== 'free' && !a.holds);
   }
   if (e.kind === 'case' || e.kind === 'cloth' || e.kind === 'plate' || e.kind === 'whoosh') return false;
@@ -1073,6 +1102,8 @@ export function heeds(world, p, e, db) {
 /** A bot hears something it heeds: it may learn roughly where a foe is. */
 export function heard(world, p, e, db) {
   const m = p.mind;
+  if (p.undead) roused(world, p, e, db);
+  if (p.undead && !shoots(p)) return;
   if (e.kind === 'shout') {
     m.alertUntil = world.time + ALERT_FOR;
     const d = apart(e, p);

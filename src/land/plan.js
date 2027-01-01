@@ -6,10 +6,8 @@ import { THEMES } from '../data/themes.js';
 
 /** Ground comes and goes by squares of so many metres. */
 export const TILE = 32;
-/** Towns stand in a grid of so many, each somewhere in a square of its own, so many tiles across. A land is kept with its size, as the same seed on another is another land. */
-export const SIZE = { cols: 6, rows: 5, square: 9 };
-/** The size of those kept before they said so. */
-export const SMALL = { cols: 3, rows: 2, square: 7 };
+/** Towns stand in a grid of so many, each somewhere in a square of its own (m). */
+const COLS = 6, ROWS = 5, SQUARE = TILE * 9;
 /** A town's plot (m). */
 const PLOT = 144;
 const NAMES = ['Ford', 'Mill', 'Heath', 'Quay', 'Vale', 'Ridge', 'Marsh', 'Combe', 'Holt', 'Thorpe', 'Stoke', 'Barrow', 'Wick', 'Fell', 'Garth', 'Leigh', 'Dale', 'Holme', 'Shaw', 'Beck', 'Firth', 'Tarn', 'Croft', 'Down', 'Hythe', 'Brook', 'Cross', 'Moor', 'Stead', 'Weir'];
@@ -20,7 +18,7 @@ const snap = (v) => Math.round(v / BRICK) * BRICK;
 const ROAD = 6, VERGE = 2, APART = 5, EDGE = 8;
 /** What may stand in the country, and how likely. */
 const COUNTRY = [['woods', 5], ['open', 4], ['farmhouse', 3], ['marsh', 1.5], ['quarry', 1], ['camp', 1], ['railyard', 0.7], ['ruin', 1], ['works', 0.6]];
-const TRIES = 500 / 6;
+const TRIES = 4133;
 /** How many of the roads are watched. */
 const WATCHED = 0.43;
 
@@ -40,8 +38,8 @@ function road(rng, towns, a, b) {
 }
 
 /** { w, h, places, roads }: all in metres from the land's corner. The first places are the towns. */
-export function planLand(seed, { cols: COLS, rows: ROWS, square } = SIZE) {
-  const SQUARE = square * TILE, rng = new Rng(hash(seed, 'land')), w = COLS * SQUARE, h = ROWS * SQUARE, places = [];
+export function planLand(seed) {
+  const rng = new Rng(hash(seed, 'land')), w = COLS * SQUARE, h = ROWS * SQUARE, places = [];
   const add = (kind, r, more = {}) => places.push({ n: places.length, kind, x: snap(r.x), y: snap(r.y), w: snap(r.w), h: snap(r.h), seed: hash(seed, 'place', places.length), ...more });
   for (let n = 0; n < COLS * ROWS; n++) {
     const free = SQUARE - PLOT - EDGE * 2, at = (i) => Math.round(i * SQUARE + EDGE + rng.range(0, free));
@@ -65,11 +63,49 @@ export function planLand(seed, { cols: COLS, rows: ROWS, square } = SIZE) {
       break;
     }
   }
-  for (let k = 0; k < Math.round(TRIES * COLS * ROWS * (square / SMALL.square) ** 2); k++) {
+  for (let k = 0; k < TRIES; k++) {
     const kind = rng.weighted(COUNTRY), s = size(kind), r = { x: rng.range(EDGE, w - EDGE - s.w), y: rng.range(EDGE, h - EDGE - s.h), ...s };
     if (fits(r) && !strips.some((q) => meets(r, q, VERGE))) add(kind, r);
   }
-  return { seed, w, h, places, roads };
+  const land = { seed, w, h, places, roads };
+  people(land);
+  land.start = start(land);
+  return land;
+}
+
+/** How many towns are safe and how many are strongholds, with how many in each. Friends are few. */
+const SAFE = 2, SAFE_OF = [4, 6], STRONG = 3, STRONG_OF = [10, 16];
+/** How likely some others are to be lived in, and by how many. */
+const SQUATS = 0.25, SQUATS_OF = [2, 3], LONE = 0.08, LONE_OF = [1, 3], BLOCKS = 0.3, BLOCKS_OF = [2, 4];
+/** How far from anybody's door one sets out (m). */
+const ALONE = 110;
+
+/** How many of the dead are in a town nobody holds, in one where somebody hides, and in the country, where so many places have any. */
+const DEAD = [24, 46], DEAD_BY = [10, 20], DEAD_OUT = [1, 5], HAUNTED = 0.4;
+
+/** Hardly anyone is left alive. `who` of a place where somebody is: { team, size }, and `dead` how many walk there. */
+function people({ seed, places }) {
+  const rng = new Rng(hash(seed, 'people')), gang = () => rng.pick(['hostile', 'yellow']);
+  const live = (p, team, of) => { p.who = { team, size: rng.int(...of) }; };
+  const towns = rng.shuffle(places.filter((p) => p.kind === 'town')), safe = towns.splice(0, SAFE);
+  for (const p of safe) live(p, 'others', SAFE_OF);
+  // The strong keep well away from them.
+  const off = (p) => Math.min(...safe.map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
+  towns.sort((a, b) => off(b) - off(a));
+  for (const p of towns.splice(0, STRONG)) live(p, gang(), STRONG_OF);
+  for (const p of towns) if (rng.chance(SQUATS)) live(p, gang(), SQUATS_OF);
+  for (const p of places) {
+    if (p.kind === 'town') continue;
+    if (p.kind === 'roadblock') { if (rng.chance(BLOCKS)) live(p, gang(), BLOCKS_OF); } else if (rng.chance(LONE)) live(p, rng.chance(0.06) ? 'others' : gang(), LONE_OF);
+  }
+  for (const p of places) p.dead = p.kind === 'town' ? (!p.who ? rng.int(...DEAD) : p.who.size < SAFE_OF[0] ? rng.int(...DEAD_BY) : 0) : !p.who && rng.chance(HAUNTED) ? rng.int(...DEAD_OUT) : 0;
+}
+
+/** Where one sets out: somewhere to shelter, with nobody near. */
+function start({ seed, places }) {
+  const lived = places.filter((p) => p.who || p.dead > 8), far = (p) => Math.min(...lived.map((q) => Math.hypot(middle(q).x - middle(p).x, middle(q).y - middle(p).y)));
+  const all = places.filter((p) => p.kind === 'farmhouse' && !p.who && !p.dead), fit = all.filter((p) => far(p) > ALONE);
+  return (fit.length > 0 ? new Rng(hash(seed, 'start')).pick(fit) : all.reduce((a, b) => (far(b) > far(a) ? b : a))).n;
 }
 
 /** What of the land lies in a tile. */

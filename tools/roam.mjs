@@ -80,7 +80,8 @@ for (const seed of seeds.split(',').map(Number)) {
   try {
     for (let k = 1; k <= seconds * 60; k++) {
       const { me } = s, w = s.world;
-      Object.assign(me, { hp: 100, wounds: [], shock: 0, stamina: 1, tired: 0, state: 'up' });
+      // So much that nothing kills in one step, which would end it.
+      Object.assign(me, { hp: 1e5, wounds: [], shock: 0, stamina: 1, tired: 0, state: 'up' });
       s.over = null;
       if (k % 30 === 1 && !me.mind.foe) {
         if (!line) way();
