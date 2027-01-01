@@ -1,5 +1,6 @@
 // What the fight says about itself: the body, the gun, the slots.
 
+import { feels } from '../sim/needs.js';
 import { apart } from '../core/math.js';
 import { spec } from '../data/catalogue.js';
 import { doorTask } from '../sim/doors.js';
@@ -113,6 +114,7 @@ export class Hud {
     if (me.deaf > 0.3) bits.push('EARS RINGING');
     if (me.load > 32) bits.push('HEAVY LOAD');
     if (me.stance === 'crouch' && me.state === 'up') bits.push('CROUCHED');
+    bits.push(...feels(me));
     if (session.dark) bits.push('IN THE DARK');
     text(this.state, bits.join('\n'));
     this.arms(w, me, now);

@@ -4,11 +4,13 @@
 import { apart, clamp } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
 import { addHostile } from '../map/ground.js';
-import { able, bands, bury, calm } from '../region/district.js';
+import { able, bands, bury, calm, elapse } from '../region/district.js';
 import { SKY_STEP, Sky } from '../region/sky.js';
 import { bring, depart } from '../sim/carry.js';
 import { bleeding } from '../sim/health.js';
-import { issue } from '../sim/loadout.js';
+import { bindQuick, issue } from '../sim/loadout.js';
+import { DAY, HOUR, needs, pass } from '../sim/needs.js';
+import { sendAfter } from '../sim/bots.js';
 import { muster } from '../sim/squads.js';
 import { UNDEAD, addUndead } from '../sim/undead.js';
 import { RES } from '../sim/voxels.js';
@@ -29,6 +31,10 @@ const LOOKS = 30;
 const MET = 2;
 /** How far from the last one's body the next comes (m). */
 const COMES = 80;
+/** How long a stretch of sleep is between one listen and the next (s), and from how far somebody may come on a sleeper (m). */
+const NAP = 30, NEAR_BY = 90;
+/** How long a weather lasts (s). */
+const WEATHER = 900;
 
 const LISTS = ['doors', 'lamps', 'things', 'stains'];
 
@@ -62,12 +68,67 @@ export class Walk {
     this.meet(Infinity);
     const at = w.nav.near(from.x, from.y, 12), me = w.add({ team: 'player', x: at[0], y: at[1], player: true });
     issue(w, me, 'survivor', { rng, band: 'armband.blue', marked: true });
+    this.settle(me);
+    this.sky.hour = rng.int(6, 9);
     w.sky = this.sky.read(0);
     w.events = [];
   }
 
   get me() { return this.world.player; }
   get clock() { return this.world.time - this.born; }
+
+  /** What day it is for whoever is played, and what time. */
+  get date() {
+    const at = this.world.time / HOUR + this.sky.hour, h = at % 24;
+    return `Day ${Math.floor(at / 24) - Math.floor((this.born / HOUR + this.sky.hour) / 24) + 1}, ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 6) * 10).padStart(2, '0')}`;
+  }
+
+  /** Gives somebody a body that days wear on. */
+  settle(p) {
+    p.needs = needs();
+    bindQuick(this.world, p);
+  }
+
+  /** What keeps one from sleeping here, or nothing. */
+  awake() {
+    const w = this.world, { me } = this;
+    if (me.state !== 'up') return 'Not now';
+    if (bleeding(me) > 0) return 'You are bleeding';
+    if (w.people.some((p) => this.foe(p) && (p.mind?.after || p.mind?.foe || apart(p, me) < 9) && apart(p, me) < 70)) return 'Not safe to sleep';
+    return me.needs.rest > 0.85 ? 'You are not tired' : '';
+  }
+
+  foe(p) {
+    return p !== this.me && able(p) && p.team !== 'others';
+  }
+
+  /** Sleeps until rested, or until something comes. One who can go no further sleeps wherever they are. */
+  sleep(drops = false) {
+    const why = this.awake();
+    if (why && !drops) return why;
+    this.rest();
+    const w = this.world, { me, life } = this, from = w.time, rng = new Rng(hash(this.land.seed, 'night', w.steps));
+    let now = from, comes = null;
+    while (!comes && me.needs.rest < 1 && me.hp > 0) {
+      now += NAP;
+      pass(me, NAP, w.rng, true);
+      for (let k = 0; k < NAP; k += 7.5) life.step(7.5);
+      // Whoever is about may come by: the nearer, the likelier.
+      comes = w.people.find((p) => this.foe(p) && apart(p, me) < NEAR_BY && rng.chance((p.undead ? 0.003 : 0.005) * (1 - apart(p, me) / NEAR_BY))) ?? null;
+    }
+    elapse(w, now);
+    life.time = w.time;
+    w.sky = this.sky.read(w.time * (86400 / DAY));
+    me.task = null;
+    if (me.hp <= 0) { bury(w, me); this.over = 'dead'; return 'You did not wake up'; }
+    const hours = Math.max(1, Math.round((now - from) / HOUR));
+    if (!comes) return `Slept ${hours} hours`;
+    const a = rng.range(0, Math.PI * 2), at = w.nav.near(me.x + Math.cos(a) * 9, me.y + Math.sin(a) * 9, 5);
+    if (at) Object.assign(comes, { x: at[0], y: at[1], z: w.nav.levelAt(...at) });
+    if (comes.undead) comes.mind.after = { id: null, x: me.x, y: me.y, until: w.time + 30 };
+    else sendAfter(w, comes, { id: me.id, x: me.x, y: me.y }, 3);
+    return `Something wakes you after ${hours} hour${hours === 1 ? '' : 's'}`;
+  }
 
   /** Where the window gets its ground, and gives it back. */
   source() {
@@ -101,6 +162,7 @@ export class Walk {
     }
     const [x, y] = at ?? w.nav.near(was.x, was.y, 30) ?? [was.x, was.y], p = w.add({ team: 'player', x, y });
     issue(w, p, 'survivor', { rng: new Rng(hash(this.land.seed, 'who', p.id)), band: 'armband.blue', marked: true });
+    this.settle(p);
     w.player = p;
     this.over = null;
     this.born = w.time;
@@ -294,8 +356,14 @@ export class Walk {
       this.look();
       this.life.step(w.time - this.life.time);
     }
+    if (w.steps % 30 === 0 && this.me.needs) {
+      pass(this.me, 0.5, w.rng);
+      if (this.me.needs.rest === 0 && this.me.state === 'up') w.say(this.me, this.sleep(true).toUpperCase());
+    }
     if (w.steps % (SKY_STEP / DT) === 0) {
-      w.sky = this.sky.read(w.time);
+      const now = w.time * (86400 / DAY);
+      if (now - this.sky.at > WEATHER * (86400 / DAY)) this.sky.change(now);
+      w.sky = this.sky.read(now);
     }
     if (this.me.state === 'dead') this.over = 'dead';
   }

@@ -7,6 +7,7 @@ import { DOWN_HP, ZONES, ZONE_OF, PARTS, rock, topple } from './people.js';
 import { NEAR, ache, frighten } from './body.js';
 import { letGo } from './grip.js';
 import { dropAt } from './items.js';
+import { clean, cure } from './needs.js';
 import { fallen } from './ragdoll.js';
 
 /** What of a blow anywhere but the head one of the dead takes. */
@@ -68,7 +69,7 @@ export function hurt(world, p, hit) {
   if (!(damage > 0.05)) return;
   p.hp -= damage;
   const rate = hit.stopped || p.undead ? 0 : Math.min(WOUND_MOST, damage * zone.bleed * (hit.bleed ?? 1));
-  if (rate > 0.03) p.wounds.push({ part, rate, damage, tied: false, open: true, at: world.time });
+  if (rate > 0.03) p.wounds.push({ part, rate, damage, tied: false, open: true, at: world.time, ...(p.needs && { cause: hit.cause }) });
   const limb = LIMB[part];
   if (limb && !hit.stopped) p.limbs[limb] = Math.min(1, p.limbs[limb] + damage / dead / 45);
   if (part === 'torso' && !hit.stopped && damage > 12) p.limbs.lung = Math.min(1, p.limbs.lung + damage / 90);
@@ -124,7 +125,7 @@ export const woundWord = (rate) => (rate < 0.25 ? 'a graze' : rate < 0.65 ? 'bad
 export function inspectBody(p) {
   return [...p.wounds]
     .sort((a, b) => Number(b.open && !b.tied) - Number(a.open && !a.tied) || b.rate - a.rate)
-    .map((w) => ({ part: w.part, open: w.open && !w.tied, tied: !!w.tied, state: w.tied ? 'tied off' : w.open ? woundWord(w.rate) : 'dressed' }));
+    .map((w) => ({ part: w.part, open: w.open && !w.tied, tied: !!w.tied, state: (w.rot ?? 0) > 0.2 ? (w.rot > 0.7 ? 'gone bad' : 'festering') : w.tied ? 'tied off' : w.open ? woundWord(w.rate) : 'dressed' }));
 }
 
 /** Bleeding and getting up again for one step. */
@@ -160,9 +161,13 @@ export function vitals(world, p, dt) {
 /** What a medical item would treat next, or null. */
 export function treats(p, d) {
   const open = p.wounds.filter((w) => w.open && !w.tied).sort((a, b) => b.rate - a.rate);
+  if (d.treats === 'clean') return p.needs && p.wounds.some((w) => w.dirty !== false || w.rot > 0) ? { wash: true } : null;
+  if (d.treats === 'rot') return p.needs && p.needs.cured < 12 && p.wounds.length > 0 ? { pills: true } : null;
   if (d.treats === 'dress') return open[0] ?? null;
   if (d.treats === 'tourniquet') return open.find((w) => LIMB[w.part]) ?? null;
   if (open[0]) return open[0];
+  // Where days go by, only they mend what is broken.
+  if (p.needs) return null;
   const worst = Object.entries(p.limbs).sort((a, b) => b[1] - a[1])[0];
   if (worst[1] > 0.05) return { limb: worst[0] };
   return p.hp < 60 ? { hp: true } : null;
@@ -171,7 +176,7 @@ export function treats(p, d) {
 /** One finished use of a medical item on a person. */
 export function apply(world, p, item, wound) {
   const d = spec(item);
-  if (wound.limb) {
+  if (wound.wash) { clean(p); item.uses -= 1; } else if (wound.pills) { cure(p); item.uses -= 1; } else if (wound.limb) {
     p.limbs[wound.limb] = Math.max(0, p.limbs[wound.limb] - 0.45);
     item.uses -= 30;
   } else if (wound.hp) {
@@ -183,6 +188,7 @@ export function apply(world, p, item, wound) {
     item.uses -= 1;
   } else {
     wound.open = false;
+    if (d.treats === 'kit') wound.dirty = false;
     item.uses -= d.treats === 'kit' ? 30 : 1;
   }
   world.sound(p, 'handled', 1, { what: 'bandage' });

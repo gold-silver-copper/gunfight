@@ -169,6 +169,8 @@ hemostat_gauze|Haemostatic gauze|dress|1.5|2|0.1|1x1|2.8
 tourniquet|Tourniquet|tourniquet|4|1|0.09|1x1|1
 medkit|Medkit|kit|1|100|0.4|2x2|1
 trauma_kit|Trauma kit|kit|1.2|125|0.9|2x2|2.4
+antiseptic|Antiseptic|clean|5|5|0.2|1x1|0.5
+antibiotics|Antibiotics|rot|3|1|0.03|1x1|1.6
 `;
 
 const GRENADES = [
@@ -264,9 +266,18 @@ const other = [
   box('container.ammo_can', 'Ammo can', 4, 2, 0.9), box('container.cabinet', 'Medical cabinet', 4, 3, 12),
   box('container.crate', 'Supply crate', 6, 4, 9), box('container.locker', 'Equipment locker', 4, 6, 20),
   box('container.weapons_crate', 'Weapons crate', 8, 4, 14), box('container.wardrobe', 'Wardrobe', 6, 6, 40),
-  { id: 'provision.water', name: 'Water bottle', kind: 'food', drink: 0.55, eat: 0, uses: 2, kg: 1.06, cells: [1, 2], tier: 0, tags: ['civ'] },
-  { id: 'provision.trail_mix', name: 'Trail mix', kind: 'food', drink: 0, eat: 0.35, uses: 1, kg: 0.42, cells: [1, 1], tier: 0, tags: ['civ'] },
-  { id: 'provision.canned', name: 'Canned beans', kind: 'food', drink: 0.05, eat: 0.5, uses: 1, kg: 0.46, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.water', name: 'Water bottle', kind: 'food', eat: 0, drink: 0.5, uses: 2, kg: 1.06, cells: [1, 2], tier: 0, tags: ['civ'] },
+  { id: 'provision.canned', name: 'Canned beans', kind: 'food', eat: 0.42, drink: 0.04, uses: 1, kg: 0.46, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.trail_mix', name: 'Trail mix', kind: 'food', eat: 0.3, drink: -0.03, uses: 1, kg: 0.3, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.soup', name: 'Tinned soup', kind: 'food', eat: 0.28, drink: 0.15, uses: 1, kg: 0.42, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.meat', name: 'Tinned meat', kind: 'food', eat: 0.4, drink: -0.02, uses: 1, kg: 0.34, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.peaches', name: 'Tinned peaches', kind: 'food', eat: 0.22, drink: 0.15, uses: 1, kg: 0.48, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.crackers', name: 'Crackers', kind: 'food', eat: 0.2, drink: -0.05, uses: 2, kg: 0.25, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.chocolate', name: 'Chocolate bar', kind: 'food', eat: 0.18, drink: -0.02, uses: 1, kg: 0.1, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.jerky', name: 'Jerky', kind: 'food', eat: 0.25, drink: -0.06, uses: 2, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.ration', name: 'Field ration', kind: 'food', eat: 0.75, drink: -0.05, uses: 1, kg: 0.7, cells: [1, 2], tier: 1.2, tags: ['civ'] },
+  { id: 'provision.cola', name: 'Can of cola', kind: 'food', eat: 0.06, drink: 0.2, uses: 1, kg: 0.35, cells: [1, 1], tier: 0, tags: ['civ'] },
+  { id: 'provision.juice', name: 'Carton of juice', kind: 'food', eat: 0.1, drink: 0.3, uses: 2, kg: 1.0, cells: [1, 2], tier: 0, tags: ['civ'] },
   { id: 'salvage.battery', name: 'D-cell battery', kind: 'salvage', kg: 0.14, cells: [1, 1], tier: 0, tags: ['civ'] },
   { id: 'salvage.phone.low', name: 'Phone, 10% charge', kind: 'phone', charge: 0.1, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },
   { id: 'salvage.phone.half', name: 'Phone, 50% charge', kind: 'phone', charge: 0.5, kg: 0.18, cells: [1, 1], tier: 0, tags: ['civ'] },

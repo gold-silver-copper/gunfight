@@ -9,7 +9,7 @@ import { count } from '../sim/items.js';
 const SHOWN = ['x', 'y', 'z', 'face', 'aimX', 'aimY', 'state', 'crouch', 'lean', 'vis', 'torch', 'surrendered', 'hold', 'held', 'carry', 'look', 'name', 'kind', 'team'];
 const MINE = ['hp', ...STORES, 'deaf', 'load', 'stance', 'speed', 'ears', 'ready', 'quick', 'killedBy'];
 /** The player's own that change in place, so are told every time. */
-const LIVE = ['wounds', 'limbs', 'recoil'];
+const LIVE = ['wounds', 'limbs', 'recoil', 'needs'];
 const FACTS = ['n', 'chamber', 'uses', 'wear', 'clean', 'mode', 'cocked', 'loose', 'place'];
 
 const numbered = (place) => {
