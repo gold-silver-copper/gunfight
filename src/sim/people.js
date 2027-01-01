@@ -145,8 +145,9 @@ export function move(world, p, dx, dy) {
   // In halves of a body's half width, so nothing thin is stepped through.
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.06));
   for (let k = 0; k < n; k++) {
-    let x = p.x + dx / n, y = p.y + dy / n;
-    [x, y] = world.nav.slide(x, y, RADIUS * 0.92);
+    let [x, y, fits] = world.nav.slide(p.x + dx / n, p.y + dy / n, RADIUS * 0.92);
+    // Nobody goes in where they are too wide for. One who is in such a place already may move.
+    if (!fits && world.nav.slide(p.x, p.y, RADIUS * 0.92)[2]) return;
     [x, y] = slideDoors(world, x, y, RADIUS, p);
     for (const o of world.people) {
       if (o === p || o.state !== 'up') continue;

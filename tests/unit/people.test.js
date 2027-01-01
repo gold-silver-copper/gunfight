@@ -57,6 +57,22 @@ test('a wall stops a walker, and one with a gap lets them through', () => {
   }
 });
 
+test('nobody squeezes in where they are too wide for, straight or along a wall, and so nobody is caught there', () => {
+  for (const [wide, through] of [[0.375, false], [0.5, true]]) for (const aslant of [0, -0.3, -0.6, -1, -1.6]) for (const pace of ['walk', 'run']) {
+    // A passage 2 m long, one wall of which begins before the other.
+    const { w, me } = room1((q) => { q.vox.box(6, 0, 0, 10, 10, 2, MAT.brick); q.vox.box(8, 10 + wide, 0, 10, 20, 2, MAT.brick); });
+    const l = Math.hypot(1, aslant), what = `${wide} m wide, aslant ${aslant}, at a ${pace}`;
+    me.y = 10 + wide / 2;
+    Object.assign(me.intent, { walkX: 1 / l, walkY: aslant / l, pace });
+    run(w, 6);
+    if (through) { assert.ok(me.x > 10, `${what}: at ${me.x.toFixed(2)}`); continue; }
+    assert.ok(me.x < 8, `${what}: in it at ${me.x.toFixed(2)}`);
+    Object.assign(me.intent, { walkX: -1, walkY: 0 });
+    run(w, 1);
+    assert.ok(me.x < 7.3, `${what}: caught in it`);
+  }
+});
+
 test('low cover is vaulted and a tall wall is not', () => {
   for (const [h, over] of [[0.9, true], [1.6, false]]) {
     const { w, me } = room1((q) => q.vox.box(8, 0, 0, 8.4, 20, h, MAT.sand));

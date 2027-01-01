@@ -151,10 +151,10 @@ export class Nav {
 
   /**
    * Moves a circle out of cells that are not open. Returns the place it can
-   * have.
+   * have, and whether it fits there: between two walls it may not.
    */
   slide(x, y, r) {
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < 6; pass++) {
       const x0 = Math.floor((x - r) * FINE), x1 = Math.floor((x + r) * FINE);
       const y0 = Math.floor((y - r) * FINE), y1 = Math.floor((y + r) * FINE);
       let deep = 0, px = 0, py = 0;
@@ -176,11 +176,11 @@ export class Nav {
           }
         }
       }
-      if (deep === 0) break;
+      if (deep === 0) return [x, y, true];
       x += px * (deep + 1e-4);
       y += py * (deep + 1e-4);
     }
-    return [x, y];
+    return [x, y, false];
   }
 
   /** The nearest walkable cell's middle to a point, within `reach` metres. */
