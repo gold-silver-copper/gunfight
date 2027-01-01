@@ -297,6 +297,8 @@ export function along(line, d) {
 const SAFE = 2, SAFE_OF = [4, 6], STRONG = 3, STRONG_OF = [10, 16];
 /** Who trades in each, as `trade.js` has them. */
 const TRADES_IN = [['food', 'doctor'], ['arms', 'food']];
+/** Who trades by themselves, where nobody has put them on a map: in what, in which trade, with how many about them, and how far from any other (m). */
+const OUT = [['farmhouse', 'food'], ['farmhouse', 'doctor'], ['farmhouse', 'food'], ['shelter', 'arms'], ['shelter', 'doctor']], OUT_OF = [1, 2], OUT_APART = 260;
 /** How likely some others are to be lived in, and by how many. */
 const SQUATS = 0.25, SQUATS_OF = [2, 3], LONE = 0.08, LONE_OF = [1, 3], BLOCKS = 0.3, BLOCKS_OF = [2, 4];
 /** How far from where anybody is one sets out, edge to edge (m). */
@@ -327,8 +329,16 @@ function people({ seed, places }) {
   others.sort((a, b) => (b.size === 'town') - (a.size === 'town') || (off(b) > FAR_OFF) - (off(a) > FAR_OFF) || b.risk - a.risk);
   for (const p of others.splice(0, STRONG)) live(p, gang(), STRONG_OF);
   for (const p of others) if (rng.chance(SQUATS)) live(p, gang(), SQUATS_OF);
+  const all = [...safe], lonely = rng.shuffle(places.filter((p) => p.kind === 'farmhouse' || p.kind === 'shelter'));
+  for (const [kind, trade] of OUT) {
+    const p = lonely.find((q) => q.kind === kind && !q.who && all.every((o) => apart(middle(o), middle(q)) > OUT_APART));
+    if (!p) continue;
+    live(p, 'others', OUT_OF);
+    p.who.trades = [trade];
+    all.push(p);
+  }
   for (const p of places) {
-    if (p.kind === 'town') continue;
+    if (p.kind === 'town' || p.who) continue;
     if (p.kind === 'roadblock') { if (rng.chance(BLOCKS)) live(p, gang(), BLOCKS_OF); } else if (rng.chance(LONE)) live(p, rng.chance(0.06) ? 'others' : gang(), LONE_OF);
   }
   // Where nobody is left to mend it, a place goes to ruin, and the dead are thick in it.

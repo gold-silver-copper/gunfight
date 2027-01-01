@@ -12,7 +12,7 @@ import { hurt } from '../../src/sim/health.js';
 import { hold, move, put, room, stow } from '../../src/sim/items.js';
 import { TRADES, asked, deal, dealer, given, owed } from '../../src/sim/trade.js';
 
-const towns = (land) => land.places.filter((p) => p.who?.trades);
+const trading = (land, kind) => land.places.filter((p) => p.kind === kind && p.who?.trades), towns = (land) => trading(land, 'town');
 
 test('every land has a food seller, a doctor and an arms dealer, each at a counter with goods and room to stand', () => {
   for (let seed = 0; seed < 12; seed++) {
@@ -33,6 +33,27 @@ for (const g of goods) assert.ok(!def(g.def).family || def(g.def).kind !== 'gun'
       });
     }
   }
+});
+
+test('some trade by themselves, on farms and in bunkers, far from one another and on no map', () => {
+  const found = { farmhouse: 0, shelter: 0 };
+  for (let seed = 0; seed < 30; seed++) {
+    const land = planLand(seed), all = [...trading(land, 'farmhouse'), ...trading(land, 'shelter')];
+    assert.ok(all.length >= 2, `${seed}: only ${all.length}`);
+    for (const p of all) {
+      found[p.kind]++;
+      assert.ok(p.who.team === 'others' && p.who.size >= 1 && p.dead === 0 && p.n !== land.start, `${seed}, ${p.kind}`);
+      for (const q of [...all, ...towns(land)]) if (q !== p) assert.ok(Math.hypot(p.x - q.x, p.y - q.y) > 150, `${seed}: two traders together`);
+      if (seed > 5) continue;
+      const { world: w, stands, x: left, y: low } = layPlace(p), [s] = stands.stores.filter((q) => q.trade), post = stands.posts[0];
+      assert.ok(s && s.trade === p.who.trades[0] && s.keeper === numberOf(p.n, 0) && w.items.inGrid(s).length >= 6, `${seed}, ${p.kind}: no counter, or nothing on it`);
+      assert.ok(Math.hypot(post.x - s.place.x, post.y - s.place.y) < 1, 'nobody at it');
+      w.ready();
+      const near = [-0.8, -1, -1.2].some((d) => w.nav.wayAt(s.place.x - left, s.place.y - low + d) === 0);
+      assert.ok(near, `${seed}, ${p.kind}: no room before the counter`);
+    }
+  }
+  assert.ok(found.farmhouse > 60 && found.shelter > 25, JSON.stringify(found));
 });
 
 /** A land with the player at the counter of whoever trades in this. */
