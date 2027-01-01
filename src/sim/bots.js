@@ -28,6 +28,8 @@ const BLOCKED = 60, ROUND = 30;
 const THROUGH = 40;
 /** One with a shotgun who sees someone within so far (m) racks it first, which takes so long (s). */
 const RACKED = 14, RACKING = 0.35;
+/** How far cover may be from someone in a fight (m), and how poor the aim still is of one who has hardly fired. */
+const STEPS = 3.5, FIRED = 0.6;
 /** Within so far (m, along both sides) someone is looked at every time. */
 const NIGH = 26;
 
@@ -359,12 +361,15 @@ function fight(world, p, m) {
   const i = p.intent;
   i.pace = m.a.pace === 'run' && d > c.ideal ? 'run' : m.a.pace === 'creep' ? 'creep' : 'walk';
   const spot = coverSpot(world, p, m, false);
-  const usesCover = spot && d > c.ideal * 0.45 && !(m.a.holds && d < c.ideal * 0.55);
+  // Rounds go out first: cover is for one who has fired or is fired at, and only if it is a few steps off.
+  const exposed = m.poor < FIRED || p.suppressed > 0.3;
+  const usesCover = spot && exposed && apart(spot, p) < STEPS && d > c.ideal * 0.45 && !(m.a.holds && d < c.ideal * 0.55);
   if (usesCover) {
     const away = apart(spot, p);
     if (away > 0.35) {
-      go(world, p, m, spot.x, spot.y, d > 9 ? 'run' : 'walk');
-      if (m.poor < 0.8) i.trigger = shoot(world, p, m, d);
+      // At a walk, as nobody can shoot at a run.
+      go(world, p, m, spot.x, spot.y, 'walk');
+      i.trigger = shoot(world, p, m, d);
       return;
     }
     peek(world, p, m, spot, ux, uy);
