@@ -150,7 +150,9 @@ export function move(world, p, dx, dy) {
     [x, y] = slideDoors(world, x, y, RADIUS, p);
     for (const o of world.people) {
       if (o === p || o.state !== 'up') continue;
-      const ex = x - o.x, ey = y - o.y, d = Math.hypot(ex, ey);
+      const ex = x - o.x, ey = y - o.y;
+      if (ex > 0.42 || ex < -0.42 || ey > 0.42 || ey < -0.42) continue;
+      const d = Math.hypot(ex, ey);
       if (d < 0.42 && d > 1e-4) {
         x += (ex / d) * (0.42 - d) * 0.5;
         y += (ey / d) * (0.42 - d) * 0.5;

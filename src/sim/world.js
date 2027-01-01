@@ -243,7 +243,11 @@ export class World {
   /** Whether one point sees another past matter and leaves (smoke apart). */
   clearLine(ax, ay, az, bx, by, bz) {
     const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz);
-    return l < 1e-4 || this.seeFar(ax, ay, az, dx / l, dy / l, dz / l, l) >= l - 0.02;
+    if (l < 1e-4) return true;
+    // Most looks end at a wall, and then no leaf matters.
+    if (this.vox.see(ax, ay, az, dx / l, dy / l, dz / l, l) < l - 0.02) return false;
+    const d = nearestDoor(this, ax, ay, az, dx / l, dy / l, dz / l, l);
+    return !d || !OPAQUE[d.m] || d.t >= l - 0.02;
   }
 
   addLamp(x, y, { kind = 'warm', z = 2.25, on = true, power = 1 } = {}) {
