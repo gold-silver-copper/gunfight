@@ -4,7 +4,7 @@
 import { apart, clamp, toward, turn } from '../core/math.js';
 import { CARTRIDGES, CLASSES } from '../data/guns.js';
 import { ITEMS, spec } from '../data/catalogue.js';
-import { addRound, canReach, chamberless, count, dropAt, giveRounds, has, hold, move, put, refresh, sling, stow, takeRound } from './items.js';
+import { addRound, canReach, chamberless, count, dropAt, giveRounds, has, hold, put, refresh, sling, stow, takeRound } from './items.js';
 import { apply, hurt, inspectBody, treats } from './health.js';
 import { arms, legs, slowness, tremble, unsteady } from './body.js';
 import { eyeHeight, flat, gunHeight, outrun, topple } from './people.js';
@@ -13,6 +13,7 @@ import { eat } from './needs.js';
 import { launch } from './rounds.js';
 import { release } from './blasts.js';
 import { strike } from './matter.js';
+import { deal } from './trade.js';
 import { boot, thingAt, thingById } from './things.js';
 import { doorTask, hitDoor, nearestDoor, sideOf, swing } from './doors.js';
 
@@ -159,30 +160,16 @@ function trigger(world, p, dt) {
     p.pulled = false;
     p.burst = 0;
   } else if (p.task?.kind === 'check' || p.task?.kind === 'inspect') p.task = null;
-  const item = p.hands;
-  if (!item) {
-    if (pull && !p.pulled && !p.task) {
-      p.pulled = true;
-      if (p.grip) letGo(world, p);
-      else begin(world, p, { do: 'melee' });
-    }
-    return;
-  }
-  const d = spec(item);
-  if (d.kind === 'grenade') {
-    if (pull && !p.pulled && !p.task) {
-      p.pulled = true;
-      const reach = Math.hypot(p.aimX - p.x, p.aimY - p.y);
-      p.task = { kind: 'cook', item, t: 0, time: 0.3 + Math.min(0.2, reach / 90) };
+  const item = p.hands, d = item && spec(item);
+  if (d?.kind !== 'gun') {
+    // What is no gun is thrown or swung, and a fist let go of what it holds first.
+    if (!pull || p.pulled || (p.task && (!item || d.kind === 'grenade'))) return;
+    p.pulled = true;
+    if (d?.kind === 'grenade') {
+      p.task = { kind: 'cook', item, t: 0, time: 0.3 + Math.min(0.2, Math.hypot(p.aimX - p.x, p.aimY - p.y) / 90) };
       world.sound(p, 'handled', 1.3, { what: 'pin' });
-    }
-    return;
-  }
-  if (d.kind !== 'gun') {
-    if (pull && !p.pulled) {
-      p.pulled = true;
-      begin(world, p, { do: 'melee' });
-    }
+    } else if (!item && p.grip) letGo(world, p);
+    else begin(world, p, { do: 'melee' });
     return;
   }
   if (WORKED.has(d.action) && !item.cocked && item.next <= world.time && loaded(item) > 0 && !p.task) {
@@ -423,119 +410,103 @@ function rack(world, p, gun) {
   p.task = { kind: 'rack', item: gun, service, t: 0, time: 0.55 + (service ? 2 * fouling(gun) : 0), slow: 0.8 };
 }
 
+/** What is done once a task has taken its time: with its item `it`, or as it says itself. */
+const TASKS = {
+  reload: magIn,
+  shells: shellIn,
+  load(world, p, it, t) {
+    const { from } = t, gun = heldGun(p);
+    if (!world.items.get(from.id) || !canReach(world, p, it)) return;
+    addRound(it, from.def);
+    if (--from.n <= 0) world.items.drop(from);
+    world.sound(p, 'handled', 1, { what: 'roundIn' });
+    if (t.left > 1 && from.n > 0 && !p.intent.trigger) p.task = { ...t, t: 0, left: t.left - 1 };
+    else if (gun && gun.mag === it && !chamberless(spec(gun).action)) chamber(gun);
+  },
+  rack(world, p, it, { service }) {
+    if (it.chamber && service) {
+      giveRounds(world, p, it.chamber, 1);
+      it.chamber = null;
+    }
+    if (service) it.clean = 1;
+    it.cocked = true;
+    if (!chamberless(spec(it).action)) chamber(it);
+    world.sound(p, 'handled', 1.3, { what: 'bolt' });
+  },
+  mode(world, p, it) {
+    it.mode = (it.mode + 1) % spec(it).modes.length;
+    world.sound(p, 'handled', 1.3, { what: 'selector' });
+  },
+  draw(world, p, it, { n }) {
+    const next = p.slots[n];
+    if (!next) return;
+    // Out first: what is held may take the sling it leaves.
+    put(next, null);
+    bringOut(world, p, next);
+    p.lastGun = next;
+    world.sound(p, 'cloth', 1);
+  },
+  putAway,
+  take: bringOut,
+  grip(world, p) {
+    if (heldGun(p)) p.lastGun = p.hands;
+    putAway(world, p);
+    take(world, p);
+  },
+  rig(world, p, it, t) {
+    const door = doorOf(world, t);
+    put(it, { at: 'door', in: door, side: sideOf(door, p), armed: world.time + 1.5, lost: door.lost, setter: p.id });
+    rearm(world, p);
+  },
+  unrig(world, p, it) {
+    if (!p.hands || !stow(world, p, it)) bringOut(world, p, it);
+  },
+  cook(world, p, it) {
+    release(world, p, it, { live: true, low: flat(p) });
+    rearm(world, p);
+  },
+  toss(world, p, it) {
+    release(world, p, it, { live: false });
+    world.sound(p, 'whoosh', 1.2);
+  },
+  check(world, p, it) {
+    if (it === p.hands) world.emit({ kind: 'checked', person: p.id, gun: it.id, ...gunCheck(it) });
+  },
+  inspect(world, p) { world.emit({ kind: 'inspected', person: p.id, wounds: inspectBody(p) }); },
+  eat(world, p, it) {
+    eat(p, spec(it));
+    if (--it.uses <= 0) world.items.drop(it);
+  },
+  treat(world, p, it, t) {
+    const d = spec(it), wound = treats(p, d);
+    if (!wound) return world.say(p, 'NOTHING TO TREAT WITH THAT');
+    apply(world, p, it, wound);
+    const more = it.place && treats(p, d);
+    if (more && p.intent.useHeld) p.task = { ...t, t: 0, wound: more };
+  },
+  carry(world, p, it, { to }) {
+    const r = deal(world, p, it, to);
+    if (!r.ok) world.say(p, r.why.toUpperCase());
+  },
+};
+
+const doorOf = (world, t) => world.doors.find((d) => d.id === t.door);
+
+/** Whether a task cannot go on: its thing or its door is gone, a dressing was let go of, or a look was broken off. */
+function broken(world, p, t) {
+  const { kind, item: it } = t, i = p.intent, door = t.door && doorOf(world, t);
+  return (t.door && (doorTask(p, door) !== kind || apart(p, t.target) > 1.45 || (door.grenade ?? p.hands) !== it)) || (it && !world.items.get(it.id)) || (kind === 'treat' && !i.useHeld)
+    || ((kind === 'check' || kind === 'inspect') && i.trigger && !p.surrendered) || (kind === 'inspect' && i.pace === 'run' && (i.walkX || i.walkY));
+}
+
 function task(world, p, dt) {
-  const t = p.task, it = t.item;
-  const door = t.door && world.doors.find((d) => d.id === t.door);
-  if (t.door && (doorTask(p, door) !== t.kind || apart(p, t.target) > 1.45 || (door.grenade ?? p.hands) !== it)) {
-    p.task = null;
-    return;
-  }
-  // The thing is gone, or a dressing was let go of, or a look was broken off.
-  if ((it && !world.items.get(it.id)) || (t.kind === 'treat' && !p.intent.useHeld)
-    || ((t.kind === 'check' || t.kind === 'inspect') && p.intent.trigger && !p.surrendered)
-    || (t.kind === 'inspect' && p.intent.pace === 'run' && (p.intent.walkX || p.intent.walkY))) {
-    p.task = null;
-    return;
-  }
+  const t = p.task;
+  if (broken(world, p, t)) return void (p.task = null);
   t.t += dt / slowness(p);
-  if (t.kind === 'reload' && !t.out && t.t > t.time * 0.4) magOut(world, p, it, t);
+  if (t.kind === 'reload' && !t.out && t.t > t.time * 0.4) magOut(world, p, t.item, t);
   if (t.t < t.time) return;
   p.task = null;
-  switch (t.kind) {
-    case 'reload':
-      magIn(world, p, it, t);
-      break;
-    case 'shells':
-      shellIn(world, p, it, t);
-      break;
-    case 'load': {
-      const { from } = t;
-      if (!world.items.get(from.id) || !canReach(world, p, it)) break;
-      addRound(it, from.def);
-      if (--from.n <= 0) world.items.drop(from);
-      world.sound(p, 'handled', 1, { what: 'roundIn' });
-      if (t.left > 1 && from.n > 0 && !p.intent.trigger) p.task = { ...t, t: 0, left: t.left - 1 };
-      else {
-        const gun = heldGun(p);
-        if (gun && gun.mag === it && !chamberless(spec(gun).action)) chamber(gun);
-      }
-      refresh(world, p);
-      break;
-    }
-    case 'rack': {
-      const d = spec(it);
-      if (it.chamber && t.service) {
-        giveRounds(world, p, it.chamber, 1);
-        it.chamber = null;
-      }
-      if (t.service) it.clean = 1;
-      it.cocked = true;
-      if (!chamberless(d.action)) chamber(it);
-      world.sound(p, 'handled', 1.3, { what: 'bolt' });
-      break;
-    }
-    case 'mode':
-      it.mode = (it.mode + 1) % spec(it).modes.length;
-      world.sound(p, 'handled', 1.3, { what: 'selector' });
-      break;
-    case 'draw':
-      draw(world, p, t.n);
-      break;
-    case 'putAway':
-      putAway(world, p);
-      break;
-    case 'take':
-      putAway(world, p);
-      hold(world, p, it);
-      break;
-    case 'grip':
-      if (heldGun(p)) p.lastGun = p.hands;
-      putAway(world, p);
-      take(world, p);
-      break;
-    case 'rig':
-      put(it, { at: 'door', in: door, side: sideOf(door, p), armed: world.time + 1.5, lost: door.lost, setter: p.id });
-      rearm(world, p);
-      break;
-    case 'unrig':
-      if (p.hands && stow(world, p, it)) break;
-      putAway(world, p);
-      hold(world, p, it);
-      break;
-    case 'cook':
-      release(world, p, it, { live: true, low: flat(p) });
-      rearm(world, p);
-      break;
-    case 'toss':
-      release(world, p, it, { live: false });
-      world.sound(p, 'whoosh', 1.2);
-      break;
-    case 'check':
-      if (it === p.hands) world.emit({ kind: 'checked', person: p.id, gun: it.id, ...gunCheck(it) });
-      break;
-    case 'inspect':
-      world.emit({ kind: 'inspected', person: p.id, wounds: inspectBody(p) });
-      break;
-    case 'eat':
-      eat(p, spec(it));
-      if (--it.uses <= 0) world.items.drop(it);
-      break;
-    case 'treat': {
-      const d = spec(it);
-      const wound = treats(p, d);
-      if (wound) apply(world, p, it, wound);
-      else world.say(p, 'NOTHING TO TREAT WITH THAT');
-      const more = wound && it.place && treats(p, d);
-      if (more && p.intent.useHeld) p.task = { ...t, t: 0, wound: more };
-      break;
-    }
-    case 'carry': {
-      const r = move(world, p, it, t.to);
-      if (!r.ok) world.say(p, r.why.toUpperCase());
-      break;
-    }
-    default:
-  }
+  TASKS[t.kind](world, p, t.item, t);
   refresh(world, p);
 }
 
@@ -589,15 +560,10 @@ function putAway(world, p) {
   else if (!stow(world, p, item)) dropAt(world, item, p.x + Math.cos(p.face) * 0.3, p.y + Math.sin(p.face) * 0.3);
 }
 
-function draw(world, p, n) {
-  const next = p.slots[n];
-  if (!next) return;
-  // Out first: what is held may take the sling it leaves.
-  put(next, null);
+/** Takes something in hand, in place of what was there. */
+function bringOut(world, p, item) {
   putAway(world, p);
-  hold(world, p, next);
-  p.lastGun = next;
-  world.sound(p, 'cloth', 1);
+  hold(world, p, item);
 }
 
 /** After a throw, or letting go of something, the gun last held comes back to hand. */
@@ -724,11 +690,10 @@ function swung(world, p) {
   const c = Math.cos(p.face), s = Math.sin(p.face);
   const met = ahead(world, p, reach, 0.5, p.undead ? 1 : d?.sweeps ?? 1);
   if (met.length > 0) return met.forEach((o, n) => (p.undead ? claw(world, p, o) : strikes(world, p, o, d, n)));
-  const leaf = nearestDoor(world, p.x, p.y, 1.2, c, s, 0, reach);
-  if (leaf) return hitDoor(world, leaf.door, leaf.i, leaf.k, 40 * heft, p.id);
-  const h = world.vox.hit(p.x, p.y, p.z + 1.2, c, s, 0, reach);
+  // A wall before a door takes the blow.
+  const leaf = nearestDoor(world, p.x, p.y, 1.2, c, s, 0, reach), h = world.vox.hit(p.x, p.y, p.z + 1.2, c, s, 0, leaf ? leaf.t : reach);
   if (h) {
     strike(world, p.x + c * (h.t + 0.01), p.y + s * (h.t + 0.01), 1.2, 60 * heft, [-c, -s, 0], 0.15);
     world.emit({ kind: 'struck', x: p.x + c * h.t, y: p.y + s * h.t, z: 1.2, m: h.m, energy: 60, nx: h.nx, ny: h.ny, nz: h.nz, by: p.id });
-  }
+  } else if (leaf) hitDoor(world, leaf.door, leaf.i, leaf.k, 40 * heft, p.id);
 }

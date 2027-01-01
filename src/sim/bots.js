@@ -38,7 +38,7 @@ const NIGH = 26;
 
 export function giveMind(world, p, kind, { posture = 'free', post = null, beat = null, home = null } = {}) {
   p.mind = {
-    kind, a: ARCHETYPES[kind], posture, post: post ?? p.face, beat, home: home ?? [p.x, p.y], foe: null, notice: 0, alertUntil: -1, aimedAt: 0, poor: 1, lastSaw: -99,
+    kind, a: ARCHETYPES[kind], posture, post: post ?? p.face, beat, home: home ?? { x: p.x, y: p.y }, foe: null, notice: 0, alertUntil: -1, aimedAt: 0, poor: 1, lastSaw: -99,
     path: null, goal: null, pathAt: -9, leg: 0, plan: 'idle', cover: null, coverAt: -9, side: world.rng.chance(0.5) ? 1 : -1, sideAt: 0, shakenUntil: 0, nerve: 1,
     nextShot: 0, holdUntil: 0, sawFriend: world.time, bereavedUntil: 0, lookUntil: 0, sweep: world.rng.next() * 6, stuck: 0, backOff: 0, shoutAt: -9,
     threwAt: -9, blockedFor: 0, flank: null, fleeing: null, dive: -1, suppressing: 0, wound: 0, blood: null, sniffAt: 0, waitAt: 0, turnAt: 0, spotted: false, order: null, told: -99,
@@ -66,7 +66,10 @@ const FRIENDS = new Set(['player', 'others']);
 const atPeace = (p, o) => FRIENDS.has(p.team) && FRIENDS.has(o.team);
 /** Whether someone unseen may be one they have nothing against. */
 const unsure = (world, p) => p.mind.foe?.id === null && FRIENDS.has(p.team);
-const resent = (m, id) => (m.grudges ??= new Set()).add(id);
+/** Someone has made an enemy, of them and of all who live where they do. */
+export function resent(world, p, id) {
+  for (const o of world.people) if (o.mind && (o === p || (p.home !== undefined && o.home === p.home && o.team === p.team))) (o.mind.grudges ??= new Set()).add(id);
+}
 
 const enemies = (world, p) => world.people.filter((o) => against(world, p, o) && o.state !== 'dead' && !o.surrendered);
 /** Those who are not to be hit: their own, and whoever they have nothing against. */
@@ -108,6 +111,8 @@ function mind(world, p, m) {
 
 /** How near someone armed may come to one who has nothing against them (m), how near is too near, and for how long a gun may be on them (s). */
 const WARNS = 13, TOO_NEAR = 5, STARED = 2.5;
+/** From how near a trader's counter (m) one with a gun in hand is taken for a customer, and told to put it away. */
+const AT_COUNTER = 2;
 
 /**
  * Keeps an eye on the armed stranger who comes near, and says so. One who holds
@@ -121,10 +126,10 @@ function wary(world, p, m) {
   if (d > WARNS || shows(world, p, o) === 0) { m.stared = 0; return false; }
   face(p, o.x, o.y);
   p.intent.stance = 'stand';
-  const on = Math.abs(turn(o.face, Math.atan2(p.y - o.y, p.x - o.x))) < 0.12 && o.ready > 0.6;
-  m.stared = Math.max(0, (m.stared ?? 0) + (on ? 1 : -0.5) * STEP * (d < TOO_NEAR ? 1.6 : 1));
-  if (d < WARNS * 0.8 || on) shout(world, p, on ? 'aimed' : 'warned', o);
-  if (m.stared > STARED) { resent(m, o.id); m.stared = 0; }
+  const on = Math.abs(turn(o.face, Math.atan2(p.y - o.y, p.x - o.x))) < 0.12 && o.ready > 0.6, buys = world.stores.some((s) => s.trade && apart(s.place, o) < AT_COUNTER);
+  m.stared = Math.max(0, (m.stared ?? 0) + (on && !buys ? 1 : -0.5) * STEP * (d < TOO_NEAR ? 1.6 : 1));
+  if (d < WARNS * 0.8 || on) shout(world, p, buys ? 'shop' : on ? 'aimed' : 'warned', o);
+  if (m.stared > STARED) { resent(world, p, o.id); m.stared = 0; }
   return true;
 }
 
@@ -134,11 +139,11 @@ function leave(world, p, m) {
   i.stance = 'crouch';
   gaze(p, p.face, 1);
   if (p.state !== 'up' || enemies(world, p).some((o) => apart(o, p) < 6)) return;
-  const [x, y] = [[world.x + 1.5, p.y], [world.right - 1.5, p.y], [p.x, world.y + 1.5], [p.x, world.top - 1.5]].sort((a, b) => Math.hypot(a[0] - p.x, a[1] - p.y) - Math.hypot(b[0] - p.x, b[1] - p.y))[0];
-  m.out ??= world.nav.near(x, y, 8) ?? [p.x, p.y];
-  if (Math.hypot(m.out[0] - p.x, m.out[1] - p.y) < 1) return;
+  const [edge] = [{ x: world.x + 1.5, y: p.y }, { x: world.right - 1.5, y: p.y }, { x: p.x, y: world.y + 1.5 }, { x: p.x, y: world.top - 1.5 }].sort((a, b) => apart(a, p) - apart(b, p));
+  m.out ??= world.nav.near(edge.x, edge.y, 8) ?? { x: p.x, y: p.y };
+  if (apart(m.out, p) < 1) return;
   i.stance = 'stand';
-  go(world, p, m, ...m.out, 'walk');
+  go(world, p, m, m.out.x, m.out.y, 'walk');
 }
 
 /**
@@ -171,7 +176,7 @@ function restless(world, p, m) {
   m.side = -m.side;
   const a = Math.atan2(f.y - p.y, f.x - p.x) + m.side * world.rng.range(0.4, f.seen ? 2.4 : 1.3), r = world.rng.range(2, 6);
   const to = world.nav.near(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 2);
-  if (to) m.shift = { x: to[0], y: to[1], until: now + 5 };
+  if (to) m.shift = { ...to, until: now + 5 };
   return false;
 }
 
@@ -244,7 +249,7 @@ function look(world, p, m) {
     m.poor = 1;
     m.alertUntil = world.time + ALERT_FOR;
     const by = world.person(p.lastHit?.by);
-    if (by && by.team !== p.team) resent(m, by.id);
+    if (by && by.team !== p.team) resent(world, p, by.id);
     if (by && !m.foe && by.team !== p.team) {
       const d = apart(by, p);
       m.foe = suspect(world, by.id, by.x + world.rng.normal() * d * 0.08, by.y + world.rng.normal() * d * 0.08);
@@ -259,7 +264,7 @@ function look(world, p, m) {
       m[`mourned${f.id}`] = true;
       // Blamed is whoever did it, if they are there to be seen.
       const by = world.person(f.killedBy?.by);
-      if (by && by.team !== p.team && shows(world, p, by, sight) > 0) resent(m, by.id);
+      if (by && by.team !== p.team && shows(world, p, by, sight) > 0) resent(world, p, by.id);
       m.bereavedUntil = world.time + 12;
       m.alertUntil = world.time + ALERT_FOR;
       shout(world, p, 'manDown', null);
@@ -316,7 +321,7 @@ function flee(world, p, m) {
     m.foe = null;
     m.nerve = 1;
     m.posture = 'free';
-    m.home = [p.x, p.y];
+    m.home = { x: p.x, y: p.y };
   } else {
     const way = m.foe && exitLane(world, p, m);
     if (way) m.fleeing = { x: way[0], y: way[1], until: world.time + 14 };
@@ -535,7 +540,7 @@ function getAway(world, p, m, pace) {
   if (spot) go(world, p, m, spot.x, spot.y, pace);
   else {
     const a = Math.atan2(p.y - f.y, p.x - f.x), to = world.nav.near(p.x + Math.cos(a) * 7, p.y + Math.sin(a) * 7, 3);
-    if (to) go(world, p, m, to[0], to[1], 'run');
+    if (to) go(world, p, m, to.x, to.y, 'run');
   }
   return false;
 }
@@ -593,15 +598,14 @@ function hunt(world, p, m) {
     m.flank = null;
     return;
   }
-  let gx = f.x, gy = f.y;
+  let to = f;
   if (d > 12) {
     const off = Math.min(6, d * 0.3) * m.side;
-    const near = world.nav.near(f.x - ((f.y - p.y) / d) * off, f.y + ((f.x - p.x) / d) * off, 3);
-    if (near) [gx, gy] = near;
+    to = world.nav.near(f.x - ((f.y - p.y) / d) * off, f.y + ((f.x - p.x) / d) * off, 3) ?? f;
   }
   i.stance = 'stand';
   if (d > 7 && d < 20) smokeOut(world, p, m, 0.12);
-  go(world, p, m, gx, gy, m.a.pace === 'run' && d > 5 ? 'run' : d < 5 ? 'creep' : m.a.pace, m.flank ? f : null);
+  go(world, p, m, to.x, to.y, m.a.pace === 'run' && d > 5 ? 'run' : d < 5 ? 'creep' : m.a.pace, m.flank ? f : null);
 }
 
 /** Sets a grenade at a wall's foot and goes in by the hole. Returns false once there is no more of it to do. */
@@ -657,8 +661,8 @@ function keepWatch(world, p, m) {
   m.plan = 'watch';
   torch(world, p, m, true);
   if (!m.watch || (world.time > m.watch.until && apart(p, m.watch) < 1)) {
-    const a = world.rng.range(-Math.PI, Math.PI), r = world.rng.range(2, 9), at = world.nav.near(m.home[0] + Math.cos(a) * r, m.home[1] + Math.sin(a) * r, 2) ?? m.home;
-    m.watch = { x: at[0], y: at[1], until: 0 };
+    const a = world.rng.range(-Math.PI, Math.PI), r = world.rng.range(2, 9), at = world.nav.near(m.home.x + Math.cos(a) * r, m.home.y + Math.sin(a) * r, 2) ?? m.home;
+    m.watch = { ...at, until: 0 };
   }
   face(p, f.x, f.y);
   if (apart(p, m.watch) >= 1) {
@@ -785,16 +789,16 @@ function grenadesNear(world, p, m) {
   }
   if (worst && m.dive < world.time) {
     m.dive = world.time + 1.6;
-    m.diveFrom = [worst.x, worst.y];
+    m.diveFrom = { x: worst.x, y: worst.y };
     if (worst.by !== p.id) shout(world, p, 'grenade', null, true);
   }
   if (m.dive < world.time || p.state !== 'up') return false;
-  const a = Math.atan2(p.y - m.diveFrom[1], p.x - m.diveFrom[0]);
+  const a = Math.atan2(p.y - m.diveFrom.y, p.x - m.diveFrom.x);
   let best = null, score = -Infinity;
   for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) {
     const x = p.x + Math.cos(a + off) * 4, y = p.y + Math.sin(a + off) * 4;
     if (world.nav.wayAt(x, y) !== OPEN) continue;
-    const s = Math.hypot(x - m.diveFrom[0], y - m.diveFrom[1]) + (world.vox.clear(x, y, 0.8, m.diveFrom[0], m.diveFrom[1], 0.4) ? 0 : 6);
+    const s = Math.hypot(x - m.diveFrom.x, y - m.diveFrom.y) + (world.vox.clear(x, y, 0.8, m.diveFrom.x, m.diveFrom.y, 0.4) ? 0 : 6);
     if (s > score) { score = s; best = [x, y]; }
   }
   if (best) go(world, p, m, best[0], best[1], 'run');
@@ -865,8 +869,7 @@ function idleAbout(world, p, m) {
   }
   const alert = world.time < m.alertUntil;
   if (m.posture === 'guard' || m.posture === 'ambush') {
-    const away = Math.hypot(m.home[0] - p.x, m.home[1] - p.y);
-    if (away > 1.2) go(world, p, m, m.home[0], m.home[1], 'walk');
+    if (apart(m.home, p) > 1.2) go(world, p, m, m.home.x, m.home.y, 'walk');
     m.sweep += STEP * (alert ? 1.1 : 0.35);
     const a = m.post + Math.sin(m.sweep) * (m.posture === 'guard' ? 0.7 : 0.25);
     gaze(p, a, 12);
@@ -879,7 +882,7 @@ function idleAbout(world, p, m) {
     gaze(p, a, 8);
     return;
   }
-  if (!m.goal || Math.hypot(m.goal[0] - p.x, m.goal[1] - p.y) < 1) {
+  if (!m.goal || apart(m.goal, p) < 1) {
     m.post = p.face;
     m.waitAt = world.time + 2 + world.rng.next() * 3;
     if (m.beat) {
@@ -887,12 +890,12 @@ function idleAbout(world, p, m) {
       m.goal = m.beat[m.turnAt];
     } else {
       const a = world.rng.next() * Math.PI * 2, r = world.rng.range(2, 10);
-      m.goal = world.nav.near(m.home[0] + Math.cos(a) * r, m.home[1] + Math.sin(a) * r, 2);
+      m.goal = world.nav.near(m.home.x + Math.cos(a) * r, m.home.y + Math.sin(a) * r, 2);
     }
     m.path = null;
     return;
   }
-  go(world, p, m, m.goal[0], m.goal[1], m.hurry ? 'walk' : 'creep');
+  go(world, p, m, m.goal.x, m.goal.y, m.hurry ? 'walk' : 'creep');
 }
 
 function torch(world, p, m, wants) {
@@ -967,7 +970,7 @@ function forces(world, p, m, dx, dy) {
 export function go(world, p, m, x, y, pace, shun = null) {
   const i = p.intent;
   i.pace = pace;
-  const moved = !m.goalAt || Math.hypot(m.goalAt[0] - x, m.goalAt[1] - y) > 2;
+  const moved = !m.goalAt || Math.hypot(m.goalAt.x - x, m.goalAt.y - y) > 2;
   // Matter has broken somewhere: the way is asked for again only if it is no longer one.
   if (m.path && m.navVersion !== world.nav.version && m.path.slice(m.leg).every((q, n, on) => world.nav.straight(n > 0 ? on[n - 1] : [p.x, p.y], q))) m.navVersion = world.nav.version;
   const wants = !m.path || moved || (world.time - m.pathAt > 0.75 && (m.leg >= m.path.length || m.navVersion !== world.nav.version));
@@ -978,7 +981,7 @@ export function go(world, p, m, x, y, pace, shun = null) {
     world.searches -= shun ? 2 : 1;
     m.pathAt = world.time;
     m.navVersion = world.nav.version;
-    m.goalAt = [x, y];
+    m.goalAt = { x, y };
     let price = null;
     if (shun) {
       // The flank keeps out of the threat's line of sight.
@@ -1055,7 +1058,7 @@ export function go(world, p, m, x, y, pace, shun = null) {
 }
 
 const WORDS = {
-  warned: ['That\'s close enough.', 'Keep walking.', 'We don\'t want trouble.', 'Who are you?'], aimed: ['Put it down!', 'Point that somewhere else!', 'Last warning!'],
+  shop: ['Put that away first.', 'No guns at the counter.', 'Put it away and we can talk.'], warned: ['That\'s close enough.', 'Keep walking.', 'We don\'t want trouble.', 'Who are you?'], aimed: ['Put it down!', 'Point that somewhere else!', 'Last warning!'],
   spotted: ['Contact!', 'There!', 'I see one!'], underFire: ['Taking fire!', 'I\'m hit!'], flanking: ['Going round!', 'On the flank!'], reloading: ['Reloading!'],
   manDown: ['Man down!'], fragOut: ['Frag out!'], breach: ['Breaching!', 'Through the wall!'], grenade: ['Grenade!'],
 };
@@ -1085,7 +1088,7 @@ export function heeds(world, p, e, db) {
   const { foe, alertUntil, posture, a } = p.mind, left = alertUntil - world.time;
   if (e.kind === 'shout') {
     // What is said to a stranger is no call to arms.
-    if (e.team !== p.team || e.what === 'warned' || e.what === 'aimed') return false;
+    if (e.team !== p.team || ['warned', 'aimed', 'shop'].includes(e.what)) return false;
     return left < ALERT_FOR - 1 || (!foe && e.what !== 'reloading' && e.what !== 'grenade') || ((e.what === 'manDown' || e.what === 'underFire') && posture !== 'free' && !a.holds);
   }
   if (e.kind === 'case' || e.kind === 'cloth' || e.kind === 'plate' || e.kind === 'whoosh') return false;

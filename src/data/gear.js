@@ -289,6 +289,7 @@ const other = [
   box('container.fridge', 'Fridge', 4, 5, 40), box('container.cupboard', 'Cupboard', 5, 3, 30), box('container.nightstand', 'Nightstand', 3, 2, 8), box('container.desk', 'Desk drawer', 3, 3, 20),
   box('container.shelf', 'Shelf', 6, 3, 30), box('container.washstand', 'Mirror cabinet', 3, 2, 8), box('container.bookshelf', 'Bookshelf', 4, 2, 30), box('container.boot', 'Car boot', 8, 4, 900), box('container.filing', 'Filing cabinet', 3, 3, 20),
   box('container.crate', 'Supply crate', 6, 4, 9), box('container.locker', 'Equipment locker', 4, 6, 20),
+  box('container.counter', 'Counter', 10, 6, 60),
   box('container.weapons_crate', 'Weapons crate', 8, 4, 14), box('container.wardrobe', 'Wardrobe', 6, 6, 40),
   { id: 'provision.water', name: 'Water bottle', kind: 'food', eat: 0, drink: 0.5, uses: 2, kg: 1.06, cells: [1, 2], tier: 0, tags: ['civ'] },
   { id: 'provision.canned', name: 'Canned beans', kind: 'food', eat: 0.42, drink: 0.04, uses: 1, kg: 0.46, cells: [1, 1], tier: 0, tags: ['civ'] },

@@ -194,7 +194,7 @@ export class Nav {
           if (Math.max(Math.abs(a - cx), Math.abs(b - cy)) !== r) continue;
           if (this.outside(a, b) || this.way[this.vox.brickAt(a, b, 0)] !== OPEN) continue;
           const d = Math.hypot((a + 0.5) / CELL - x, (b + 0.5) / CELL - y);
-          if (d < far) { far = d; best = [(a + 0.5) / CELL, (b + 0.5) / CELL]; }
+          if (d < far) { far = d; best = { x: (a + 0.5) / CELL, y: (b + 0.5) / CELL }; }
         }
       }
       if (best) return best;
@@ -214,8 +214,8 @@ export class Nav {
     if (!this.heap) this.search();
     const { vox, way, cost, from, mark, done } = this;
     const turn = ++this.turn;
-    const sx = Math.floor(start[0] * CELL), sy = Math.floor(start[1] * CELL);
-    const gx = Math.floor(goal[0] * CELL), gy = Math.floor(goal[1] * CELL);
+    const sx = Math.floor(start.x * CELL), sy = Math.floor(start.y * CELL);
+    const gx = Math.floor(goal.x * CELL), gy = Math.floor(goal.y * CELL);
     const s = vox.brickAt(sx, sy, 0), g = vox.brickAt(gx, gy, 0);
     const guess = (x, y) => {
       const dx = Math.abs(x - gx), dy = Math.abs(y - gy);
@@ -315,7 +315,7 @@ export class Nav {
     const seen = new Uint8Array(this.w * this.h);
     const s = this.near(x, y, 2);
     if (!s) return seen;
-    const list = [this.vox.brickAt(Math.floor(s[0] * CELL), Math.floor(s[1] * CELL), 0)];
+    const list = [this.vox.brickAt(Math.floor(s.x * CELL), Math.floor(s.y * CELL), 0)];
     seen[list[0]] = 1;
     while (list.length > 0) {
       const i = list.pop();
@@ -342,7 +342,7 @@ const DX = [1, -1, 0, 0, 1, 1, -1, -1];
 const DY = [0, 0, 1, -1, 1, -1, 1, -1];
 
 /** A binary heap of (item, key), least key first, kept between searches. */
-class Heap {
+export class Heap {
   constructor() {
     this.items = new Int32Array(4096);
     this.keys = new Float64Array(4096);

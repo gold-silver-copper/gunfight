@@ -38,18 +38,44 @@ const HOLDS = {
 /** How many rounds lie together. */
 const ROUNDS = [3, 14];
 
+/** What each trader deals in, how likely each. */
+const DEALS = {
+  food: [['kept', 6], ['fresh', 3], ['rations', 1.5]],
+  doctor: [['med', 6], ['home', 3], ['pills', 2]],
+  arms: [['civil', 4], ['army', 3], ['handguns', 1.6], ['longs', 1], ['arms', 0.5], ['parts', 0.8], ['grenades', 0.6], ['tools', 0.5]],
+};
+/** How many things a trader has at most, and gets in a day. */
+const WARES = 14, LOT = 3;
+
 /** What lockers, fridges, drawers and the rest hold. */
 export function stock(w, rng) {
   for (const s of w.stores) {
     const row = HOLDS[s.def];
-    if (!row || rng.chance(row[0])) continue;
-    for (let k = rng.int(1, row[1]); k > 0; k--) {
-      const d = rng.pick(KINDS[rng.weighted(row[2])]), item = w.items.make(d.id, d.heap ? { n: rng.int(ROUNDS[0], Math.min(ROUNDS[1], d.heap)) } : {});
-      if (d.uses > 1) item.uses = rng.int(1, d.uses);
-      if (d.kind === 'gun') item.clean = rng.range(0.4, 0.9);
-      const place = room(w.items, item, s);
-      if (place) put(item, place);
-      else w.items.drop(item);
-    }
+    if (row && !rng.chance(row[0])) lay(w, rng, s, rng.int(1, row[1]), row[2]);
+  }
+}
+
+/** Brings a trader's counter new goods, all there is room for at first and some each day; what nobody wants goes to make room. */
+export function supply(w, rng, shop, first = false) {
+  const has = w.items.inGrid(shop);
+  for (const i of first ? [] : rng.shuffle(has).slice(0, Math.max(0, has.length + LOT - WARES))) {
+    for (const q of w.items.ownedBy(i)) w.items.drop(q);
+    w.items.drop(i);
+  }
+  lay(w, rng, shop, first ? WARES : LOT, DEALS[shop.trade]);
+}
+
+/** Puts `n` things of some kinds in a store, as far as there is room. */
+function lay(w, rng, s, n, kinds) {
+  for (let k = n; k > 0; k--) {
+    const d = rng.pick(KINDS[rng.weighted(kinds)]), item = w.items.make(d.id, d.heap ? { n: rng.int(ROUNDS[0], Math.min(ROUNDS[1], d.heap)) } : {});
+    if (d.uses > 1) item.uses = rng.int(1, d.uses);
+    if (d.kind === 'gun') item.clean = rng.range(0.4, 0.9);
+    const place = room(w.items, item, s);
+    if (place) put(item, place);
+    else w.items.drop(item);
+    // No trader sells a gun with nothing to feed it.
+    const feed = s.trade && d.family && ofKind('magazine').find((m) => m.family === d.family && m.cartridge === d.cartridge), mag = feed && w.items.make(feed.id);
+    if (mag) put(mag, { at: 'mag', in: item });
   }
 }

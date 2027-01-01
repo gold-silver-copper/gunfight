@@ -11,7 +11,7 @@ import { planLand } from './plan.js';
 import { Sky } from './sky.js';
 import { SPAN, Walk } from './walk.js';
 
-const FORMAT = 3;
+const FORMAT = 6;
 const OF_WALK = ['left', 'asleep', 'barred', 'over', 'born'], OF_LIFE = ['time', 'away', 'trips', 'gone', 'placed', 'next', 'names', 'comes'];
 const only = (o, names) => Object.fromEntries(names.map((k) => [k, o[k]]));
 

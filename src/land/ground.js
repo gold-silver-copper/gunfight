@@ -7,17 +7,21 @@ import { townOf } from '../map/district.js';
 import { makeGround } from '../map/ground.js';
 import { Lay } from '../map/lay.js';
 import { scatter, site } from '../map/sites.js';
-import { stock } from '../map/stock.js';
-import { GROUND } from '../sim/materials.js';
+import { stock, supply } from '../map/stock.js';
+import { put } from '../sim/items.js';
+import { GROUND, MAT } from '../sim/materials.js';
 import { tile as packed } from '../sim/strips.js';
 import { RES } from '../sim/voxels.js';
 import { middle } from '../sim/things.js';
 import { World } from '../sim/world.js';
-import { TILE, within } from './plan.js';
+import { TILE, passes, within } from './plan.js';
+import { CELL as SQUARE } from './relief.js';
 
 /** Numbers for what lies in a place begin at its own; below the first of them are people's. */
 const EACH = 1e6;
 const BRICKS = 4, CELLS = 8;
+/** How much of a stream's bed is mud, on both sides together (m). */
+const BANK = 1.8;
 
 /** A place in the country: one site, with the field it stands in. */
 function countryOf({ kind, w, h, seed }) {
@@ -33,31 +37,68 @@ function countryOf({ kind, w, h, seed }) {
 
 /** From which number on those of a place are the dead. */
 export const FIRST_DEAD = 50;
+/** The number of the k-th person of a place. */
+export const numberOf = (n, k) => 1000 + n * 100 + k;
 /** The numbers within a place of all who are in it, alive or not. */
 export const crowd = (place) => [...Array(place.who?.size ?? 0).keys(), ...Array.from({ length: place.dead }, (_, k) => FIRST_DEAD + k)];
 
 /** Lays a place out: { world, rooms, stands, x, y }, its world's corner being at (x, y) in the land, `stands` all in it that is no matter, and the posts people have there. Everything in it has the number it keeps for good. */
 export function layPlace(place) {
-  const { world, rooms } = place.kind === 'town' ? townOf(place.seed) : countryOf(place), base = (place.n + 1) * EACH;
+  const { world, rooms } = place.kind === 'town' ? townOf(place) : countryOf(place), base = (place.n + 1) * EACH;
   stock(world, new Rng(hash(place.seed, 'stock')));
+  const shops = (place.who?.trades ?? []).map((trade, k) => counter(world, rooms, new Rng(hash(place.seed, 'shop', k)), trade, numberOf(place.n, k)));
   for (const list of [world.doors, world.lamps, world.things, [...world.items.list.values()]]) for (const o of list) o.id += base;
   // A town is seldom as big as its plot, and stands in the middle of it.
   const off = (size, own) => Math.round(((size - own) / 2) * BRICKS) / BRICKS;
-  const rng = new Rng(hash(place.seed, 'posts')), open = rng.shuffle(rooms.flatMap((r) => r.open)), who = crowd(place), posts = open.slice(0, who.length);
+  const rng = new Rng(hash(place.seed, 'posts')), open = rng.shuffle(rooms.flatMap((r) => r.open)), who = crowd(place), posts = [...shops, ...open.slice(shops.length, who.length)];
   const at = { x: place.x + off(place.w, world.w), y: place.y + off(place.h, world.h) };
   return { world, rooms, stands: standing(world, at, posts.map((q, k) => ({ x: q.x, y: q.y, n: place.n, k: who[k] }))), ...at };
 }
 
-/** What grows and lies about by itself, clear of roads and places. */
-function wild(L, rng, tile, { places, strips }) {
-  const taken = [...places, ...strips.map((s) => ({ x: s.x - 1, y: s.y - 1, w: s.w + 2, h: s.h + 2 }))];
-  // Thicker in some parts than in others, over more than one tile.
-  const thick = 0.5 + 0.5 * Math.sin(tile.x / 71 + 1.3) * Math.cos(tile.y / 53);
-  for (const [name, most, room] of [['tree', 2 + thick * 7, 2.5], ['hay_bale', 1.6 * (1 - thick), 1.4], ['wreck', 0.4, 2.8]]) {
-    for (let k = Math.floor(most * rng.next() + rng.next()); k > 0; k--) {
-      const x = rng.range(room, TILE - room), y = rng.range(room, TILE - room), r = [x - room, y - room, x + room, y + room];
-      if (taken.some((q) => tile.x + r[0] < q.x + q.w && tile.x + r[2] > q.x && tile.y + r[1] < q.y + q.h && tile.y + r[3] > q.y)) continue;
-      scatter(L, rng, r, name, 1, 0.3);
+/** How much room a counter needs about it (m), and how far behind its middle whoever keeps it stands. */
+const ROOM = [1.4, 1.2], BEHIND = 0.75;
+
+/** Sets a trader's counter up in the market hall, or wherever there is room. Returns where its keeper stands. */
+function counter(world, rooms, rng, trade, keeper) {
+  const { nav, doors, vox } = world, spots = [...rooms].sort((a, b) => (b.name === 'market') - (a.name === 'market')).flatMap((r) => rng.shuffle(r.open).sort((a, b) => b.inside - a.inside));
+  const clear = ({ x, y }) => {
+    for (let b = -ROOM[1]; b <= ROOM[1]; b += 0.12) for (let a = -ROOM[0]; a <= ROOM[0]; a += 0.12) if (nav.fineAt(x + a, y + b) !== 0) return false;
+    return doors.every((d) => Math.hypot(d.x - x, d.y - y) > 2.2) && world.stores.every((s) => !s.trade || Math.hypot(s.place.x - x, s.place.y - y) > 3.5);
+  };
+  const { x, y } = spots.find(clear) ?? spots[0], shop = world.items.make('container.counter', { trade, keeper, owes: null, owed: 0, due: 0 });
+  vox.box(x - 0.9, y - 0.25, 0, x + 0.9, y + 0.25, 0.9, MAT.wood);
+  put(shop, { at: 'fixture', x, y });
+  world.stores.push(shop);
+  supply(world, rng, shop, true);
+  return { x, y: y + BEHIND };
+}
+
+/** How many trees a tile of the thickest wood has, and the thinnest (m: how far off a way things stand). */
+const TREES = [1, 19], OFF = 1;
+
+/** What grows and lies about by itself, clear of places, roads and water. */
+function wild(L, rng, tile, land, { places, ways, streams }) {
+  const lie = land.lie, at = (x, y) => Math.floor((tile.y + y) / SQUARE) * lie.cols + Math.floor((tile.x + x) / SQUARE);
+  for (const [name, most, room] of [['tree', TREES[1], 2.5], ['hay_bale', 1, 1.4], ['wreck', 0.4, 2.8]]) {
+    for (let k = Math.floor(most + rng.next()); k > 0; k--) {
+      const x = rng.range(room, TILE - room), y = rng.range(room, TILE - room), i = at(x, y), wood = Math.max(0, lie.wood[i] - 0.5) * 2;
+      // Woods are thick in the middle and thin out. Hay is made in the open, where it is dry.
+      if (!rng.chance(name === 'tree' ? Math.max(TREES[0] / TREES[1], wood ** 1.3) : name === 'hay_bale' ? (wood === 0 && lie.damp[i] < 0.7 ? 1 : 0) : 1)) continue;
+      const q = { x: tile.x + x - room, y: tile.y + y - room, w: room * 2, h: room * 2 };
+      if (places.some((p) => q.x < p.x + p.w && q.x + q.w > p.x && q.y < p.y + p.h && q.y + q.h > p.y) || [...ways, ...streams].some((s) => passes(q, s.line, s.wide / 2 + OFF))) continue;
+      scatter(L, rng, [x - room, y - room, x + room, y + room], name, 1, 0.3);
+    }
+  }
+}
+
+/** Lays a line on the ground of a tile as wide as it is. `as` says what a cell becomes, by what it was. */
+function stroke(w, tile, { line, wide }, as) {
+  const r = wide / 2, to = (v, lo) => Math.max(0, Math.min(TILE * CELLS, Math.round((v - lo) * CELLS)));
+  for (let k = 1; k < line.length; k++) {
+    const p = line[k - 1], q = line[k], dx = q.x - p.x, dy = q.y - p.y, l = dx * dx + dy * dy || 1;
+    for (let b = to(Math.min(p.y, q.y) - r, tile.y); b < to(Math.max(p.y, q.y) + r, tile.y); b++) for (let a = to(Math.min(p.x, q.x) - r, tile.x); a < to(Math.max(p.x, q.x) + r, tile.x); a++) {
+      const x = tile.x + (a + 0.5) / CELLS - p.x, y = tile.y + (b + 0.5) / CELLS - p.y, t = Math.max(0, Math.min(1, (x * dx + y * dy) / l));
+      if ((x - dx * t) ** 2 + (y - dy * t) ** 2 <= r * r) { const i = a + w.gw * b; w.ground[i] = as(w.ground[i]); }
     }
   }
 }
@@ -105,8 +146,11 @@ function standing({ items, doors, lamps, things, fuel, stores }, { x, y }, posts
 export function layTile(land, tile, laid) {
   const w = new World({ w: TILE, h: TILE, seed: hash(land.seed, tile.x, tile.y) }), L = new Lay(TILE, TILE), rng = new Rng(hash(land.seed, 'wild', tile.x, tile.y)), here = within(land, tile);
   L.world = w;
-  for (const s of here.strips) w.surface(s.x - tile.x, s.y - tile.y, s.x + s.w - tile.x, s.y + s.h - tile.y, GROUND.asphalt);
-  wild(L, rng, tile, here);
+  // Water between its banks, then the ways over it, which are bridges where they cross.
+  for (const s of here.streams) stroke(w, tile, { ...s, wide: s.wide + BANK }, () => GROUND.mud);
+  for (const s of here.streams) stroke(w, tile, s, () => GROUND.water);
+  for (const s of [...here.ways].sort((a, b) => a.wide - b.wide)) stroke(w, tile, s, (was) => (was === GROUND.water || was === GROUND.concrete ? GROUND.concrete : GROUND[s.ground]));
+  wild(L, rng, tile, land, here);
   banks(L, land, tile);
   const base = (land.places.length + 1 + tile.x / TILE + (land.w / TILE) * (tile.y / TILE)) * EACH;
   // Some of what lies about in the fields opens as well.

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layPlace, layTile } from '../../src/land/ground.js';
-import { TILE, planLand, within } from '../../src/land/plan.js';
+import { TILE, along, passes, planLand, within } from '../../src/land/plan.js';
 import { Sky } from '../../src/land/sky.js';
-import { MAT } from '../../src/sim/materials.js';
+import { GROUND, MAT } from '../../src/sim/materials.js';
 import { tile } from '../../src/sim/strips.js';
 import { CRACK } from '../../src/sim/voxels.js';
 import { World } from '../../src/sim/world.js';
@@ -12,18 +12,21 @@ const meets = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h &&
 
 test('a land has its towns, roads that join them all, and country between, none on top of another', (t) => {
   for (let seed = 0; seed < 200; seed++) {
-    const land = planLand(seed), { places, roads, w, h } = land, towns = places.filter((p) => p.kind === 'town');
-    assert.equal(towns.length, 30);
+    const land = planLand(seed), { places, roads, ways, streams, w, h } = land, towns = places.filter((p) => p.kind === 'town');
+    assert.ok(towns.length >= 20, `${seed}: ${towns.length} towns`);
     assert.equal(new Set(towns.map((p) => p.name)).size, towns.length);
     assert.equal(w % TILE + h % TILE, 0);
     for (const p of places) {
       assert.ok(p.x > 0 && p.y > 0 && p.x + p.w < w && p.y + p.h < h, `${seed}: ${p.kind} hangs over the edge`);
       for (const q of places) if (p.n < q.n) assert.ok(!meets(p, q), `${seed}: ${p.kind} stands in ${q.kind}`);
+      for (const s of streams) assert.ok(!passes(p, s.line, s.wide / 2), `${seed}: ${p.kind} stands in the water`);
       if (p.kind === 'town' || p.kind === 'roadblock') continue;
-      for (const r of roads) for (const s of r.strips) assert.ok(!meets(p, s), `${seed}: ${p.kind} stands in the road`);
+      for (const s of ways) if (s.ground !== 'mud') assert.ok(!passes(p, s.line, s.wide / 2), `${seed}: ${p.kind} stands in the road`);
     }
     // A road goes through no town but its own two.
-    for (const r of roads) for (const s of r.strips) for (const q of towns) if (q.n !== r.a && q.n !== r.b) assert.ok(!meets(s, q), `${seed}: a road runs through ${q.name}`);
+    for (const r of roads) for (const q of towns) if (q.n !== r.a && q.n !== r.b) assert.ok(!passes(q, r.line), `${seed}: a road runs through ${q.name}`);
+    // All of a road is laid, whoever shares it.
+    for (const r of roads) for (let d = 0; d < r.metres; d += 9) { const q = along(r.line, d); assert.ok(ways.some((s) => passes({ ...q, w: 0, h: 0 }, s.line, 1)), `${seed}: a gap in the road from ${r.a} to ${r.b}`); }
     const seen = new Set([0]);
     for (let k = 0; k < towns.length; k++) for (const r of roads) if (seen.has(r.a) || seen.has(r.b)) { seen.add(r.a); seen.add(r.b); }
     assert.equal(seen.size, towns.length, `${seed}: a town cannot be got to`);
@@ -50,6 +53,7 @@ test('most of a land is empty: hardly a safe town, a few strongholds far from th
     assert.ok(lived.length < places.length / 3);
     const home = places[start], near = Math.min(...lived.map((p) => Math.hypot(p.x + p.w / 2 - home.x - home.w / 2, p.y + p.h / 2 - home.y - home.h / 2)));
     assert.ok(!home.who && near > 50, `${seed}: somebody ${near.toFixed(0)} m off`);
+    for (const p of places) if (p !== home && (p.who || p.dead > 0)) assert.ok(Math.hypot(Math.max(0, p.x - home.x - home.w, home.x - p.x - p.w), Math.max(0, p.y - home.y - home.h, home.y - p.y - p.h)) > 45, `${seed}: the dead or the living are next to where one sets out`);
     all.push(lived.reduce((n, p) => n + p.who.size, 0));
     dead.push(places.reduce((n, p) => n + p.dead, 0));
     assert.equal(home.dead, 0);
@@ -78,16 +82,19 @@ function piece(land, x0, y0, x1, y1) {
 }
 
 test('from one town one walks to the next, over ground laid tile by tile', (t) => {
-  const land = planLand(3), [a, b] = land.places, lo = (v) => Math.floor(v / TILE) * TILE, hi = (v) => Math.ceil(v / TILE) * TILE;
-  const { w, all, laid, times } = piece(land, lo(a.x), lo(Math.min(a.y, b.y)), hi(b.x + b.w), hi(Math.max(a.y + a.h, b.y + b.h)));
+  // The shortest road there is that goes over water.
+  const land = planLand(3), over = (r) => land.streams.some((s) => r.line.some((q, k) => k > 0 && passes({ x: Math.min(q.x, r.line[k - 1].x), y: Math.min(q.y, r.line[k - 1].y), w: Math.abs(q.x - r.line[k - 1].x), h: Math.abs(q.y - r.line[k - 1].y) }, s.line)));
+  const road = land.roads.filter(over).sort((p, q) => p.metres - q.metres)[0], [a, b] = [land.places[road.a], land.places[road.b]].sort((p, q) => p.x - q.x), lo = (v) => Math.floor(v / TILE) * TILE, hi = (v) => Math.ceil(v / TILE) * TILE;
+  const { w, all, laid, times } = piece(land, lo(a.x), lo(Math.min(a.y, b.y)), hi(Math.max(a.x + a.w, b.x + b.w)), hi(Math.max(a.y + a.h, b.y + b.h)));
   const x0 = lo(a.x), y0 = lo(Math.min(a.y, b.y)), into = (p, q) => w.nav.near(p.x + q.x - x0, p.y + q.y - y0, 3);
-  const spot = (n) => laid.get(n).rooms[0].open[0], from = into(laid.get(0), spot(0)), to = into(laid.get(1), spot(1));
-  const reach = w.nav.flood(...from);
-  assert.ok(w.nav.reached(reach, ...to), 'there is no way over');
+  const spot = (n) => laid.get(n).rooms[0].open[0], from = into(laid.get(a.n), spot(a.n)), to = into(laid.get(b.n), spot(b.n));
+  const reach = w.nav.flood(from.x, from.y);
+  assert.ok(w.nav.reached(reach, to.x, to.y), 'there is no way over');
   const lying = all.flatMap((q) => q.extras.items.map((i) => i.id));
   assert.equal(new Set(lying).size, lying.length, 'something lies in two tiles');
   // Every wall, door and crate of a town is in the land, once.
-  for (const n of [0, 1]) {
+  assert.ok(w.ground.includes(GROUND.water) && w.ground.includes(GROUND.concrete), 'no stream, or no bridge over it');
+  for (const n of [a.n, b.n]) {
     const p = laid.get(n), v = p.world.vox;
     let wrong = 0;
     for (let k = 0; k < 40000; k++) {

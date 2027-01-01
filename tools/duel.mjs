@@ -23,8 +23,8 @@ for (const seed of seeds.split(',').map(Number)) for (const changed of TEAMS) {
   const sides = TEAMS.map((team, n) => {
     const x = n === 0 ? 6 : w.w - 6, of = [];
     for (let k = 0; k < EACH; k++) {
-      const [a, b] = w.nav.near(x + rng.range(-4, 4), (w.h * (k + 0.5)) / EACH, 8) ?? [x, w.h / 2];
-      const p = addHostile(w, new Rng(seed * 100 + k), { x: a, y: b, team, kind: KINDS[k] });
+      const at = w.nav.near(x + rng.range(-4, 4), (w.h * (k + 0.5)) / EACH, 8) ?? { x, y: w.h / 2 };
+      const p = addHostile(w, new Rng(seed * 100 + k), { ...at, team, kind: KINDS[k] });
       p.mind.a = { ...ARCHETYPES[KINDS[k]], ...(team === changed ? gift : {}) };
       of.push(p);
     }

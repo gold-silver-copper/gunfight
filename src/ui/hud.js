@@ -179,7 +179,7 @@ export class Hud {
     if (door) return `[${k}] DOOR`;
     const own = session.prompt;
     const near = w.people.find((p) => p !== me && (p.state === 'dead' || p.surrendered) && apart(p, me) < 1.4);
-    if (own) return own.replace('[use]', `[${k}]`);
+    if (own) return own.replace('[use]', `[${k}]`).replace('[kit]', `[${keyName(this.input.keys.kit)}]`);
     const grip = session.grips && `[${keyName(this.input.keys.grip)}] ${session.grips}`;
     if (near || w.stores.some((s) => apart(s.place, me) < 1.5)) return [`[${keyName(this.input.keys.kit)}] SEARCH`, grip].filter(Boolean).join('   ');
     return grip;
