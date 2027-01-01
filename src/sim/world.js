@@ -163,8 +163,15 @@ export class World {
     this.emit({ kind, x: p.x, y: p.y, z, by: p.id, ...more });
   }
 
+  /** Someone by number. Where each stood in the list last is tried first, as most are asked for again and again. */
   person(id) {
-    return this.people.find((p) => p.id === id) ?? null;
+    if (id == null) return null;
+    const { people } = this, p = people[this.order?.get(id)];
+    if (p?.id === id) return p;
+    const at = people.findIndex((q) => q.id === id);
+    if (at < 0) return null;
+    this.order = new Map(people.map((q, n) => [q.id, n]));
+    return people[at];
   }
 
   add(options) {

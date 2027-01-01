@@ -25,11 +25,26 @@ function dayAt(world, x, y) {
 /** Lamplight goes level at this height (m): so it is drawn, and so it finds people. */
 export const LAMPLIGHT = 1.95;
 
-/** How bright it is at a place, 0 dark to 1 a clear day. */
+/** What has been worked out of light and eyes this step, for as long as nothing in their way changes. */
+function litOf(world) {
+  const { lit } = world;
+  if (lit?.steps === world.steps && lit.sight === world.sightVersion) return lit;
+  return (world.lit = { steps: world.steps, sight: world.sightVersion, at: new Map(), shows: new Map() });
+}
+
+/** How bright it is at a place, 0 dark to 1 a clear day. Asked by many of the same place in one step, it is worked out once. */
 export function lightAt(world, x, y) {
+  const lit = litOf(world), key = x * 65537 + y, had = lit.at.get(key);
+  if (had !== undefined) return had;
+  const l = measured(world, x, y);
+  lit.at.set(key, l);
+  return l;
+}
+
+function measured(world, x, y) {
   let l = dayAt(world, x, y);
   for (const p of world.lamps) {
-    if (!p.on) continue;
+    if (!p.on || Math.abs(p.x - x) > 6.5 || Math.abs(p.y - y) > 6.5) continue;
     const d = Math.hypot(p.x - x, p.y - y);
     if (d < 6.5 && 0.26 * p.power * (1 - d / 8) > l && world.clearLine(p.x, p.y, LAMPLIGHT, x, y, LAMPLIGHT)) l = Math.max(l, 0.26 * p.power * (1 - d / 8));
   }
@@ -72,6 +87,14 @@ const givenAway = (world, p) => p.torch || world.time - p.firedAt < FLASH || inB
 export function showsFrom(world, p) {
   // By day this is all that is asked.
   if (dayAt(world, p.x, p.y) >= LIT) return Infinity;
+  const { shows } = litOf(world), had = shows.get(p.id);
+  if (had && had.x === p.x && had.y === p.y && had.torch === p.torch) return had.far;
+  const far = showsInDark(world, p);
+  shows.set(p.id, { x: p.x, y: p.y, torch: p.torch, far });
+  return far;
+}
+
+function showsInDark(world, p) {
   const l = lightAt(world, p.x, p.y);
   if (l >= LIT || givenAway(world, p)) return Infinity;
   return Math.max(UNLIT + STIRS * p.speed, FAR * (l / LIT) ** 4);

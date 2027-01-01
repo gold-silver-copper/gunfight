@@ -61,10 +61,11 @@ export function rayDoor(d, ox, oy, oz, dx, dy, dz, most, whole = false) {
 /** The nearest leaf along a ray, or null. */
 export function nearestDoor(world, ox, oy, oz, dx, dy, dz, most, whole = false) {
   let best = null;
+  const level = Math.hypot(dx, dy);
   for (const d of world.doors) {
-    if (d.gone) continue;
-    const hx = d.x - ox, hy = d.y - oy;
-    if (hx * hx + hy * hy > (most + 2) ** 2) continue;
+    // Hinged further off the ray than it is long, or behind it, or past its end, it cannot be met.
+    const hx = d.x - ox, hy = d.y - oy, long = (d.length + 0.01) * level, along = hx * dx + hy * dy;
+    if (d.gone || Math.abs(hx * dy - hy * dx) > long || along < -long || along > (best ? best.t : most) * level * level + long) continue;
     const h = rayDoor(d, ox, oy, oz, dx, dy, dz, best ? best.t : most, whole);
     if (h) best = h;
   }
