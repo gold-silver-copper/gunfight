@@ -41,7 +41,7 @@ if (process.argv[3] === 'cold') {
   for (const pass of ['first time', 'again', 'and again']) {
     const s = new QuickFight({ seed: 2, theme: 'office' });
     adopt(s);
-    const { times, stages } = timed({ step() { lead(s); s.world.view = { x: s.me.x, y: s.me.y, hw: 16, hh: 10 }; s.step(); }, set probe(f) { s.world.probe = f; } }, 2000);
+    const { times, stages } = timed({ step() { lead(s); s.step(); }, set probe(f) { s.world.probe = f; } }, 2000);
     row(`office 2, ${pass}`, times, `  minds ${at(stages.minds, 1).toFixed(2)}  hearing ${at(stages.hearing, 1).toFixed(2)}`);
   }
   process.exit(0);
@@ -102,7 +102,6 @@ for (const theme of ['open', 'cqb', 'office', 'home', 'warehouse', 'compound', '
   };
   for (let k = 0; k < 90 * 60 && !s.over; k++) {
     lead(s);
-    s.world.view = { x: s.me.x, y: s.me.y, hw: 16, hh: 10 };
     spent = asked = 0;
     const t = performance.now();
     let mind = 0;

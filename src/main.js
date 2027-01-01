@@ -129,14 +129,11 @@ class App {
   /** Makes a session of a kind and goes to it; without a seed, on a fresh one. */
   async begin(kind, options = {}) {
     if (kind === 'land' && this.land && !confirm('Replace the saved land?')) return;
-    const opening = await this.make(MAKING[kind], 'begin', { kind, previous: this.land?.stamp, options: { ...options, seed: options.seed ?? this.freshSeed() }, look: this.chosen() ?? anyone(new Rng(this.freshSeed())) });
-    if (!opening) return;
-    const s = new Mirror(opening);
-    if (s.short > 0) this.hud.note(`ONLY ${options.enemies - s.short} WOULD FIT HERE`);
-    this.take(s);
-    this.play();
-    if (s.g.gates) this.hud.note(`${keyName(this.input.keys.map)} SHOWS THE MAP`, 6);
-    this.saved(opening.save);
+    const made = await this.goTo(MAKING[kind], 'begin', { kind, previous: this.land?.stamp, options: { ...options, seed: options.seed ?? this.freshSeed() }, look: this.chosen() ?? anyone(new Rng(this.freshSeed())) });
+    if (!made) return;
+    const { short, g } = this.session;
+    if (short > 0) this.hud.note(`ONLY ${options.enemies - short} WOULD FIT HERE`);
+    if (g.gates) this.hud.note(`${keyName(this.input.keys.map)} SHOWS THE MAP`, 6);
   }
 
   play() {
@@ -197,15 +194,16 @@ class App {
     return this.saving;
   }
 
-  /** Goes to what was asked for, or back to all as it was if nothing came of it. */
+  /** Goes to what was asked for, or back to all as it was if nothing came of it. Returns whether anything did. */
   async goTo(words, ask, more) {
     const opening = await this.make(words, ask, more);
-    if (!opening) return;
+    if (!opening) return false;
     if (opening.ground) this.take(new Mirror(opening));
     if (this.session.over) this.pages.show('dead', this.session);
     else this.play();
     if (opening.message) this.hud.note(opening.message.toUpperCase(), 6);
     this.saved(opening.save);
+    return true;
   }
 
   load() { return this.goTo('Back in the land', 'resume', { stamp: this.land.stamp }); }

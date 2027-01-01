@@ -28,11 +28,15 @@ export function plan({ g, world: w, me }) {
   const x = c.getContext('2d');
   const disc = (q, colour, r) => { x.fillStyle = colour; x.beginPath(); x.arc(q.x * K, (w.h - q.y) * K, r, 0, 7); x.fill(); };
   for (const q of g.gates ?? []) { disc(q, '#14181a', 12); disc(q, '#e0b13e', 9); }
-  // The player, pointing the way they face.
-  const point = (a, r) => [me.x * K + Math.cos(me.face + a) * r, (w.h - me.y) * K - Math.sin(me.face + a) * r];
+  arrow(x, me, me.x * K, (w.h - me.y) * K);
+  return c;
+}
+
+/** The player at a place in the picture, pointing the way they face. */
+function arrow(x, { face }, left, top) {
+  const point = (a, r) => [left + Math.cos(face + a) * r, top - Math.sin(face + a) * r];
   x.beginPath(); x.moveTo(...point(0, 13)); x.lineTo(...point(2.5, 10)); x.lineTo(...point(-2.5, 10)); x.closePath();
   x.lineWidth = 4; x.strokeStyle = '#14181a'; x.stroke(); x.fillStyle = '#7cc4d8'; x.fill();
-  return c;
 }
 
 const COLOURS = { town: '#a9aca0', woods: '#3f5a38', open: '#75834f', farmhouse: '#a5825c', marsh: '#5d4e3e', roadblock: '#c98a3a' };
@@ -52,8 +56,6 @@ export function landscape({ options, me }) {
     box({ x: p.x + 8, y: p.y + 14, w: p.w - 16, h: p.h - 28 }, COLOURS.town);
     x.fillStyle = '#14181a'; x.fillText(p.name, (p.x + p.w / 2) * K, (land.h - p.y - p.h / 2) * K + 7);
   }
-  const at = (a, r) => [me.x * K + Math.cos(me.face + a) * r, (land.h - me.y) * K - Math.sin(me.face + a) * r];
-  x.beginPath(); x.moveTo(...at(0, 13)); x.lineTo(...at(2.5, 10)); x.lineTo(...at(-2.5, 10)); x.closePath();
-  x.lineWidth = 4; x.strokeStyle = '#14181a'; x.stroke(); x.fillStyle = '#7cc4d8'; x.fill();
+  arrow(x, me, me.x * K, (land.h - me.y) * K);
   return c;
 }

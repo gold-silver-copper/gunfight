@@ -69,6 +69,7 @@ function piece(land, x0, y0, x1, y1) {
       const began = performance.now(), t = layTile(land, r, of);
       times.push(performance.now() - began);
       all.push(t);
+      for (const { def, place: q } of t.extras.items) if (q.at === 'floor' || q.at === 'fixture') assert.ok(q.x >= r.x && q.x < r.x + TILE && q.y >= r.y && q.y < r.y + TILE, `${def} is in a tile it does not lie in`);
       return t;
     },
   });
@@ -83,6 +84,8 @@ test('from one town one walks to the next, over ground laid tile by tile', (t) =
   const spot = (n) => laid.get(n).rooms[0].open[0], from = into(laid.get(0), spot(0)), to = into(laid.get(1), spot(1));
   const reach = w.nav.flood(...from);
   assert.ok(w.nav.reached(reach, ...to), 'there is no way over');
+  const lying = all.flatMap((q) => q.extras.items.map((i) => i.id));
+  assert.equal(new Set(lying).size, lying.length, 'something lies in two tiles');
   // Every wall, door and crate of a town is in the land, once.
   for (const n of [0, 1]) {
     const p = laid.get(n), v = p.world.vox;
@@ -92,12 +95,12 @@ test('from one town one walks to the next, over ground laid tile by tile', (t) =
       if (v.raw(x, y, z) !== w.vox.raw(x + (p.x - x0) * 32, y + (p.y - y0) * 32, z)) wrong++;
     }
     assert.equal(wrong, 0);
-    const ids = (k, list) => [all.flatMap((q) => q.extras.flatMap((e) => e[k].map((o) => o.id))).filter((id) => Math.floor(id / 1e6) === n + 1).sort((c, d) => c - d), list.map((o) => o.id).sort((c, d) => c - d)];
+    const ids = (k, list) => [all.flatMap((q) => q.extras[k].map((o) => o.id)).filter((id) => Math.floor(id / 1e6) === n + 1).sort((c, d) => c - d), list.map((o) => o.id).sort((c, d) => c - d)];
     for (const k of ['doors', 'lamps', 'things', 'stores']) assert.deepEqual(...ids(k, p.world[k]), k);
     assert.deepEqual(...ids('items', [...p.world.items.list.values()]), 'items');
   }
   times.sort((c, d) => c - d);
-  t.diagnostic(`GROUND ${all.length} tiles, each in ${times[times.length >> 1].toFixed(1)} ms, worst ${times.at(-1).toFixed(1)}, ${(all.reduce((n, q) => n + q.vox.store.byteLength + q.vox.index.byteLength + q.ground.length * 2, 0) / 1e6 / all.length).toFixed(2)} MB; trees and rubble in ${all.filter((q) => q.extras[0].things.length > 0).length}`);
+  t.diagnostic(`GROUND ${all.length} tiles, each in ${times[times.length >> 1].toFixed(1)} ms, worst ${times.at(-1).toFixed(1)}, ${(all.reduce((n, q) => n + q.vox.store.byteLength + q.vox.index.byteLength + q.ground.length * 2, 0) / 1e6 / all.length).toFixed(2)} MB; trees and rubble in ${all.filter((q) => q.extras.things.length > 0).length}`);
 });
 
 test('every kind of place can be laid, wherever it stands', (t) => {

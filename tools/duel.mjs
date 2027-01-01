@@ -18,7 +18,7 @@ const PLACES = [['market', 'home', 'office'], ['home', 'compound', 'home'], ['of
 let won = 0, lost = 0, even = 0;
 const margins = [];
 for (const seed of seeds.split(',').map(Number)) for (const changed of TEAMS) {
-  const g = makeGround({ seed, names: PLACES[seed % PLACES.length], shape: 'row' }), { world: w } = g, rng = new Rng(seed);
+  const g = makeGround({ seed, names: PLACES[seed % PLACES.length] }), { world: w } = g, rng = new Rng(seed);
   w.sky = { ...SKIES[light][1] };
   const sides = TEAMS.map((team, n) => {
     const x = n === 0 ? 6 : w.w - 6, of = [];

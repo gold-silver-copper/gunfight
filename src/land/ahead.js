@@ -34,8 +34,6 @@ export class Ahead {
     this.layer = new Layer(seed);
     this.ready = new Map();
     this.asked = new Set();
-    /** How many had to be laid on the spot after the first. */
-    this.late = 0;
     // Where there are no threads, as in the tests, all are.
     if (typeof Worker === 'undefined') return;
     this.thread = new Worker(new URL('./layer.js', import.meta.url), { type: 'module' });
@@ -60,9 +58,7 @@ export class Ahead {
     const k = key(rect), tile = this.ready.get(k);
     this.ready.delete(k);
     this.asked.delete(k);
-    if (tile) return tile;
-    this.late++;
-    return this.layer.tile(rect);
+    return tile ?? this.layer.tile(rect);
   }
 
   end() {

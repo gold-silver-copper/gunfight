@@ -8,7 +8,7 @@ import { spec } from '../data/catalogue.js';
 import { MATERIALS } from './materials.js';
 import { CELL, LOW, OPEN, SHUT } from './nav.js';
 import { RES } from './voxels.js';
-import { thingAt } from './things.js';
+import { middle, thingAt } from './things.js';
 import { use } from './body.js';
 import { eyeHeight, gunHeight } from './people.js';
 import { canReload, heldGun, loaded } from './weapon.js';
@@ -924,7 +924,7 @@ const blockedDoors = (world, m) => world.doors.filter((d) => !d.gone && world.ti
 function unknown(world, p, m) {
   return world.things.filter((t) => {
     if (!t.moved || m.knows?.[t.id]) return false;
-    const x = (t.x0 + t.x1) / 2 / RES, y = (t.y0 + t.y1) / 2 / RES;
+    const { x, y } = middle(t);
     if (Math.hypot(x - p.x, y - p.y) > 10 || !world.clearLine(p.x, p.y, p.z + eyeHeight(p), x, y, (t.z1 - world.vox.ground) / RES + 0.1)) return true;
     (m.knows ??= {})[t.id] = true;
     return false;

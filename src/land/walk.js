@@ -14,7 +14,7 @@ import { put, sling, stow } from '../sim/items.js';
 import { muster } from '../sim/squads.js';
 import { UNDEAD, addUndead } from '../sim/undead.js';
 import { able, bury, calm, elapse } from '../sim/rest.js';
-import { RES } from '../sim/voxels.js';
+import { middle } from '../sim/things.js';
 import { DT, World } from '../sim/world.js';
 import { Ahead, key } from './ahead.js';
 import { FIRST_DEAD } from './ground.js';
@@ -182,7 +182,7 @@ export class Walk {
     const k = key(r), was = this.changed.get(k);
     if (was && this.left.has(k)) return was;
     const tile = this.ahead.take(r);
-    if (!this.left.has(k)) this.left.set(k, fresh(tile.extras));
+    if (!this.left.has(k)) this.left.set(k, tile.extras);
     return was ?? tile;
   }
 
@@ -238,7 +238,6 @@ export class Walk {
   rouse(k) {
     const w = this.world, up = [];
     for (const { p, kit, at } of this.asleep.get(k) ?? []) {
-      w.people.push(p);
       bring(w, p, kit);
       if (w.time - at > 20) calm(w, p);
       if (p.state !== 'dead') up.push(p);
@@ -278,7 +277,6 @@ export class Walk {
       const [a, b] = w.nav.near(x, y, 12) ?? [x, y];
       let { p } = ref;
       if (p) {
-        w.people.push(p);
         bring(w, p, ref.kit);
         Object.assign(p, { x: a, y: b, z: w.nav.levelAt(a, b) });
         if (p.mind) Object.assign(p.mind, { home: [a, b], beat: null });
@@ -299,9 +297,7 @@ export class Walk {
 
   /** Someone on the road goes on out of sight. */
   lift(p, trip) {
-    const w = this.world, kit = depart(w, p);
-    for (const q of w.squads) q.of = q.of.filter((id) => id !== p.id);
-    this.life.lift({ id: p.id, team: p.team, p, kit }, trip);
+    this.life.lift({ id: p.id, team: p.team, p, kit: depart(this.world, p) }, trip);
   }
 
   /** Those in a strip about to go lie down to sleep where they are. */
@@ -314,7 +310,6 @@ export class Walk {
         continue;
       }
       const k = tileOf(p), kit = depart(w, p);
-      for (const q of w.squads) q.of = q.of.filter((id) => id !== p.id);
       if (!this.asleep.has(k)) this.asleep.set(k, []);
       this.asleep.get(k).push({ p, kit, at: w.time });
     }
@@ -325,7 +320,7 @@ export class Walk {
     const w = this.world, here = (q) => q.x >= r.x && q.x < r.x + r.w && q.y >= r.y && q.y < r.y + r.h, e = { posts: [] };
     this.retire(r);
     const take = (list, test) => { const gone = w[list].filter(test); if (gone.length > 0) w[list] = w[list].filter((q) => !test(q)); return gone; };
-    for (const list of LISTS) e[list] = take(list, list === 'things' ? (t) => here({ x: (t.x0 + t.x1) / 2 / RES, y: (t.y0 + t.y1) / 2 / RES }) : here);
+    for (const list of LISTS) e[list] = take(list, list === 'things' ? (t) => here(middle(t)) : here);
     e.stores = take('stores', (s) => here(s.place));
     e.fuel = [...w.fuel].filter(([, f]) => here(f)).map(([k, f]) => { w.fuel.delete(k); return f; });
     e.items = [...w.items.where((p) => (p.at === 'floor' || p.at === 'fixture') && here(p)), ...e.doors.map((d) => d.grenade).filter(Boolean)].flatMap((i) => [i, ...w.items.ownedBy(i)]);
@@ -374,11 +369,4 @@ export class Walk {
     }
     if (this.me.state === 'dead') this.over = 'dead';
   }
-}
-
-/** What was laid in a tile, as one list of each kind and in its place in the land. */
-function fresh(extras) {
-  const all = (k) => extras.flatMap((e) => e[k]);
-  for (const { items, by } of extras) for (const i of items) if (i.place.at === 'floor' || i.place.at === 'fixture') i.place = { ...i.place, x: i.place.x + by.x, y: i.place.y + by.y };
-  return { doors: all('doors'), lamps: all('lamps'), things: all('things'), stains: [], fuel: all('fuel'), items: all('items'), stores: all('stores'), posts: all('posts') };
 }

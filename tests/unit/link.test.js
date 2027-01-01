@@ -115,7 +115,6 @@ test('one who left and came back is known to the page in full, and can be shot a
   const p = w.people.find((q) => q !== me), kit = depart(w, p);
   for (let k = 0; k < 3; k++) await go(ask, m);
   assert.equal(m.world.person(p.id), null);
-  w.people.push(p);
   bring(w, p, kit);
   await go(ask, m);
   alike(m, w, 'back again');

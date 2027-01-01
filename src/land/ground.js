@@ -11,6 +11,7 @@ import { stock } from '../map/stock.js';
 import { GROUND } from '../sim/materials.js';
 import { tile as packed } from '../sim/strips.js';
 import { RES } from '../sim/voxels.js';
+import { middle } from '../sim/things.js';
 import { World } from '../sim/world.js';
 import { TILE, within } from './plan.js';
 
@@ -35,7 +36,7 @@ export const FIRST_DEAD = 50;
 /** The numbers within a place of all who are in it, alive or not. */
 export const crowd = (place) => [...Array(place.who?.size ?? 0).keys(), ...Array.from({ length: place.dead }, (_, k) => FIRST_DEAD + k)];
 
-/** Lays a place out: { world, rooms, posts, x, y }, its world's corner being at (x, y) in the land, `posts` where people stand in it. Everything in it has the number it keeps for good. */
+/** Lays a place out: { world, rooms, stands, x, y }, its world's corner being at (x, y) in the land, `stands` all in it that is no matter, and the posts people have there. Everything in it has the number it keeps for good. */
 export function layPlace(place) {
   const { world, rooms } = place.kind === 'town' ? townOf(place.seed) : countryOf(place), base = (place.n + 1) * EACH;
   stock(world, new Rng(hash(place.seed, 'stock')));
@@ -43,7 +44,8 @@ export function layPlace(place) {
   // A town is seldom as big as its plot, and stands in the middle of it.
   const off = (size, own) => Math.round(((size - own) / 2) * BRICKS) / BRICKS;
   const rng = new Rng(hash(place.seed, 'posts')), open = rng.shuffle(rooms.flatMap((r) => r.open)), who = crowd(place), posts = open.slice(0, who.length);
-  return { world, rooms, posts: posts.map((q, k) => ({ x: q.x, y: q.y, n: place.n, k: who[k] })), x: place.x + off(place.w, world.w), y: place.y + off(place.h, world.h) };
+  const at = { x: place.x + off(place.w, world.w), y: place.y + off(place.h, world.h) };
+  return { world, rooms, stands: standing(world, at, posts.map((q, k) => ({ x: q.x, y: q.y, n: place.n, k: who[k] }))), ...at };
 }
 
 /** What grows and lies about by itself, clear of roads and places. */
@@ -69,7 +71,7 @@ function banks(L, { w, h }, { x, y }) {
   }
 }
 
-/** Copies what of a laid place lies in a tile into it, and gives what stands there and is not matter. */
+/** Copies what of a laid place lies in a tile into it. */
 function set(w, tile, { world: from, x, y }) {
   const a0 = Math.max(0, (tile.x - x) * BRICKS), b0 = Math.max(0, (tile.y - y) * BRICKS), v = from.vox, to = w.vox;
   const a1 = Math.min(v.bx, (tile.x + TILE - x) * BRICKS), b1 = Math.min(v.by, (tile.y + TILE - y) * BRICKS), dx = (x - tile.x) * BRICKS, dy = (y - tile.y) * BRICKS;
@@ -85,18 +87,19 @@ function set(w, tile, { world: from, x, y }) {
   }
 }
 
-/** Lists of what is no matter, by the tile each stands in, moved to where it is in the land. */
-function extras({ world: w, x, y, posts = [] }, tile) {
-  const here = (q) => q.x + x >= tile.x && q.x + x < tile.x + TILE && q.y + y >= tile.y && q.y + y < tile.y + TILE, moved = (q) => ({ ...q, x: q.x + x, y: q.y + y });
-  const things = w.things.filter((t) => here({ x: (t.x0 + t.x1) / 2 / RES, y: (t.y0 + t.y1) / 2 / RES })).map((t) => ({ ...t, x0: t.x0 + x * RES, x1: t.x1 + x * RES, y0: t.y0 + y * RES, y1: t.y1 + y * RES }));
-  const lying = w.items.where((p) => (p.at === 'fixture' || p.at === 'floor') && here(p)), items = lying.flatMap((i) => [i, ...w.items.ownedBy(i)]);
-  return { doors: w.doors.filter(here).map(moved), lamps: w.lamps.filter(here).map(moved), things, fuel: [...w.fuel.values()].filter(here).map(moved), items, stores: w.stores.filter((s) => lying.includes(s)), posts: posts.filter(here).map(moved), by: { x, y } };
+/** What stands in a world and is no matter, moved by (x, y) to where it is in the land. Things in others go with those. */
+function standing({ items, doors, lamps, things, fuel, stores }, { x, y }, posts = []) {
+  const to = (q) => ({ ...q, x: q.x + x, y: q.y + y }), lying = items.where((p) => p.at === 'fixture' || p.at === 'floor');
+  for (const i of lying) i.place = to(i.place);
+  return {
+    doors: doors.map(to), lamps: lamps.map(to), fuel: [...fuel.values()].map(to), posts: posts.map(to), stores, items: lying.map((i) => [i, ...items.ownedBy(i)]),
+    things: things.map((t) => ({ ...t, x0: t.x0 + x * RES, x1: t.x1 + x * RES, y0: t.y0 + y * RES, y1: t.y1 + y * RES })),
+  };
 }
 
 /**
  * One tile as laid, before anybody has been there: { vox, ground, roof }, with
- * the bricks as `strips.js` packs them, and `extras`, a list for each place in it.
- * An item's place is still its own ground's, to be moved on by `by`.
+ * the bricks as `strips.js` packs them, and `extras`, lists of what stands in it.
  * `laid(n)` gives place n as `layPlace` made it.
  */
 export function layTile(land, tile, laid) {
@@ -109,7 +112,11 @@ export function layTile(land, tile, laid) {
   // Some of what lies about in the fields opens as well.
   stock(w, rng);
   for (const o of [...w.things, ...w.items.list.values()]) o.id += base;
-  const places = here.places.map((p) => laid(p.n)), out = [extras({ world: w, x: tile.x, y: tile.y }, tile), ...places.map((p) => extras(p, tile))];
+  const places = here.places.map((p) => laid(p.n)), all = [standing(w, tile), ...places.map((p) => p.stands)];
   for (const p of places) set(w, tile, p);
-  return { ...packed(w, { x: 0, y: 0, w: TILE, h: TILE }), extras: out };
+  const of = (k, at = (q) => q) => all.flatMap((l) => l[k].filter((o) => { const q = at(o); return q.x >= tile.x && q.x < tile.x + TILE && q.y >= tile.y && q.y < tile.y + TILE; }));
+  return {
+    ...packed(w, { x: 0, y: 0, w: TILE, h: TILE }),
+    extras: { doors: of('doors'), lamps: of('lamps'), things: of('things', middle), stains: [], fuel: of('fuel'), items: of('items', ([i]) => i.place).flat(), stores: of('stores', (s) => s.place), posts: of('posts') },
+  };
 }
