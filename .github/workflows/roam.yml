@@ -21,11 +21,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [shelters, bounds, waits, darkens]
-        from: [1, 21]
-        light: [sun, night]
+        what: ["skill=0.7", "steady", "steady,prone", "cover=1", "cover=0.2", "flank=0.9", "flank=0", "suppress=0.9", "suppress=0", "patience=3", "patience=25", "shaken=1", "pace=walk", "pace=run", "pace=creep", "hides=0.2", "hides=-1", "squad=8", "squad=2", "holds"]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 22 }
-      - run: node tools/duel.mjs ${{ matrix.what }} $(seq -s, ${{ matrix.from }} $((${{ matrix.from }} + 19))) ${{ matrix.light }}
+      - run: for light in sun night; do node tools/duel.mjs '${{ matrix.what }}' $(seq -s, 1 60) $light; done

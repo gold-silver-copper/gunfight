@@ -1,7 +1,8 @@
 // Two bands of equal kit and number on one ground, one of them changed: is it
 // any better for it? Each seed is fought twice, the sides changed over.
 //   node tools/duel.mjs [what] [seeds] [light]
-// `what` is a trait of `src/data/minds.js` that only the one band has.
+// `what` is what only the one band has: traits of `src/data/minds.js`, as
+// key=value with commas between, or `squad=8` for how many go together.
 
 import { Rng } from '../src/core/rng.js';
 import { ARCHETYPES } from '../src/data/minds.js';
@@ -10,6 +11,7 @@ import { muster } from '../src/sim/squads.js';
 import { sendAfter } from '../src/sim/bots.js';
 
 const [what = 'drilled', seeds = '1,2,3,4,5,6,7,8', light = 'sun'] = process.argv.slice(2);
+const gift = Object.fromEntries(what.split(',').map((q) => { const [k, v = 'true'] = q.split('='); return [k, v === 'true' ? true : Number.isNaN(Number(v)) ? v : Number(v)]; }));
 const TEAMS = ['hostile', 'yellow'], EACH = 8, MOST = 150;
 const KINDS = ['rifleman', 'rifleman', 'guard', 'smg_rusher', 'rifleman', 'breacher', 'guard', 'rifleman', 'marksman', 'rifleman', 'smg_rusher', 'heavy'];
 const PLACES = [['market', 'home', 'office'], ['home', 'compound', 'home'], ['office', 'market', 'warehouse']];
@@ -23,10 +25,11 @@ for (const seed of seeds.split(',').map(Number)) for (const changed of TEAMS) {
     for (let k = 0; k < EACH; k++) {
       const [a, b] = w.nav.near(x + rng.range(-4, 4), (w.h * (k + 0.5)) / EACH, 8) ?? [x, w.h / 2];
       const p = addHostile(w, new Rng(seed * 100 + k), { x: a, y: b, team, kind: KINDS[k] });
-      p.mind.a = { ...ARCHETYPES[KINDS[k]], [what]: team === changed };
+      p.mind.a = { ...ARCHETYPES[KINDS[k]], ...(team === changed ? gift : {}) };
       of.push(p);
     }
-    for (let k = 0; k < EACH; k += 4) muster(w, of.slice(k, k + 4), { reach: Infinity });
+    const size = (team === changed && gift.squad) || 4;
+    for (let k = 0; k < EACH; k += size) muster(w, of.slice(k, k + size), { reach: Infinity });
     return of;
   });
   w.holder = null;

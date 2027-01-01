@@ -403,6 +403,11 @@ function fight(world, p, m) {
     if (l > 0.1) { i.walkX = wx / l; i.walkY = wy / l; }
     i.pace = d > c.ideal && m.a.pace === 'run' ? 'run' : d > 14 ? 'creep' : 'walk';
     i.stance = d > 16 && m.a.pace !== 'run' ? 'crouch' : 'stand';
+    // Feet still and a knee down, the gun goes where it points.
+    if (m.a.steady && d > 7 && d < c.engage && world.time > m.aimedAt - 0.3) {
+      i.walkX = i.walkY = 0;
+      i.stance = m.a.prone && d > 16 ? 'prone' : 'crouch';
+    }
   }
   i.trigger = shoot(world, p, m, d);
   // Seen but something keeps the gun off: go round.
@@ -461,7 +466,7 @@ function shoot(world, p, m, d) {
 function peek(world, p, m, spot, ux, uy) {
   const i = p.intent;
   const busy = p.task || world.time < m.aimedAt - 0.15 || p.suppressed > 0.6;
-  const cycle = Math.sin(world.time * 1.7 + p.id) > -0.45;
+  const cycle = Math.sin(world.time * 1.7 + p.id) > (m.a.hides ?? -0.45);
   if (spot.kind === 'low') i.stance = busy || !cycle ? 'crouch' : 'stand';
   else {
     i.stance = 'stand';
