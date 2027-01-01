@@ -106,7 +106,9 @@ export function layTile(land, tile, laid) {
   wild(L, rng, tile, here);
   banks(L, land, tile);
   const base = (land.places.length + 1 + tile.x / TILE + (land.w / TILE) * (tile.y / TILE)) * EACH;
-  for (const t of w.things) t.id += base;
+  // Some of what lies about in the fields opens as well.
+  stock(w, rng);
+  for (const o of [...w.things, ...w.items.list.values()]) o.id += base;
   const places = here.places.map((p) => laid(p.n)), out = [extras({ world: w, x: tile.x, y: tile.y }, tile), ...places.map((p) => extras(p, tile))];
   for (const p of places) set(w, tile, p);
   return { vox: shut(w.vox), ground: w.ground, roof: w.roof, extras: out };

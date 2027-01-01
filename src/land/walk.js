@@ -11,6 +11,7 @@ import { bleeding } from '../sim/health.js';
 import { bindQuick, issue } from '../sim/loadout.js';
 import { DAY, HOUR, needs, pass } from '../sim/needs.js';
 import { sendAfter } from '../sim/bots.js';
+import { stow } from '../sim/items.js';
 import { muster } from '../sim/squads.js';
 import { UNDEAD, addUndead } from '../sim/undead.js';
 import { RES } from '../sim/voxels.js';
@@ -67,7 +68,7 @@ export class Walk {
     this.enter();
     this.meet(Infinity);
     const at = w.nav.near(from.x, from.y, 12), me = w.add({ team: 'player', x: at[0], y: at[1], player: true });
-    issue(w, me, 'survivor', { rng, band: 'armband.blue', marked: true });
+    issue(w, me, 'castaway', { rng, band: 'armband.blue', marked: true });
     this.settle(me);
     this.sky.hour = rng.int(6, 9);
     w.sky = this.sky.read(0);
@@ -86,6 +87,7 @@ export class Walk {
   /** Gives somebody a body that days wear on. */
   settle(p) {
     p.needs = needs();
+    for (const id of ['provision.water', 'provision.canned']) { const i = this.world.items.make(id); if (!stow(this.world, p, i)) this.world.items.drop(i); }
     bindQuick(this.world, p);
   }
 
@@ -161,7 +163,7 @@ export class Walk {
       if (w.people.every((p) => p.state === 'dead' || apart(p, q) > COMES / 2)) at = w.nav.near(q.x, q.y, 10);
     }
     const [x, y] = at ?? w.nav.near(was.x, was.y, 30) ?? [was.x, was.y], p = w.add({ team: 'player', x, y });
-    issue(w, p, 'survivor', { rng: new Rng(hash(this.land.seed, 'who', p.id)), band: 'armband.blue', marked: true });
+    issue(w, p, 'castaway', { rng: new Rng(hash(this.land.seed, 'who', p.id)), band: 'armband.blue', marked: true });
     this.settle(p);
     w.player = p;
     this.over = null;
