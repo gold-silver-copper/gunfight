@@ -61,9 +61,10 @@ test('most of a land is empty: hardly a safe town, a few strongholds far from th
 /** Part of a land as one world, every tile of it laid. */
 function piece(land, x0, y0, x1, y1) {
   const laid = new Map(), of = (n) => { if (!laid.has(n)) laid.set(n, layPlace(land.places[n])); return laid.get(n); };
-  const w = new World({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, seed: 1 }), all = [], times = [];
+  const w = new World({ w: x1 - x0, h: y1 - y0, seed: 1 }), all = [], times = [];
   w.load({
-    read(r) {
+    read({ x, y }) {
+      const r = { x: x + x0, y: y + y0, w: TILE, h: TILE };
       for (const p of within(land, r).places) of(p.n);
       const began = performance.now(), t = layTile(land, r, of);
       times.push(performance.now() - began);
@@ -78,7 +79,7 @@ function piece(land, x0, y0, x1, y1) {
 test('from one town one walks to the next, over ground laid tile by tile', (t) => {
   const land = planLand(3), [a, b] = land.places, lo = (v) => Math.floor(v / TILE) * TILE, hi = (v) => Math.ceil(v / TILE) * TILE;
   const { w, all, laid, times } = piece(land, lo(a.x), lo(Math.min(a.y, b.y)), hi(b.x + b.w), hi(Math.max(a.y + a.h, b.y + b.h)));
-  const into = (p, q) => w.nav.near(p.x + q.x, p.y + q.y, 3);
+  const x0 = lo(a.x), y0 = lo(Math.min(a.y, b.y)), into = (p, q) => w.nav.near(p.x + q.x - x0, p.y + q.y - y0, 3);
   const spot = (n) => laid.get(n).rooms[0].open[0], from = into(laid.get(0), spot(0)), to = into(laid.get(1), spot(1));
   const reach = w.nav.flood(...from);
   assert.ok(w.nav.reached(reach, ...to), 'there is no way over');
@@ -88,7 +89,7 @@ test('from one town one walks to the next, over ground laid tile by tile', (t) =
     let wrong = 0;
     for (let k = 0; k < 40000; k++) {
       const x = (k * 7919) % v.nx, y = (k * 104729) % v.ny, z = k % v.nz;
-      if (v.raw(x, y, z) !== w.vox.raw(x + p.x * 32, y + p.y * 32, z)) wrong++;
+      if (v.raw(x, y, z) !== w.vox.raw(x + (p.x - x0) * 32, y + (p.y - y0) * 32, z)) wrong++;
     }
     assert.equal(wrong, 0);
     const ids = (k, list) => [all.flatMap((q) => q.extras.flatMap((e) => e[k].map((o) => o.id))).filter((id) => Math.floor(id / 1e6) === n + 1).sort((c, d) => c - d), list.map((o) => o.id).sort((c, d) => c - d)];

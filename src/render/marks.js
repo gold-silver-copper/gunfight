@@ -1,7 +1,6 @@
 // Marks on the ground, painted once into a buffer the shader reads: blood in
 // red, soot and dirt in green, rubble in blue with its kind in alpha.
 
-import { wrap } from '../sim/voxels.js';
 import { BREAK, MATERIALS } from '../sim/materials.js';
 
 const PER_M = 16;
@@ -43,7 +42,7 @@ export class Marks {
         const d = Math.hypot(u, v) / Math.max(0.6, r);
         const n = next();
         if (d > 1 || n < d * d * 0.8) continue;
-        const a = wrap(x, world.vox.mx * 4 + 3, this.w), b = wrap(y, world.vox.my * 4 + 3, this.h);
+        const a = x & (world.vox.mx * 4 + 3), b = y & (world.vox.my * 4 + 3);
         const page = (a & ~MASK) + this.w * (b & ~MASK);
         let data = this.pages.get(page);
         if (!data) this.pages.set(page, (data = new Uint8Array(PATCH * PATCH * 4)));

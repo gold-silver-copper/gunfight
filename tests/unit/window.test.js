@@ -101,7 +101,7 @@ test('a tile brings and takes its doors, lamps, stains, furniture, fuel, stores 
     w.addLamp(x, y);
     w.things.push({ id, x0: x * 32, y0: y * 32, x1: x * 32 + 8, y1: y * 32 + 8, z1: 40 });
     w.stains.push({ x, y, r: 0.5, kind: 'blood', seed: id });
-    w.fuel.set(id, { x, y, gone: false });
+    w.fuel.set(id, { x, y, r: 0.4, gone: false });
     const store = w.items.make('container.crate');
     put(store, { at: 'fixture', x, y });
     w.stores.push(store);
@@ -130,8 +130,8 @@ test('a tile brings and takes its doors, lamps, stains, furniture, fuel, stores 
       done = w.advance();
       page.take(structuredClone(news()));
       for (const name of ['doors', 'lamps', 'stores']) assert.deepEqual(ids(page.world[name]), ids(w[name]), name);
-      assert.deepEqual(page.world.fuel, w.fuel);
-      assert.deepEqual(page.world.stains, w.stains);
+      assert.deepEqual(page.world.fuel, new Map([...w.fuel].map(([id, f]) => [id, { ...f, id }])));
+      assert.deepEqual(page.world.stains.map(({ seed, x, y, r, kind }) => ({ x, y, r, kind, seed })), w.stains);
       assert.deepEqual([...page.world.items.list.keys()], [...w.items.list.keys()]);
     } while (!done);
     assert.equal(p.grip, null);
@@ -301,36 +301,35 @@ test('cost of moving at a run over distinct districts', (t) => {
     if (n === 0) memory(t, district, 'district');
     tiles.push(...districtTiles(district));
   }
-  for (const size of [192, 256]) {
-    const w = field(0, 0, size);
-    w.load({ read: ({ x, y }) => tiles[(x / 32) * 8 + y / 32], write() {} }); w.ready();
-    memory(t, w, size);
-    const p = w.add({ x: size / 2 + 16, y: size / 2, player: true, team: 'player' });
-    Object.assign(p.intent, { walkX: 1, pace: 'run', aimX: size, aimY: p.y });
-    assert.ok(w.slide(32, 0));
-    const teller = new Teller(w), news = () => ({ facts: {}, news: teller.tell() });
-    const page = new Mirror(structuredClone({ ground: teller.ground(), ...news() }));
-    const times = [], steps = [], tell = [], take = [], phases = {};
-    let done;
-    do {
-      const start = performance.now();
-      done = w.advance();
-      times.push(performance.now() - start);
-      w.step();
-      const told = performance.now();
-      steps.push(told - start);
-      const update = news(), received = performance.now();
-      tell.push(received - told);
-      page.take(update);
-      take.push(performance.now() - received);
-      const [change] = update.news.changes;
-      const phase = !change ? 'keep' : change.row ? 'widen' : change.box ? 'install' : 'edge';
-      phases[phase] = Math.max(phases[phase] ?? 0, times.at(-1));
-    } while (!done);
-    t.diagnostic(`${size} worst slide ms by phase: ${JSON.stringify(phases)}`);
-    for (const [label, values] of [['advance', times], ['full step', steps], ['tell', tell], ['take', take]]) {
-      values.sort((a, b) => a - b);
-      t.diagnostic(`${size} ${label} ${values.length} steps, median p99 worst ms: ${[values[values.length >> 1], values[Math.floor(values.length * 0.99)], values.at(-1)].map((n) => n.toFixed(3))}`);
-    }
+  const size = 256;
+  const w = field(0, 0, size);
+  w.load({ read: ({ x, y }) => tiles[(x / 32) * 8 + y / 32], write() {} }); w.ready();
+  memory(t, w, size);
+  const p = w.add({ x: size / 2 + 16, y: size / 2, player: true, team: 'player' });
+  Object.assign(p.intent, { walkX: 1, pace: 'run', aimX: size, aimY: p.y });
+  assert.ok(w.slide(32, 0));
+  const teller = new Teller(w), news = () => ({ facts: {}, news: teller.tell() });
+  const page = new Mirror(structuredClone({ ground: teller.ground(), ...news() }));
+  const times = [], steps = [], tell = [], take = [], phases = {};
+  let done;
+  do {
+    const start = performance.now();
+    done = w.advance();
+    times.push(performance.now() - start);
+    w.step();
+    const told = performance.now();
+    steps.push(told - start);
+    const update = news(), received = performance.now();
+    tell.push(received - told);
+    page.take(update);
+    take.push(performance.now() - received);
+    const [change] = update.news.changes;
+    const phase = !change ? 'keep' : change.row ? 'widen' : change.box ? 'install' : 'edge';
+    phases[phase] = Math.max(phases[phase] ?? 0, times.at(-1));
+  } while (!done);
+  t.diagnostic(`${size} worst slide ms by phase: ${JSON.stringify(phases)}`);
+  for (const [label, values] of [['advance', times], ['full step', steps], ['tell', tell], ['take', take]]) {
+    values.sort((a, b) => a - b);
+    t.diagnostic(`${size} ${label} ${values.length} steps, median p99 worst ms: ${[values[values.length >> 1], values[Math.floor(values.length * 0.99)], values.at(-1)].map((n) => n.toFixed(3))}`);
   }
 });

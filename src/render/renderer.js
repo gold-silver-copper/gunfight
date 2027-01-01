@@ -11,7 +11,7 @@ import { along, leafAngle, sideOf } from '../sim/doors.js';
 import { eyeHeight } from '../sim/people.js';
 import { BEAM, HALF_BEAM, LAMPLIGHT, outline, outlook, torchAt, torchesFor } from '../sim/sight.js';
 import { Target, program, rgb, texture } from './gl.js';
-import { BOX_F, BOX_V, FINAL, FULL, LIGHT_F, LIGHT_V, PUFF_F, PUFF_V, voxels } from './shaders.js';
+import { BOX_F, BOX_V, FINAL, FULL, LIGHT_F, LIGHT_V, PUFF_F, PUFF_V, VOXELS } from './shaders.js';
 import { Marks, PATCH } from './marks.js';
 import { fresh, frame as boneFrame, gun, person, thing, tint } from './figures.js';
 
@@ -42,7 +42,7 @@ export class Renderer {
 
   setup() {
     const { gl } = this;
-    this.grids = new Map();
+    this.voxels = program(gl, FULL, VOXELS, 'voxels', UNITS);
     this.final = program(gl, FULL, FINAL, 'final', UNITS);
     this.empty = gl.createVertexArray();
     this.solids = this.instanced(program(gl, BOX_V, BOX_F, 'boxes', UNITS), BOXES, 5, 36);
@@ -116,9 +116,6 @@ export class Renderer {
     world.paint = [];
     const v = world.vox;
     if (Math.max(v.bx, v.by) > gl.getParameter(gl.MAX_3D_TEXTURE_SIZE)) throw new RangeError('Ground exceeds the 3D texture limit');
-    const grid = !v.partial ? 'FIXED' : v.mx >= 0 && v.my >= 0 ? 'MASKED' : 'WRAPPED';
-    if (!this.grids.has(grid)) this.grids.set(grid, program(gl, FULL, voxels(grid), 'voxels', UNITS));
-    this.voxels = this.grids.get(grid);
     this.indexTex = texture(gl, gl.TEXTURE_3D);
     gl.texStorage3D(gl.TEXTURE_3D, 1, gl.R32I, v.bx, v.by, v.bz);
     this.sendBricks(v);
@@ -462,7 +459,7 @@ export class Renderer {
     const s = world.sky, me = world.player, sight = world.mySight ?? { near: 12, range: 60 };
     return {
       uLow: [world.vox.x0, world.vox.y0], uLimit: [world.vox.x1, world.vox.y1],
-      uSpan: [world.vox.bx, world.vox.by], uBlock: [Math.floor(world.x / world.w) * world.vox.bx, Math.floor(world.y / world.h) * world.vox.by],
+      uMask: [world.vox.mx, world.vox.my],
       uCam: [cam.x, cam.y], uHalf: [cam.hw, cam.hh], uOrigin: [cam.ox, cam.oy], uMid: [cam.mx, cam.my], uHigh: cam.high, uFine: cam.fine, uEye: this.eye,
       uSight: [me ? Math.atan2(me.aimY - me.y, me.aimX - me.x) : 0, 1.05, sight.near, sight.range], uSeeAll: this.seeAll || !me ? 1 : 0,
       uSun: sun.sun, uSky: sun.sky, uIndoor: sun.indoor, uFog: [sun.sky[0] * 0.95, sun.sky[1] * 0.97, sun.sky[2], s.fog * 0.16 + s.snow * 0.02],
