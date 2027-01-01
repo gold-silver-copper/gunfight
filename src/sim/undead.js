@@ -30,7 +30,7 @@ const LOOKS = 3;
 export function addUndead(world, { x, y, id, seed, kind = null }) {
   const rng = new Rng(hash(seed, 'undead', id)), k = kind ?? rng.weighted(Object.entries(KINDS).map(([n, q]) => [n, q.often]));
   const p = world.add({ team: UNDEAD, x, y, face: rng.range(-Math.PI, Math.PI), look: { skin: rng.pick(SKINS) } });
-  Object.assign(p, { id, kind: k, undead: true, room: -1 });
+  Object.assign(p, { id, kind: k, undead: true });
   issue(world, p, KINDS[k].kit, { rng });
   // Now and then something is still in their pockets.
   if (rng.chance(0.3)) { const d = rng.pick([...ofKind('food'), ...ofKind('ammo').filter((a) => a.tier < 1)]), i = world.items.make(d.id, d.heap ? { n: rng.int(2, 9) } : {}); if (!stow(world, p, i)) world.items.drop(i); }

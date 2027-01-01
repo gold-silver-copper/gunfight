@@ -28,7 +28,7 @@ export function wallLoss(world, ax, ay, az, bx, by, bz, cap = 4000) {
 const STILL = 30;
 
 /** The least that is heard over the weather where someone stands (dB). */
-export const noise = (world, p) => STILL + (world.sky.rain > 0 ? (world.sky.indoors || world.roofed(p.x, p.y) ? 2.2 : 10) * world.sky.rain : 0);
+export const noise = (world, p) => STILL + (world.sky.rain > 0 ? (world.roofed(p.x, p.y) ? 2.2 : 10) * world.sky.rain : 0);
 
 const LEVEL = {
   struck: (e) => Math.min(112, 86 + 9 * Math.log10(Math.max(1, e.energy / 40))),

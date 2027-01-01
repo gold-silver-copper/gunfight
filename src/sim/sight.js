@@ -19,7 +19,7 @@ const UNLIT = 6, STIRS = 0.6, FLASH = 0.8;
 /** How bright the day leaves a place, lamps apart. */
 function dayAt(world, x, y) {
   const s = world.sky;
-  return clamp(s.daylight * (1 - 0.35 * s.cloud), 0, 1) * (s.indoors || world.roofed(x, y) ? 0.2 : 1);
+  return clamp(s.daylight * (1 - 0.35 * s.cloud), 0, 1) * (world.roofed(x, y) ? 0.2 : 1);
 }
 
 /** Lamplight goes level at this height (m): so it is drawn, and so it finds people. */

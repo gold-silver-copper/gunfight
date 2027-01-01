@@ -177,7 +177,7 @@ export class Hud {
     const door = w.doorNear(me), task = doorTask(me, door);
     if (task) return `[${k}] ${task === 'rig' ? 'RIG DOOR' : 'TAKE GRENADE OFF'}`;
     if (door) return `[${k}] DOOR`;
-    const own = session.prompt();
+    const own = session.prompt;
     const near = w.people.find((p) => p !== me && (p.state === 'dead' || p.surrendered) && apart(p, me) < 1.4);
     if (own) return own.replace('[use]', `[${k}]`);
     const grip = session.grips && `[${keyName(this.input.keys.grip)}] ${session.grips}`;

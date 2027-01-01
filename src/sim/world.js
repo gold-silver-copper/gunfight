@@ -67,7 +67,8 @@ export class World {
     this.stains = [];
     this.trails = [];
     this.glass = new Set();
-    this.rooms = [];
+    /** When each band last sent a squad to help another. */
+    this.sentAt = {};
     this.notes = [];
     this.fuel = new Map();
     this.nextId = 1;
@@ -75,7 +76,7 @@ export class World {
     this.time = 0;
     this.shots = 0;
     this.sightVersion = 0;
-    this.sky = { name: 'noon', daylight: 0.9, cloud: 0.3, warmth: 0, green: 0, fog: 0, rain: 0, snow: 0, indoors: false };
+    this.sky = { name: 'noon', daylight: 0.9, cloud: 0.3, warmth: 0, green: 0, fog: 0, rain: 0, snow: 0 };
     /** Set by a mode to answer F where there is no item or door. */
     this.onInteract = null;
     /** Called with each stage's name as it ends, when something measures. */
@@ -275,9 +276,7 @@ export class World {
 
   /** A mark on the ground; the picture paints it once and keeps it. */
   stain(x, y, r, kind, more = {}) {
-    const mark = { x, y, r, kind, seed: this.rng.next(), ...more };
-    this.stains.push(mark);
-    this.emit({ ...mark, kind: 'stain', mark: kind });
+    this.stains.push({ x, y, r, kind, seed: this.rng.next(), ...more });
     if (this.stains.length > 3000) this.stains.splice(0, 500);
   }
 

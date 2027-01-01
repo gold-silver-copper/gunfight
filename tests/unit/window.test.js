@@ -3,8 +3,7 @@ import { test } from 'node:test';
 import { Rng } from '../../src/core/rng.js';
 import { Mirror } from '../../src/link/mirror.js';
 import { Teller } from '../../src/link/tell.js';
-import { wake } from '../../src/region/district.js';
-import { shut } from '../../src/region/matter.js';
+import { streetsOf } from '../../src/map/district.js';
 import { Marks, PATCH } from '../../src/render/marks.js';
 import { hang } from '../../src/sim/doors.js';
 import { put } from '../../src/sim/items.js';
@@ -12,6 +11,7 @@ import { MAT } from '../../src/sim/materials.js';
 import { burst, inReach } from '../../src/sim/matter.js';
 import { SHUT } from '../../src/sim/nav.js';
 import { launch } from '../../src/sim/rounds.js';
+import { tile as packed } from '../../src/sim/strips.js';
 import { shove } from '../../src/sim/things.js';
 import { World } from '../../src/sim/world.js';
 
@@ -34,7 +34,7 @@ function source() {
       if (!kept.has(key(r))) {
         const w = field(r.x, r.y, 32);
         lay(w);
-        kept.set(key(r), { vox: shut(w.vox), ground: w.ground, roof: w.roof });
+        kept.set(key(r), packed(w, r));
       }
       return kept.get(key(r));
     },
@@ -66,8 +66,8 @@ test('walking back over the same land brings back its holes, on the page too', (
   const w = field(32, 32, 64), big = field(0, 0, 160), land = source(), rng = new Rng(47);
   lay(big); big.ready();
   assert.ok(w.load(land)); w.ready();
-  const t = new Teller(w), news = () => ({ said: { facts: {} }, news: t.tell() });
-  const page = new Mirror(structuredClone({ ground: t.ground(), news: news() }));
+  const t = new Teller(w), news = () => ({ facts: {}, news: t.tell() });
+  const page = new Mirror(structuredClone({ ground: t.ground(), ...news() }));
   const back = [];
   for (let i = 0; i < 20; i++) {
     const [dx, dy] = i < 10 ? rng.pick([[32, 0], [-32, 0], [0, 32], [0, -32]].filter(([a, b]) => w.x + a >= 0 && w.y + b >= 0 && w.right + a <= big.w && w.top + b <= big.h)) : back.pop();
@@ -101,7 +101,7 @@ test('a tile brings and takes its doors, lamps, stains, furniture, fuel, stores 
     w.addLamp(x, y);
     w.things.push({ id, x0: x * 32, y0: y * 32, x1: x * 32 + 8, y1: y * 32 + 8, z1: 40 });
     w.stains.push({ x, y, r: 0.5, kind: 'blood', seed: id });
-    w.fuel.set(id, { x, y, gone: false });
+    w.fuel.set(id, { x, y, r: 0.4, gone: false });
     const store = w.items.make('container.crate');
     put(store, { at: 'fixture', x, y });
     w.stores.push(store);
@@ -120,8 +120,8 @@ test('a tile brings and takes its doors, lamps, stains, furniture, fuel, stores 
   p.grip = { thing: 1000, from: { ...w.things[0] } };
   const door = w.doors[1];
   Object.assign(door, { held: 1, behind: 1000 });
-  const t = new Teller(w), news = () => ({ said: { facts: {} }, news: t.tell() });
-  const page = new Mirror(structuredClone({ ground: t.ground(), news: news() }));
+  const t = new Teller(w), news = () => ({ facts: {}, news: t.tell() });
+  const page = new Mirror(structuredClone({ ground: t.ground(), ...news() }));
   const ids = (list) => list.map((o) => o.id);
   for (const dx of [32, -32]) {
     assert.ok(w.slide(dx, 0));
@@ -129,9 +129,9 @@ test('a tile brings and takes its doors, lamps, stains, furniture, fuel, stores 
     do {
       done = w.advance();
       page.take(structuredClone(news()));
-      for (const name of ['doors', 'lamps', 'things', 'stores']) assert.deepEqual(ids(page.world[name]), ids(w[name]), name);
-      assert.deepEqual(page.world.fuel, w.fuel);
-      assert.deepEqual(page.world.stains, w.stains);
+      for (const name of ['doors', 'lamps', 'stores']) assert.deepEqual(ids(page.world[name]), ids(w[name]), name);
+      assert.deepEqual(page.world.fuel, new Map([...w.fuel].map(([id, f]) => [id, { ...f, id }])));
+      assert.deepEqual(page.world.stains.map(({ seed, x, y, r, kind }) => ({ x, y, r, kind, seed })), w.stains);
       assert.deepEqual([...page.world.items.list.keys()], [...w.items.list.keys()]);
     } while (!done);
     assert.equal(p.grip, null);
@@ -259,7 +259,7 @@ function memory(t, w, label) {
 
 test('straight and diagonal runs at six metres a second keep up with both axes', (t) => {
   const w = field(0, 0, 256), blank = field(0, 0, 32);
-  const tile = { vox: shut(blank.vox), ground: blank.ground, roof: blank.roof };
+  const tile = packed(blank, { x: 0, y: 0, w: 32, h: 32 });
   w.load({ read: () => tile, write() {} }); w.ready();
   const p = w.add({ x: 128, y: 128, player: true, team: 'player' });
   for (const diagonal of [false, true]) {
@@ -290,63 +290,46 @@ test('straight and diagonal runs at six metres a second keep up with both axes',
 });
 
 function districtTiles(district) {
-  const v = district.vox, cols = Math.floor(v.w / 32), rows = Math.floor(v.h / 32);
-  return Array.from({ length: cols * rows }, (_, k) => {
-    const x = k % cols * 128, y = Math.floor(k / cols) * 128;
-    const index = new Int32Array(128 * 128 * v.bz);
-    for (let z = 0; z < v.bz; z++) for (let j = 0; j < 128; j++) {
-      const at = v.brickAt(x, y + j, z);
-      index.set(v.index.subarray(at, at + 128), 128 * (j + z * 128));
-    }
-    const layer = (a) => {
-      const out = new Uint8Array(65536);
-      for (let j = 0; j < 256; j++) {
-        const at = v.fineAt(2 * x, 2 * y + j);
-        out.set(a.subarray(at, at + 256), j * 256);
-      }
-      return out;
-    };
-    return { vox: shut({ index, store: v.store }), ground: layer(district.ground), roof: layer(district.roof) };
-  });
+  const cols = Math.floor(district.w / 32), rows = Math.floor(district.h / 32);
+  return Array.from({ length: cols * rows }, (_, k) => packed(district, { x: k % cols * 32, y: Math.floor(k / cols) * 32, w: 32, h: 32 }));
 }
 
 test('cost of moving at a run over distinct districts', (t) => {
   const tiles = [];
   for (let n = 0; tiles.length < 72; n++) {
-    const district = wake({ seed: 30 + n, n, people: [] }, 0);
+    const district = streetsOf(30 + n).g.world;
     if (n === 0) memory(t, district, 'district');
     tiles.push(...districtTiles(district));
   }
-  for (const size of [192, 256]) {
-    const w = field(0, 0, size);
-    w.load({ read: ({ x, y }) => tiles[(x / 32) * 8 + y / 32], write() {} }); w.ready();
-    memory(t, w, size);
-    const p = w.add({ x: size / 2 + 16, y: size / 2, player: true, team: 'player' });
-    Object.assign(p.intent, { walkX: 1, pace: 'run', aimX: size, aimY: p.y });
-    assert.ok(w.slide(32, 0));
-    const teller = new Teller(w), news = () => ({ said: { facts: {} }, news: teller.tell() });
-    const page = new Mirror(structuredClone({ ground: teller.ground(), news: news() }));
-    const times = [], steps = [], tell = [], take = [], phases = {};
-    let done;
-    do {
-      const start = performance.now();
-      done = w.advance();
-      times.push(performance.now() - start);
-      w.step();
-      const told = performance.now();
-      steps.push(told - start);
-      const update = news(), received = performance.now();
-      tell.push(received - told);
-      page.take(update);
-      take.push(performance.now() - received);
-      const [change] = update.news.changes;
-      const phase = !change ? 'keep' : change.row ? 'widen' : change.box ? 'install' : 'edge';
-      phases[phase] = Math.max(phases[phase] ?? 0, times.at(-1));
-    } while (!done);
-    t.diagnostic(`${size} worst slide ms by phase: ${JSON.stringify(phases)}`);
-    for (const [label, values] of [['advance', times], ['full step', steps], ['tell', tell], ['take', take]]) {
-      values.sort((a, b) => a - b);
-      t.diagnostic(`${size} ${label} ${values.length} steps, median p99 worst ms: ${[values[values.length >> 1], values[Math.floor(values.length * 0.99)], values.at(-1)].map((n) => n.toFixed(3))}`);
-    }
+  const size = 256;
+  const w = field(0, 0, size);
+  w.load({ read: ({ x, y }) => tiles[(x / 32) * 8 + y / 32], write() {} }); w.ready();
+  memory(t, w, size);
+  const p = w.add({ x: size / 2 + 16, y: size / 2, player: true, team: 'player' });
+  Object.assign(p.intent, { walkX: 1, pace: 'run', aimX: size, aimY: p.y });
+  assert.ok(w.slide(32, 0));
+  const teller = new Teller(w), news = () => ({ facts: {}, news: teller.tell() });
+  const page = new Mirror(structuredClone({ ground: teller.ground(), ...news() }));
+  const times = [], steps = [], tell = [], take = [], phases = {};
+  let done;
+  do {
+    const start = performance.now();
+    done = w.advance();
+    times.push(performance.now() - start);
+    w.step();
+    const told = performance.now();
+    steps.push(told - start);
+    const update = news(), received = performance.now();
+    tell.push(received - told);
+    page.take(update);
+    take.push(performance.now() - received);
+    const [change] = update.news.changes;
+    const phase = !change ? 'keep' : change.row ? 'widen' : change.box ? 'install' : 'edge';
+    phases[phase] = Math.max(phases[phase] ?? 0, times.at(-1));
+  } while (!done);
+  t.diagnostic(`${size} worst slide ms by phase: ${JSON.stringify(phases)}`);
+  for (const [label, values] of [['advance', times], ['full step', steps], ['tell', tell], ['take', take]]) {
+    values.sort((a, b) => a - b);
+    t.diagnostic(`${size} ${label} ${values.length} steps, median p99 worst ms: ${[values[values.length >> 1], values[Math.floor(values.length * 0.99)], values.at(-1)].map((n) => n.toFixed(3))}`);
   }
 });

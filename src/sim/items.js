@@ -21,11 +21,6 @@ export class Items {
     if (d.kind === 'magazine') item.rounds = more.rounds ?? [];
     if (d.armour) item.wear = more.wear ?? 0;
     if (d.uses) item.uses = more.uses ?? d.uses;
-    return this.admit(item);
-  }
-
-  /** Takes in an item, new or from another ground, under a number of its own. */
-  admit(item) {
     item.id = this.next++;
     this.list.set(item.id, item);
     return item;
@@ -147,7 +142,7 @@ const within = (item, inner) => inner === item || (!!inner.place?.in && within(i
 /** The first free place for an item in a holder's grids, or null. */
 export function room(items, item, holder) {
   const d = spec(item), grids = spec(holder).grids ?? [];
-  if (d.kind === 'furniture' || within(item, holder)) return null;
+  if (within(item, holder)) return null;
   if (d.kind === 'carry' && items.where((p) => p.in === item).length > 0) return null;
   for (let g = 0; g < grids.length; g++) {
     for (const r of d.cells[0] === d.cells[1] ? [false] : [false, true]) {
@@ -247,7 +242,6 @@ function attempt(world, person, item, to) {
   if (!canReach(world, person, item) || [to.in, to.item].some((i) => i && !canReach(world, person, i))) return refuse('out of reach');
   switch (to.at) {
     case 'floor':
-      if (d.paper) return refuse('it stays inside your jacket');
       dropAt(world, item, person.x + Math.cos(person.face) * 0.5, person.y + Math.sin(person.face) * 0.5);
       return OK;
     case 'grid': {
@@ -267,7 +261,6 @@ function attempt(world, person, item, to) {
     case 'worn':
       return wear(person, item);
     case 'hands':
-      if (d.kind === 'furniture') return refuse('too big to hold');
       if (person.hands) return refuse('hands are full');
       hold(world, person, item);
       return OK;

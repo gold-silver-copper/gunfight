@@ -248,9 +248,9 @@ test('blood and soot reach the picture as marks', () => {
   me.hp = 60;
   hurt(w, me, { damage: 30, part: 'torso' });
   const seen = new Set();
-  for (let k = 0; k < 120; k++) { w.step(); for (const e of w.events) if (e.kind === 'stain') seen.add(e.mark); }
+  for (let k = 0; k < 120; k++) { w.step(); for (const q of w.stains) seen.add(q.kind); }
   explode(w, { x: 20, y: 10, z: 0.2, charge: 0.25 });
-  for (const e of w.events) if (e.kind === 'stain') seen.add(e.mark);
+  for (const q of w.stains) seen.add(q.kind);
   assert.deepEqual([...seen].sort(), ['blood', 'soot']);
 });
 

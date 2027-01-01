@@ -6,6 +6,7 @@
 
 import { apart } from '../src/core/math.js';
 import { keepLand, openLand } from '../src/land/keep.js';
+import { Walk } from '../src/land/walk.js';
 import { Host } from '../src/link/host.js';
 import { Mirror } from '../src/link/mirror.js';
 import { giveMind } from '../src/sim/bots.js';
@@ -47,15 +48,14 @@ for (const seed of seeds.split(',').map(Number)) {
   let heard;
   // What is handed over is gone from this side, as it is from a thread's.
   const host = new Host((a, over = []) => { heard = structuredClone(a, { transfer: [...new Set(over)] }); });
-  const ask = (what, more = {}) => { host.hear({ id: 1, ask: what, ...more }); if (heard.error) throw new Error(heard.error); return heard.out; };
-  host.begin({ kind: 'land', options: { seed } });
-  const first = structuredClone(host.arrive());
+  const ask = async (what, more = {}) => { await host.hear({ id: 1, ask: what, ...more }); if (heard.error) throw new Error(heard.error); return heard.out; };
+  const first = structuredClone(host.take(new Walk({ seed })));
   let s = host.session, page = new Mirror(first), said = null, stage = '';
   const steps = [], stages = {}, slow = [], people = [];
   let last = 0, cost = {};
   const spy = () => {
     const w = s.world;
-    w.source && (host.savedAt = Infinity);
+    w.source && (host.keeper.due = Infinity);
     giveMind(w, s.me, 'operator', { posture: 'free' });
     s.me.mind.hurry = true;
     w.probe = (name) => {
@@ -93,7 +93,7 @@ for (const seed of seeds.split(',').map(Number)) {
       cost = {};
       last = performance.now();
       const began = last;
-      const { news } = ask('go', { intents: [null] });
+      const { news } = await ask('go', { intents: [null] });
       const took = news[0].cost;
       page.take(news[0]);
       said ??= (stage = 'the whole step', bad({ people: w.people, rounds: w.rounds, pieces: w.pieces, doors: w.doors.map(({ cells, ...q }) => q) }, 'world'));

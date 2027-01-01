@@ -19,9 +19,9 @@ test('a look that cannot be had is not kept', () => {
   for (const bad of [{}, null, { ...look, eyes: 'red' }, { ...look, style: 2 }]) assert.deepEqual(known(bad), {});
 });
 
-test('the player looks as they chose', () => {
+test('the player looks as they chose', async () => {
   const look = { ...anyone(new Rng(4)), hair: DYES.pink, eyes: EYES.violet };
   const host = new Host(({ error }) => assert.equal(error, undefined));
-  host.hear({ id: 1, ask: 'begin', kind: 'quick', options: { seed: 5, theme: 'home' }, look });
+  await host.hear({ id: 1, ask: 'begin', kind: 'quick', options: { seed: 5, theme: 'home' }, look });
   assert.deepEqual(host.session.me.look, look);
 });

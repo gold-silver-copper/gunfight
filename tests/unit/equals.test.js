@@ -53,7 +53,6 @@ test('two bands fight it out where there is no player', () => {
 function neighbours() {
   const { w, rng } = field(), me = w.add({ team: 'player', x: 14, y: 20, player: true });
   me.hp = 1e6;
-  w.peace = ['player', 'others'];
   const squad = [17, 19, 21, 23].map((y) => Object.assign(addHostile(w, rng, { x: 26, y, kind: 'rifleman', posture: 'free', team: 'others' }), { face: Math.PI }));
   muster(w, squad, { reach: 99 });
   const fired = new Set(), run = (s) => { for (let k = 0; k < s * 60; k++) { w.step(); for (const e of w.events) if (e.kind === 'shot') fired.add(e.by); } };
@@ -134,7 +133,6 @@ test('a stranger warns an armed one off, and only one who keeps a gun on them ma
   const meet = (act) => {
     const w = new World({ w: 60, h: 40, seed: 5 });
     w.ready();
-    w.peace = ['player', 'others'];
     const me = w.add({ team: 'player', x: 20, y: 20, player: true }), p = addHostile(w, new Rng(3), { x: 29, y: 20, team: 'others', kind: 'rifleman', posture: 'guard' });
     hold(w, me, makeGun(w, new Rng(1), def('gun.jay40'), 1).gun);
     p.face = Math.PI;

@@ -607,15 +607,6 @@ export function rearm(world, p) {
   if (k >= 0) p.task = { kind: 'draw', n: k, t: 0, time: 0.5 };
 }
 
-/** The first person in front of another, within reach and `cos` of straight ahead. */
-function before(world, p, reach, cos) {
-  const c = Math.cos(p.face), s = Math.sin(p.face);
-  return world.people.find((o) => {
-    const d = apart(o, p);
-    return o !== p && o.state !== 'dead' && d <= reach && ((o.x - p.x) * c + (o.y - p.y) * s) / Math.max(0.01, d) >= cos;
-  });
-}
-
 /** Lands a blow of the body on someone: it hurts, shoves and staggers. */
 function land(world, p, o, hit, { shove, stagger, z, db }) {
   const dx = Math.cos(p.face), dy = Math.sin(p.face);
@@ -649,13 +640,11 @@ function ahead(world, p, reach, cos, most) {
 /** Both hands against a chest: it hurts nobody, and gives room. */
 function pushed(world, p) {
   p.meleeHit = true;
-  const dx = Math.cos(p.face), dy = Math.sin(p.face), strong = 1 - 0.6 * arms(p);
+  const strong = 1 - 0.6 * arms(p);
   for (const o of ahead(world, p, 1.05, 0.45, 2)) {
-    o.shoveX += dx * 4.6 * strong; o.shoveY += dy * 4.6 * strong;
-    o.stagger = Math.max(o.stagger, 0.85);
     // The dead have poor balance.
     if (world.rng.chance((o.undead ? 0.4 : 0.18) * strong)) topple(o, o.undead ? 2.2 : 1.1, 1.6);
-    world.emit({ kind: 'kick', x: o.x, y: o.y, z: 1.2, by: p.id, on: o.id, db: 60 });
+    land(world, p, o, { damage: 0 }, { shove: 4.6 * strong, stagger: 0.85, z: 1.2, db: 60 });
   }
 }
 
@@ -668,7 +657,7 @@ function kicking(world, p, dt) {
   p.kickHit = true;
   const c = Math.cos(p.face), s = Math.sin(p.face);
   let z = p.z + KICKS[0], still = null;
-  const reach = 0.95, o = before(world, p, reach + 0.25, 0.6);
+  const reach = 0.95, [o] = ahead(world, p, reach + 0.25, 0.6, 1);
   if (o) {
     o.recoil.vy += world.rng.range(-4, 4);
     // One who is on the ground gets the boot.

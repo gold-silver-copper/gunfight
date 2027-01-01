@@ -13,6 +13,9 @@ const CELL = 40;
 const SLOT_NAMES = { head: 'Head', face: 'Face', ears: 'Ears', hat: 'Hat', under: 'Undershirt', top: 'Shirt', coat: 'Coat', vest: 'Vest', carrier: 'Carrier', rig: 'Rig', pack: 'Pack', legs: 'Trousers', feet: 'Boots', hands: 'Gloves', band: 'Armband', tape: 'Tape' };
 const HOLDS = ['rig', 'carrier', 'legs', 'coat', 'top', 'pack'];
 
+/** What is known of a gun's load by looking and by its weight. */
+const loadOf = (item, d) => (countable(d) ? `${count(item)} of ${d.holds}` : d.family ? (item.mag ? magFeel(count(item.mag), spec(item.mag).rounds) : 'no magazine') : magFeel(count(item), d.holds));
+
 export class Inventory {
   /** `act` is given what the hands are to do; `ask` does a thing at once and promises why not. */
   constructor(root, act, ask) {
@@ -123,7 +126,7 @@ export class Inventory {
   tile(item, small = false) {
     const d = spec(item);
     const feel = d.kind === 'magazine' ? magFeel(count(item), d.rounds) : null;
-    const gunNote = d.kind === 'gun' ? (countable(d) ? `${count(item)} of ${d.holds}` : d.family ? (item.mag ? magFeel(count(item.mag), spec(item.mag).rounds) : 'no magazine') : magFeel(count(item), d.holds)) : null;
+    const gunNote = d.kind === 'gun' ? loadOf(item, d) : null;
     const n = feel ?? (d.kind === 'gun' ? (countable(d) ? count(item) : null) : d.heap ? item.n : d.uses > 9 ? `${Math.round((item.uses / d.uses) * 100)}%` : d.uses > 1 ? item.uses : null);
     const label = gunNote ?? n;
     const worn = d.armour && item.wear >= ARMOUR[d.armour].hits;
@@ -142,8 +145,7 @@ export class Inventory {
     const d = spec(item), w = this.world, bits = [];
     if (d.kind === 'gun') {
       const f = figures(item);
-      const load = countable(d) ? `${count(item)} of ${d.holds}` : d.family ? (item.mag ? magFeel(count(item.mag), spec(item.mag).rounds) : 'no magazine') : magFeel(count(item), d.holds);
-      bits.push(d.cls, d.cartridge, d.modes.join('/'), load, `${Math.round(60 / d.every)} rpm`, `${(f.moa).toFixed(1)} MOA`, `${(f.length * 100).toFixed(0)} cm`);
+      bits.push(d.cls, d.cartridge, d.modes.join('/'), loadOf(item, d), `${Math.round(60 / d.every)} rpm`, `${(f.moa).toFixed(1)} MOA`, `${(f.length * 100).toFixed(0)} cm`);
       if (item.clean < 0.7) bits.push('fouled: service it with X');
       for (const part of Object.values(item.parts)) bits.push(spec(part).name);
     } else if (d.kind === 'ammo') {
@@ -221,7 +223,6 @@ export class Inventory {
     if (!to) return null;
     const place = JSON.parse(to.dataset.to);
     if (place.at === 'worn' && (!spec(g.item).slot || w.player.worn[spec(g.item).slot])) return { ok: false, why: 'It cannot be worn there now' };
-    if (place.at === 'floor' && spec(g.item).paper) return { ok: false, why: 'It stays inside your jacket' };
     return { ok: true, place };
   }
 

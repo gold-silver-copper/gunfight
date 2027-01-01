@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layPlace, layTile } from '../../src/land/ground.js';
 import { TILE, planLand, within } from '../../src/land/plan.js';
-import { open } from '../../src/region/matter.js';
+import { Sky } from '../../src/land/sky.js';
+import { MAT } from '../../src/sim/materials.js';
+import { tile } from '../../src/sim/strips.js';
+import { CRACK } from '../../src/sim/voxels.js';
 import { World } from '../../src/sim/world.js';
 
 const meets = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -59,20 +62,17 @@ test('most of a land is empty: hardly a safe town, a few strongholds far from th
 function piece(land, x0, y0, x1, y1) {
   const laid = new Map(), of = (n) => { if (!laid.has(n)) laid.set(n, layPlace(land.places[n])); return laid.get(n); };
   const w = new World({ w: x1 - x0, h: y1 - y0, seed: 1 }), all = [], times = [];
-  for (let y = y0; y < y1; y += TILE) for (let x = x0; x < x1; x += TILE) {
-    for (const p of within(land, { x, y, w: TILE, h: TILE }).places) of(p.n);
-    const began = performance.now(), t = layTile(land, { x, y, w: TILE, h: TILE }, of);
-    times.push(performance.now() - began);
-    all.push(t);
-    const v = open(t.vox), n = TILE * 4, a = (x - x0) * 4, b = (y - y0) * 4;
-    for (let i = 0; i < v.index.length; i++) {
-      const slot = v.index[i];
-      w.vox.brick(w.vox.brickAt(a + (i % n), b + (Math.floor(i / n) % n), Math.floor(i / (n * n))), slot, slot > 0 ? v.store.subarray(slot * 512, slot * 512 + 512) : null);
-    }
-    for (let c = 0; c < TILE * 8; c++) w.ground.set(t.ground.subarray(c * TILE * 8, (c + 1) * TILE * 8), (x - x0) * 8 + w.gw * ((y - y0) * 8 + c));
-    // No picture is made of it.
-    w.vox.dirty.clear();
-  }
+  w.load({
+    read({ x, y }) {
+      const r = { x: x + x0, y: y + y0, w: TILE, h: TILE };
+      for (const p of within(land, r).places) of(p.n);
+      const began = performance.now(), t = layTile(land, r, of);
+      times.push(performance.now() - began);
+      all.push(t);
+      for (const { def, place: q } of t.extras.items) if (q.at === 'floor' || q.at === 'fixture') assert.ok(q.x >= r.x && q.x < r.x + TILE && q.y >= r.y && q.y < r.y + TILE, `${def} is in a tile it does not lie in`);
+      return t;
+    },
+  });
   w.ready();
   return { w, all, laid, times };
 }
@@ -84,6 +84,8 @@ test('from one town one walks to the next, over ground laid tile by tile', (t) =
   const spot = (n) => laid.get(n).rooms[0].open[0], from = into(laid.get(0), spot(0)), to = into(laid.get(1), spot(1));
   const reach = w.nav.flood(...from);
   assert.ok(w.nav.reached(reach, ...to), 'there is no way over');
+  const lying = all.flatMap((q) => q.extras.items.map((i) => i.id));
+  assert.equal(new Set(lying).size, lying.length, 'something lies in two tiles');
   // Every wall, door and crate of a town is in the land, once.
   for (const n of [0, 1]) {
     const p = laid.get(n), v = p.world.vox;
@@ -93,12 +95,12 @@ test('from one town one walks to the next, over ground laid tile by tile', (t) =
       if (v.raw(x, y, z) !== w.vox.raw(x + (p.x - x0) * 32, y + (p.y - y0) * 32, z)) wrong++;
     }
     assert.equal(wrong, 0);
-    const ids = (k, list) => [all.flatMap((q) => q.extras.flatMap((e) => e[k].map((o) => o.id))).filter((id) => Math.floor(id / 1e6) === n + 1).sort((c, d) => c - d), list.map((o) => o.id).sort((c, d) => c - d)];
+    const ids = (k, list) => [all.flatMap((q) => q.extras[k].map((o) => o.id)).filter((id) => Math.floor(id / 1e6) === n + 1).sort((c, d) => c - d), list.map((o) => o.id).sort((c, d) => c - d)];
     for (const k of ['doors', 'lamps', 'things', 'stores']) assert.deepEqual(...ids(k, p.world[k]), k);
     assert.deepEqual(...ids('items', [...p.world.items.list.values()]), 'items');
   }
   times.sort((c, d) => c - d);
-  t.diagnostic(`GROUND ${all.length} tiles, each in ${times[times.length >> 1].toFixed(1)} ms, worst ${times.at(-1).toFixed(1)}, ${(all.reduce((n, q) => n + q.vox.store.byteLength + q.vox.index.byteLength + q.ground.length * 2, 0) / 1e6 / all.length).toFixed(2)} MB; trees and rubble in ${all.filter((q) => q.extras[0].things.length > 0).length}`);
+  t.diagnostic(`GROUND ${all.length} tiles, each in ${times[times.length >> 1].toFixed(1)} ms, worst ${times.at(-1).toFixed(1)}, ${(all.reduce((n, q) => n + q.vox.store.byteLength + q.vox.index.byteLength + q.ground.length * 2, 0) / 1e6 / all.length).toFixed(2)} MB; trees and rubble in ${all.filter((q) => q.extras.things.length > 0).length}`);
 });
 
 test('every kind of place can be laid, wherever it stands', (t) => {
@@ -110,4 +112,34 @@ test('every kind of place can be laid, wherever it stands', (t) => {
     assert.ok(x >= p.x - 0.3 && y >= p.y - 0.3 && x + world.w <= p.x + p.w + 0.3 && y + world.h <= p.y + p.h + 0.3, `${p.kind} is bigger than its plot`);
   }
   t.diagnostic(`GROUND places, ms at worst: ${Object.entries(worst).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', ')}`);
+});
+
+/** What is in every brick, whatever slot it is kept in. */
+const matter = (v) => Array.from(v.index, (i) => (i <= 0 ? i : [...v.store.subarray(i * 512, i * 512 + 512)].join()));
+
+test('a tile packed and loaded is the same: empty, whole, cracked, alike, and freed', () => {
+  const w = new World({ w: TILE, h: TILE, seed: 1 }), all = { x: 0, y: 0, w: TILE, h: TILE }, v = w.vox, g = v.ground;
+  v.set(0, 0, g, MAT.wood);
+  v.set(8, 0, g, CRACK | MAT.wood);
+  v.set(16, 0, g, CRACK | MAT.wood);
+  v.fill(0, 0, g, 8, 8, g + 8, MAT.concrete);
+  assert.ok(v.free.length > 0);
+  const t = tile(w, all), back = new World({ w: TILE, h: TILE, seed: 1 });
+  assert.equal(t.vox.store.length, 128, 'two bricks that are alike are kept once');
+  back.load({ read: () => t });
+  assert.deepEqual(matter(back.vox), matter(v));
+  back.vox.set(8, 0, g, MAT.brick);
+  assert.equal(back.vox.raw(16, 0, g), CRACK | MAT.wood, 'and written apart');
+});
+
+test('the sun goes round in a day, nights are dark, and a front takes half an hour to pass', () => {
+  const sky = new Sky(4), day = 86400;
+  sky.hour = 8;
+  assert.ok(sky.read(5).daylight > sky.read(0).daylight);
+  assert.equal(sky.read(day).angle, sky.read(0).angle);
+  assert.equal(sky.read(14 * 3600).daylight, 0.05);
+  sky.change(3600);
+  assert.notEqual(sky.from.name, sky.to.name);
+  assert.equal(sky.read(3600).name, sky.from.name);
+  assert.equal(sky.read(3600 + 1800).name, sky.to.name);
 });

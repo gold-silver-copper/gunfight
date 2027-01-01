@@ -134,11 +134,11 @@ test('shooting a patch away or tearing off the leaf trips a smoke grenade once',
 });
 
 test('a kept world keeps the hands at the door, then the grenade on it', () => {
-  const room = start(), halfway = unpack(pack(room.world));
+  const room = start(), halfway = unpack(pack(room.world), room.world);
   assert.equal(halfway.player.task.door, room.door.id);
   assert.deepEqual(halfway.player.task.target, room.me.task.target);
   run(halfway, 75);
-  const world = unpack(pack(halfway));
+  const world = unpack(pack(halfway), halfway);
   const door = world.doors[0], item = world.items.get(room.item.id);
   assert.equal(door.grenade, item);
   assert.equal(item.place.in, door);

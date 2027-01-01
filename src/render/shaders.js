@@ -23,14 +23,9 @@ const COMMON = `
 uniform vec2 uCam;
 uniform vec2 uHalf;
 uniform ivec2 uOrigin;
-#ifdef FIXED
-const ivec2 uLow = ivec2(0);
-#else
 uniform ivec2 uLow;
-#endif
 uniform ivec2 uLimit;
-uniform ivec2 uBlock;
-uniform ivec2 uSpan;
+uniform ivec2 uMask;
 uniform vec2 uMid;
 uniform float uHigh;
 uniform float uFine;
@@ -56,17 +51,8 @@ float weave(ivec2 p) {
   return (float(B[(p.x & 3) + 4 * (p.y & 3)]) + 0.5) / 16.0;
 }
 float depthOf(float z) { return clamp((4.0 - z) / 6.0, 0.0, 1.0); }
-ivec2 ring(ivec2 p, int scale) {
-#ifdef FIXED
-  return p;
-#elif defined(MASKED)
-  return p & (uSpan * scale - 1);
-#else
-  // After the complete spans before the origin, at most one wrap remains.
-  ivec2 q = p - uBlock * scale, size = uSpan * scale;
-  return q - ivec2(greaterThanEqual(q, size)) * size;
-#endif
-}
+/* Where a place is kept, with so many cells to a brick: the ground wraps as it does in voxels.js. */
+ivec2 ring(ivec2 p, int scale) { return p & ((uMask + 1) * scale - 1); }
 ivec2 surface(vec2 p) {
   return ring(clamp(ivec2(floor(p * 8.0)), uLow >> 2, (uLimit >> 2) - 1), 2);
 }
@@ -110,15 +96,7 @@ uniform sampler2D uPalette;
 uniform int uHeight;
 uniform int uBase;
 const float RES = 32.0;
-ivec3 brick(ivec3 v) {
-#ifdef FIXED
-  return v >> 3;
-#elif defined(MASKED)
-  return (v >> 3) & ivec3(uSpan - 1, -1);
-#else
-  return ivec3(ring(v.xy >> 3, 1), v.z >> 3);
-#endif
-}
+ivec3 brick(ivec3 v) { return (v >> 3) & ivec3(uMask, -1); }
 /* Walks the bricks from o (voxels) along d until something solid. */
 bool walk(vec3 o, vec3 d, float t, float most, int steps, bool clearToo, out ivec3 cell, out int raw, out float at, out int axis) {
   vec3 inv = 1.0 / d;
@@ -149,8 +127,7 @@ bool walk(vec3 o, vec3 d, float t, float most, int steps, bool clearToo, out ive
 }`;
 
 /** The matter itself, a ray to a pixel, met as it stands. */
-export const voxels = (grid) => `${HEAD}
-#define ${grid}
+export const VOXELS = `${HEAD}
 uniform usampler2D uFloor;
 uniform sampler2D uMarks;
 uniform vec3 uSunDir;

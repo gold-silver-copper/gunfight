@@ -1,4 +1,4 @@
-// What is kept between visits: settings in local storage, a region in the
+// What is kept between visits: settings in local storage, a land in the
 // browser's own database. A page that may keep nothing still plays.
 
 import { known } from '../data/looks.js';
@@ -31,8 +31,12 @@ export function saveSettings(s) {
 
 const db = () => new Promise((done, fail) => {
   if (!globalThis.indexedDB) return void fail(new Error('this browser keeps no saves'));
-  const r = indexedDB.open(NAME, 1);
-  r.onupgradeneeded = () => r.result.createObjectStore(SHELF);
+  const r = indexedDB.open(NAME, 2);
+  r.onupgradeneeded = (e) => {
+    if (e.oldVersion === 0) return void r.result.createObjectStore(SHELF);
+    // What a game that is no more had kept, and nothing can open.
+    r.transaction.objectStore(SHELF).delete(IDBKeyRange.bound('region', 'region\uffff'));
+  };
   r.onsuccess = () => done(r.result);
   r.onerror = () => fail(r.error);
 });
@@ -81,46 +85,4 @@ export async function writeLand(previous, stamp, state = null) {
     };
   });
   if (stale) throw new Error('another tab changed the land');
-}
-
-/** What is kept of a session, by kind. */
-export const KEPT = { region: 'region', land: 'land' };
-
-// A death advances the fence against stale tabs but still points to the
-// last whole snapshot until the new one commits.
-const REGION = 'region', STATE = 'region.state';
-const groundKey = (n) => `region.ground.${n}`;
-export const regionTitle = () => get(REGION);
-
-export async function readRegion(stamp) {
-  const state = await get(STATE);
-  if (!state) throw new Error('the region save is incomplete');
-  const grounds = await Promise.all(state.region.places.filter((d) => d.kept).map((d) => get(groundKey(d.n))));
-  const title = await regionTitle();
-  if (!title || title.stamp !== stamp || state.stamp !== (title.snapshot ?? stamp)) throw new Error('the region changed while opening');
-  return { state, grounds, died: title.died };
-}
-
-/** All changed grounds and the roster commit together, or none does. */
-export async function writeRegion(previous, stamp, snapshot = null) {
-  let stale = false;
-  await shelf('readwrite', (s) => {
-    const check = s.get(REGION);
-    check.onsuccess = () => {
-      if (check.result?.stamp !== previous) {
-        stale = true;
-        return;
-      }
-      if (!snapshot) {
-        s.put({ ...check.result, stamp, snapshot: check.result.snapshot ?? previous, died: true, over: 'dead' }, REGION);
-        return;
-      }
-      const { state, grounds } = snapshot;
-      for (const d of state.region.places) if (!d.kept) s.delete(groundKey(d.n));
-      for (const g of grounds) s.put(g, groundKey(g.n));
-      s.put(state, STATE);
-      s.put({ stamp, over: state.over, name: state.region.places[state.here].name }, REGION);
-    };
-  });
-  if (stale) throw new Error('another tab changed the region');
 }

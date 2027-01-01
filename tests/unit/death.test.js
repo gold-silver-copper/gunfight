@@ -36,17 +36,17 @@ test('only the last six seconds survive a long fight, without changing the world
   assert.match(replay.sentence, /burning fuel/);
 });
 
-test('the host tells nothing of the replay until death, then tells it just once', () => {
+test('the host tells nothing of the replay until death, then tells it just once', async () => {
   const host = new Host();
-  host.begin({ kind: 'quick', options: { seed: 2, theme: 'home' } });
+  await host.begin({ kind: 'quick', options: { seed: 2, theme: 'home' } });
   const { world, me } = host.session;
   const step = () => host.go({ intents: [null] }).news[0];
   assert.doesNotMatch(JSON.stringify(step()), /"(replay|order|squads|tracks)":/);
   hurt(world, me, { damage: 1000, by: me.id, cause: 'Fragmentation grenade' });
-  const { replay } = step().said.facts;
+  const { replay } = step().facts;
   assert.equal(replay.sentence, 'Your own grenade killed you.');
   assert.equal(replay.killer, null);
-  assert.equal(step().said.facts.replay, undefined);
+  assert.equal(step().facts.replay, undefined);
 });
 
 test('a shot from the front and a flanker behind must belong to the same squad', () => {

@@ -33,8 +33,6 @@ export class Input {
     /** The stance the crouch key was pressed in, until it is let go or has been held long enough to count. */
     this.from = null;
     this.long = 0;
-    /** Whether F5 is the game's: only where there is something to save. */
-    this.saves = () => false;
   }
 
   listen(target) {

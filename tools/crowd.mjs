@@ -12,7 +12,7 @@ const at = (list, q) => [...list].sort((a, b) => a - b)[Math.floor(q * (list.len
 const f = (v) => v.toFixed(2).padStart(6);
 
 for (const people of [16, 16, 40, 80, 120]) {
-  const names = ['market', 'office', 'home'], g = makeGround({ seed: 5, names, shape: 'row' }), { world } = g, rng = new Rng(9);
+  const names = ['market', 'office', 'home'], g = makeGround({ seed: 5, names }), { world } = g, rng = new Rng(9);
   const me = world.add({ team: 'player', x: g.start.x, y: g.start.y, player: true });
   issue(world, me, 'operator', { rng });
   const put = garrison(g, { rng, counts: names.map(() => Math.ceil(people / 3)) });

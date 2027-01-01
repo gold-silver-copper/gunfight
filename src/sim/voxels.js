@@ -17,10 +17,6 @@ const TOP = 3;
 export const CRACK = 128;
 const NUDGE = 1e-4;
 
-// A fixed ground has mask -1. Only smaller moving grounds of irregular
-// size need a remainder, including for places west and south of zero.
-export const wrap = (i, mask, n) => mask < -1 ? ((i % n) + n) % n : i & mask;
-
 export class Voxels {
   /** An empty world w by h metres with solid earth under it. */
   constructor(w, h, earth, x = 0, y = 0) {
@@ -32,7 +28,7 @@ export class Voxels {
     this.nz = this.bz * BRICK;
     this.w = this.nx * VOX;
     this.h = this.ny * VOX;
-    // A power of two wraps with two bits of arithmetic.
+    // A ground that moves is a power of two wide, and wraps by a mask; one of any other size has a mask that changes nothing.
     this.mx = (this.bx & (this.bx - 1)) === 0 ? this.bx - 1 : -1;
     this.my = (this.by & (this.by - 1)) === 0 ? this.by - 1 : -1;
     this.partial = x !== 0 || y !== 0;
@@ -54,8 +50,7 @@ export class Voxels {
 
   bounds(x, y, right, top) {
     if (!Number.isInteger(x * 4) || !Number.isInteger(y * 4)) throw new RangeError('Bad brick origin');
-    if (x && this.mx === -1) this.mx = -2;
-    if (y && this.my === -1) this.my = -2;
+    if ((x && this.mx === -1) || (y && this.my === -1)) throw new RangeError('Only a ground a power of two wide can be elsewhere');
     this.x0 = x * RES; this.y0 = y * RES;
     this.x1 = right * RES; this.y1 = top * RES;
   }
@@ -65,21 +60,21 @@ export class Voxels {
   }
 
   brickAt(bx, by, bz) {
-    return wrap(bx, this.mx, this.bx) + this.bx * (wrap(by, this.my, this.by) + this.by * bz);
+    return (bx & this.mx) + this.bx * ((by & this.my) + this.by * bz);
   }
 
   brickX(i) {
     const start = this.x0 >> 3;
-    return start + wrap(i % this.bx - start, this.mx, this.bx);
+    return start + ((i % this.bx - start) & this.mx);
   }
 
   brickY(i) {
     const start = this.y0 >> 3;
-    return start + wrap(Math.floor(i / this.bx) % this.by - start, this.my, this.by);
+    return start + ((Math.floor(i / this.bx) % this.by - start) & this.my);
   }
 
   fineAt(a, b) {
-    return wrap(a, this.mx * 2 + 1, this.bx * 2) + this.bx * 2 * wrap(b, this.my * 2 + 1, this.by * 2);
+    return (a & (this.mx * 2 + 1)) + this.bx * 2 * (b & (this.my * 2 + 1));
   }
 
   /** The material at voxel (x, y, z), its crack bit included; 0 is air. */
@@ -322,7 +317,7 @@ export class Voxels {
     for (let guard = 0; guard < 20000 && t < end; guard++) {
       const x = Math.floor(px + dx * t), y = Math.floor(py + dy * t), z = Math.floor(pz + dz * t);
       if (x < x0 || y < y0 || z < 0 || x >= x1 || y >= y1 || z >= nz) return most;
-      const slot = index[wrap(x >> 3, mx, bx) + bx * (wrap(y >> 3, my, by) + by * (z >> 3))];
+      const slot = index[((x >> 3) & mx) + bx * (((y >> 3) & my) + by * (z >> 3))];
       let size = 1, m = 0;
       if (slot === 0) size = 8;
       else m = slot < 0 ? -slot : store[slot * 512 + (x & 7) + 8 * ((y & 7) + 8 * (z & 7))] & 127;
@@ -354,7 +349,7 @@ export class Voxels {
       // Beyond a complete ground is air. Beyond a strip is unknown.
       if (x < x0 || y < y0 || x >= x1 || y >= y1) return this.partial ? t * VOX : most;
       if (z < 0 || z >= nz) return most;
-      const slot = index[wrap(x >> 3, mx, bx) + bx * (wrap(y >> 3, my, by) + by * (z >> 3))];
+      const slot = index[((x >> 3) & mx) + bx * (((y >> 3) & my) + by * (z >> 3))];
       let size = 1, cx = x, cy = y, cz = z;
       if (slot === 0) {
         size = 8;

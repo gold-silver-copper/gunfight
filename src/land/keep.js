@@ -2,16 +2,16 @@
 // have, and the clock. What nobody touched is laid again from its seed.
 
 import { Rng } from '../core/rng.js';
-import { Sky } from '../region/sky.js';
 import { die } from '../sim/health.js';
-import { CONTENT, packState, unpackState } from '../sim/save.js';
+import { CONTENT, pack, unpack } from '../sim/save.js';
 import { World } from '../sim/world.js';
 import { Ahead, key } from './ahead.js';
 import { Life } from './life.js';
 import { planLand } from './plan.js';
+import { Sky } from './sky.js';
 import { SPAN, Walk } from './walk.js';
 
-const FORMAT = 2;
+const FORMAT = 3;
 const OF_WALK = ['left', 'asleep', 'barred', 'over', 'born'], OF_LIFE = ['time', 'away', 'trips', 'gone', 'placed', 'next', 'names', 'comes'];
 const only = (o, names) => Object.fromEntries(names.map((k) => [k, o[k]]));
 
@@ -21,7 +21,7 @@ export function keepLand(s) {
   const { world: w, life } = s, tiles = new Map(s.changed);
   for (const r of s.tiles()) if (w.touched(r) || tiles.has(key(r))) tiles.set(key(r), w.tile(r));
   return {
-    world: packState(w),
+    world: pack(w),
     ...structuredClone({ format: FORMAT, content: CONTENT, seed: s.options.seed, x: w.x, y: w.y, tiles, ...only(s, OF_WALK), sky: s.sky, life: { ...only(life, OF_LIFE), rng: life.rng.s } }),
   };
 }
@@ -35,7 +35,7 @@ export function openLand(data, died = false) {
   // The ground first, then the people on it.
   const bare = new World({ w: SPAN, h: SPAN, x, y, seed });
   bare.load({ read: (r) => tiles.get(key(r)) ?? s.ahead.take(r) });
-  s.world = unpackState(world, bare);
+  s.world = unpack(world, bare);
   s.world.source = s.source();
   if (!s.me || (s.me.state === 'dead') !== (s.over === 'dead')) throw new Error('the saved person is missing or damaged');
   if (died && s.over !== 'dead') {

@@ -164,13 +164,13 @@ test('a torch, a beam on them and a shot give someone away in the dark', () => {
   }
 });
 
-test('the page is told when the player is in the dark', () => {
+test('the page is told when the player is in the dark', async () => {
   let heard;
   const host = new Host((answer) => { heard = answer; });
   host.practice = null;
-  host.hear({ id: 1, ask: 'begin', kind: 'quick', options: { seed: 2, theme: 'office', weather: 'night' } });
-  const { world: w, me } = host.session, dark = () => host.tell().said.facts.dark;
-  assert.equal(heard.out.news.said.facts.dark, false, 'with a torch on');
+  await host.hear({ id: 1, ask: 'begin', kind: 'quick', options: { seed: 2, theme: 'office', weather: 'night' } });
+  const { world: w, me } = host.session, dark = () => host.tell().facts.dark;
+  assert.equal(heard.out.facts.dark, false, 'with a torch on');
   for (const l of w.lamps) l.on = false;
   me.torch = false;
   assert.equal(dark(), true);
