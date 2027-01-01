@@ -28,6 +28,8 @@ const BLOCKED = 60, ROUND = 30;
 const THROUGH = 40;
 /** One with a shotgun who sees someone within so far (m) racks it first, which takes so long (s). */
 const RACKED = 14, RACKING = 0.35;
+/** Fear from which someone keeps their head down and no longer fires back: two near misses are not enough, three in a row are. */
+const PINNED = 1.8;
 /** How far cover may be from someone in a fight (m), and how poor the aim still is of one who has hardly fired. */
 const STEPS = 3.5, FIRED = 0.6;
 /** Within so far (m, along both sides) someone is looked at every time. */
@@ -514,6 +516,15 @@ function getAway(world, p, m, pace) {
 function fallBack(world, p, m, pinned) {
   m.plan = 'back';
   const f = m.foe, i = p.intent;
+  if (f.seen && p.suppressed < PINNED && p.task?.kind !== 'treat' && canFight(world, p)) {
+    // Backward, and firing: a turned back only draws more.
+    const d = Math.max(0.1, apart(f, p));
+    i.stance = getAway(world, p, m, 'walk') || pinned ? 'crouch' : 'stand';
+    i.pace = 'walk';
+    aimAt(world, p, m, d);
+    i.trigger = shoot(world, p, m, d);
+    return;
+  }
   face(p, f.x, f.y);
   i.stance = getAway(world, p, m, pinned ? 'walk' : 'run') || pinned ? 'crouch' : 'stand';
   if (!canFight(world, p)) smokeOut(world, p, m, 0.3);

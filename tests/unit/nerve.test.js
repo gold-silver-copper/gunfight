@@ -50,3 +50,25 @@ test('a place that is shut in is told from one a long way off, and has no route'
   assert.equal(w.nav.route(5, 5, 75, 55), null);
   assert.ok(w.nav.route(5, 5, 90, 70));
 });
+
+test('a near miss does not stop one firing back, and a stream of them does', () => {
+  const shots = (fear) => {
+    const w = new World({ w: 60, h: 40, seed: 5 });
+    w.ready();
+    const me = w.add({ team: 'player', x: 20, y: 20, player: true }), p = addHostile(w, new Rng(3), { x: 30, y: 20, kind: 'rifleman' });
+    p.face = Math.PI;
+    sendAfter(w, p, me);
+    let fired = 0;
+    for (let k = 0; k < 360; k++) {
+      Object.assign(me, { hp: 1e6, wounds: [], state: 'up' });
+      // Neither breaks nor runs: only whether the gun is used is asked.
+      Object.assign(p, { suppressed: k > 120 ? fear : 0 });
+      p.mind.nerve = 1;
+      w.step();
+      if (k > 130) fired += w.events.filter((e) => e.kind === 'shot' && e.by === p.id).length;
+    }
+    return fired;
+  };
+  assert.ok(shots(0.9) > 1, `${shots(0.9)} after one near miss`);
+  assert.equal(shots(2.7), 0, 'not kept down by three');
+});
