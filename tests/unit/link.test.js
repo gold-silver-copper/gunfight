@@ -6,7 +6,8 @@ import { Host } from '../../src/link/host.js';
 import { Mirror } from '../../src/link/mirror.js';
 import { QuickFight } from '../../src/modes/quick.js';
 import { explode } from '../../src/sim/blasts.js';
-import { idle } from '../../src/sim/people.js';
+import { bring, depart } from '../../src/sim/carry.js';
+import { eyeHeight, idle } from '../../src/sim/people.js';
 
 /** A host whose answers are copied, as a thread's are. */
 function link() {
@@ -102,3 +103,23 @@ test('things are moved, split and refused by number', () => {
   alike(m, w, 'after moving things');
 });
 
+
+test('one who left and came back is known to the page in full, and can be shot at by a door', () => {
+  const { host, ask } = link(), m = new Mirror(ask('begin', { kind: 'quick', options: { seed: 2, theme: 'home' } })), { world: w, me } = host.session;
+  go(ask, m);
+  const p = w.people.find((q) => q !== me), kit = depart(w, p);
+  for (let k = 0; k < 3; k++) go(ask, m);
+  assert.equal(m.world.person(p.id), null);
+  w.people.push(p);
+  bring(w, p, kit);
+  go(ask, m);
+  alike(m, w, 'back again');
+  const q = m.world.person(p.id);
+  for (const k of ['x', 'y', 'z', 'face', 'crouch', 'team', 'look']) assert.deepEqual(q[k], p[k], `${k} is ${q[k]}`);
+  assert.ok(Number.isFinite(q.z + eyeHeight(q)));
+  // And should the page ever ask for what is no number, it goes no further.
+  go(ask, m, { intent: { aimZ: NaN, trigger: true } });
+  for (let k = 0; k < 60; k++) go(ask, m, { intent: { aimZ: NaN, trigger: k % 8 < 4 } });
+  assert.ok(w.finite());
+  assert.ok(Number.isFinite(me.aimP));
+});
