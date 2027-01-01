@@ -94,7 +94,7 @@ export function put(item, place) {
 }
 
 /** The person an item is on, or the outermost thing it is in, or itself. */
-function outermost(item) {
+export function outermost(item) {
   let i = item;
   while (i.place?.in) i = i.place.in;
   return i;
@@ -202,7 +202,7 @@ export function wear(person, item) {
 
 /** Done: put somewhere, or put to another thing. */
 const OK = { ok: true }, JOINED = { ok: true };
-const refuse = (why) => ({ ok: false, why });
+export const refuse = (why) => ({ ok: false, why });
 
 /** What a person can get at: their own things, the floor near, open stores. */
 export function canReach(world, person, item) {
@@ -355,6 +355,7 @@ export function split(world, person, item) {
 /** Empties a feed, or a gun's chamber and tube, into loose rounds. */
 export function unload(world, person, item) {
   if (!canReach(world, person, item)) return refuse('out of reach');
+  if (outermost(item).trade) return refuse('it is not yours');
   if (!item.rounds || (count(item) === 0 && !item.chamber)) return refuse('nothing in it');
   const all = [...item.rounds];
   if (item.chamber) all.push([item.chamber, 1]);

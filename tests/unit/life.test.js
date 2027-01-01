@@ -2,8 +2,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { along, lineOf, numberOf } from '../../src/land/life.js';
-import { crowd } from '../../src/land/ground.js';
+import { along, lineOf } from '../../src/land/life.js';
+import { crowd, numberOf } from '../../src/land/ground.js';
 import { planLand } from '../../src/land/plan.js';
 import { Walk } from '../../src/land/walk.js';
 

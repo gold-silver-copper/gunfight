@@ -7,8 +7,9 @@ import { townOf } from '../map/district.js';
 import { makeGround } from '../map/ground.js';
 import { Lay } from '../map/lay.js';
 import { scatter, site } from '../map/sites.js';
-import { stock } from '../map/stock.js';
-import { GROUND } from '../sim/materials.js';
+import { stock, supply } from '../map/stock.js';
+import { put } from '../sim/items.js';
+import { GROUND, MAT } from '../sim/materials.js';
 import { tile as packed } from '../sim/strips.js';
 import { RES } from '../sim/voxels.js';
 import { middle } from '../sim/things.js';
@@ -33,6 +34,8 @@ function countryOf({ kind, w, h, seed }) {
 
 /** From which number on those of a place are the dead. */
 export const FIRST_DEAD = 50;
+/** The number of the k-th person of a place. */
+export const numberOf = (n, k) => 1000 + n * 100 + k;
 /** The numbers within a place of all who are in it, alive or not. */
 export const crowd = (place) => [...Array(place.who?.size ?? 0).keys(), ...Array.from({ length: place.dead }, (_, k) => FIRST_DEAD + k)];
 
@@ -40,12 +43,31 @@ export const crowd = (place) => [...Array(place.who?.size ?? 0).keys(), ...Array
 export function layPlace(place) {
   const { world, rooms } = place.kind === 'town' ? townOf(place.seed) : countryOf(place), base = (place.n + 1) * EACH;
   stock(world, new Rng(hash(place.seed, 'stock')));
+  const shops = (place.who?.trades ?? []).map((trade, k) => counter(world, rooms, new Rng(hash(place.seed, 'shop', k)), trade, numberOf(place.n, k)));
   for (const list of [world.doors, world.lamps, world.things, [...world.items.list.values()]]) for (const o of list) o.id += base;
   // A town is seldom as big as its plot, and stands in the middle of it.
   const off = (size, own) => Math.round(((size - own) / 2) * BRICKS) / BRICKS;
-  const rng = new Rng(hash(place.seed, 'posts')), open = rng.shuffle(rooms.flatMap((r) => r.open)), who = crowd(place), posts = open.slice(0, who.length);
+  const rng = new Rng(hash(place.seed, 'posts')), open = rng.shuffle(rooms.flatMap((r) => r.open)), who = crowd(place), posts = [...shops, ...open.slice(shops.length, who.length)];
   const at = { x: place.x + off(place.w, world.w), y: place.y + off(place.h, world.h) };
   return { world, rooms, stands: standing(world, at, posts.map((q, k) => ({ x: q.x, y: q.y, n: place.n, k: who[k] }))), ...at };
+}
+
+/** How much room a counter needs about it (m), and how far behind its middle whoever keeps it stands. */
+const ROOM = [1.4, 1.2], BEHIND = 0.75;
+
+/** Sets a trader's counter up in the market hall, or wherever there is room. Returns where its keeper stands. */
+function counter(world, rooms, rng, trade, keeper) {
+  const { nav, doors, vox } = world, spots = [...rooms].sort((a, b) => (b.name === 'market') - (a.name === 'market')).flatMap((r) => rng.shuffle(r.open).sort((a, b) => b.inside - a.inside));
+  const clear = ({ x, y }) => {
+    for (let b = -ROOM[1]; b <= ROOM[1]; b += 0.12) for (let a = -ROOM[0]; a <= ROOM[0]; a += 0.12) if (nav.fineAt(x + a, y + b) !== 0) return false;
+    return doors.every((d) => Math.hypot(d.x - x, d.y - y) > 2.2) && world.stores.every((s) => !s.trade || Math.hypot(s.place.x - x, s.place.y - y) > 3.5);
+  };
+  const { x, y } = spots.find(clear) ?? spots[0], shop = world.items.make('container.counter', { trade, keeper, owes: null, owed: 0, due: 0 });
+  vox.box(x - 0.9, y - 0.25, 0, x + 0.9, y + 0.25, 0.9, MAT.wood);
+  put(shop, { at: 'fixture', x, y });
+  world.stores.push(shop);
+  supply(world, rng, shop, true);
+  return { x, y: y + BEHIND };
 }
 
 /** What grows and lies about by itself, clear of roads and places. */

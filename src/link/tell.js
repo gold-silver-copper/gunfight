@@ -64,7 +64,7 @@ export class Teller {
     this.world = world;
     this.people = new Known({}, { ...own('x', 'y', 'z', 'face', 'aimX', 'aimY', 'state', 'crouch', 'lean', 'vis', 'torch', 'surrendered', 'hold', 'held', 'carry', 'look', 'kind', 'team'), ragdoll: (p) => !!p.ragdoll });
     // Rounds are counted, as a feed changes in place.
-    this.items = new Known(own('def'), { ...own('n', 'chamber', 'uses', 'wear', 'clean', 'mode', 'cocked', 'loose', 'place'), rounds: count });
+    this.items = new Known(own('def'), { ...own('n', 'chamber', 'uses', 'wear', 'clean', 'mode', 'cocked', 'loose', 'place', 'trade', 'keeper', 'owes', 'owed'), rounds: count });
     this.doors = new Known(own('x', 'y', 'a', 'length', 'kind', 'm', 'w', 'h'), own('swing', 'speed', 'gone', 'version'));
     this.lamps = new Known(own('x', 'y', 'z', 'kind', 'power'), own('on'));
     this.stores = new Known({}, {});

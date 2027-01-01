@@ -18,11 +18,10 @@ const ROAM = 9, PARTY = [1, 4], WHOSE = [['others', 0.5], ['hostile', 3], ['yell
 const STAYS = [20, 180];
 /** How long the dead lie where nobody has seen them (s). */
 const LIE = 10800;
-/** Numbers for those of the places, and for those who come from elsewhere. */
-const PEOPLE = 1000, NEW = 100000;
+/** Numbers for those who come from elsewhere, clear of those of the places. */
+const NEW = 100000;
 
-/** The number of the k-th person of a place, and the tile a point is in. */
-export const numberOf = (n, k) => PEOPLE + n * 100 + k;
+/** The tile a point is in. */
 export const tileOf = (q) => key({ x: Math.floor(q.x / TILE) * TILE, y: Math.floor(q.y / TILE) * TILE });
 
 const middle = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });

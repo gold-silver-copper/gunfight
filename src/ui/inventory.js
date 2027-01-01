@@ -5,6 +5,7 @@ import { ITEMS, spec } from '../data/catalogue.js';
 import { ARMOUR } from '../data/gear.js';
 import { CARTRIDGES, LOADS } from '../data/guns.js';
 import { canReach, cellsOf, count, figures, fits, has, near } from '../sim/items.js';
+import { TRADES, asked, given, owed, shopOf } from '../sim/trade.js';
 import { countable, magFeel } from '../sim/weapon.js';
 import { h, fill } from './dom.js';
 import { icon } from './icons.js';
@@ -61,7 +62,7 @@ export class Inventory {
   draw() {
     const w = this.world, me = w.player, around = this.around();
     const told = (list) => list.map((i) => [i.id, i.n, count(i), i.uses, i.wear, i.place]);
-    const key = JSON.stringify([told(w.items.ownedBy(me)), around.map(([, , list]) => told(list))], (k, v) => (k === 'in' ? v.id : v));
+    const key = JSON.stringify([told(w.items.ownedBy(me)), around.map(([name, , list]) => [name, told(list)])], (k, v) => (k === 'in' ? v.id : v));
     if (key === this.key) return;
     this.key = key;
     const wornCard = (slot) => {
@@ -92,7 +93,7 @@ export class Inventory {
   /** Stores, bodies and the floor in reach: [name, holder or null, items]. */
   around() {
     const w = this.world, me = w.player, out = [];
-    for (const s of w.stores) if (near(w, me, s.place.x, s.place.y)) out.push([spec(s).name, s, w.items.inGrid(s)]);
+    for (const s of w.stores) if (near(w, me, s.place.x, s.place.y)) out.push([s.trade ? `${TRADES[s.trade].title}: you are owed ${owed(s, me)}` : spec(s).name, s, w.items.inGrid(s)]);
     for (const p of w.people) {
       if (p === me || (p.state === 'up' && !p.surrendered) || !near(w, me, p.x, p.y)) continue;
       const mine = w.items.where((q) => q.in === p);
@@ -136,7 +137,7 @@ export class Inventory {
       style: small ? { width: '64px', height: '40px' } : { width: `${w * CELL - 2}px`, height: `${hh * CELL - 2}px` },
       onpointerdown: (e) => this.grab(e, item), onpointerenter: () => this.tell(item), onfocus: () => this.tell(item),
       onkeydown: (e) => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); this.swap(item); } },
-    }, h('img', { src: icon(item), alt: '', draggable: false }), n !== null ? h(feel ? 'span.n.feel' : 'span.n', n) : null);
+    }, h('img', { src: icon(item), alt: '', draggable: false }), n !== null ? h(feel ? 'span.n.feel' : 'span.n', n) : null, shopOf(item) && h('span.price', asked(this.world.items, item)));
   }
 
   /** What an item is, in a line or two of plain figures. */
@@ -159,6 +160,9 @@ export class Inventory {
     else if (d.kind === 'grenade') bits.push(d.smoke ? 'smoke' : 'fragments', `${d.fuse} s fuse`);
     else if (d.kind === 'part') bits.push(Object.entries(d.does).map(([k, v]) => `${k} ${v}`).join(', '));
     bits.push(`${w.items.weight(item).toFixed(2)} kg`);
+    const shop = this.shop();
+    if (shopOf(item)) bits.push(`they ask ${asked(w.items, item)}`);
+    else if (shop && has(w.player, item)) bits.push(`they give ${given(w.items, shop, item)}`);
     fill(this.info, h('strong', d.name), ` ${bits.filter(Boolean).join('  /  ')}`);
   }
 
@@ -237,10 +241,16 @@ export class Inventory {
     this.draw();
   }
 
-  /** One press: theirs becomes yours, yours falls to the floor. */
+  /** A trader's counter in reach. */
+  shop() {
+    const w = this.world;
+    return w.stores.find((s) => s.trade && near(w, w.player, s.place.x, s.place.y));
+  }
+
+  /** One press: theirs becomes yours, yours goes on the counter, or falls to the floor where there is none. */
   swap(item) {
     const w = this.world, mine = has(w.player, item);
-    this.act({ do: 'move', item, to: mine ? { at: 'floor' } : { at: 'any' }, quick: true });
+    this.act({ do: 'move', item, to: !mine ? { at: 'any' } : this.shop() ? { at: 'on', item: this.shop() } : { at: 'floor' }, quick: true });
   }
 
   /** Keys that act on the thing under the pointer. */

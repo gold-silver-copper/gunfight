@@ -66,7 +66,10 @@ const FRIENDS = new Set(['player', 'others']);
 const atPeace = (p, o) => FRIENDS.has(p.team) && FRIENDS.has(o.team);
 /** Whether someone unseen may be one they have nothing against. */
 const unsure = (world, p) => p.mind.foe?.id === null && FRIENDS.has(p.team);
-const resent = (m, id) => (m.grudges ??= new Set()).add(id);
+/** Someone has made an enemy, of them and of all who live where they do. */
+export function resent(world, p, id) {
+  for (const o of world.people) if (o.mind && (o === p || (p.home !== undefined && o.home === p.home && o.team === p.team))) (o.mind.grudges ??= new Set()).add(id);
+}
 
 const enemies = (world, p) => world.people.filter((o) => against(world, p, o) && o.state !== 'dead' && !o.surrendered);
 /** Those who are not to be hit: their own, and whoever they have nothing against. */
@@ -124,7 +127,7 @@ function wary(world, p, m) {
   const on = Math.abs(turn(o.face, Math.atan2(p.y - o.y, p.x - o.x))) < 0.12 && o.ready > 0.6;
   m.stared = Math.max(0, (m.stared ?? 0) + (on ? 1 : -0.5) * STEP * (d < TOO_NEAR ? 1.6 : 1));
   if (d < WARNS * 0.8 || on) shout(world, p, on ? 'aimed' : 'warned', o);
-  if (m.stared > STARED) { resent(m, o.id); m.stared = 0; }
+  if (m.stared > STARED) { resent(world, p, o.id); m.stared = 0; }
   return true;
 }
 
@@ -244,7 +247,7 @@ function look(world, p, m) {
     m.poor = 1;
     m.alertUntil = world.time + ALERT_FOR;
     const by = world.person(p.lastHit?.by);
-    if (by && by.team !== p.team) resent(m, by.id);
+    if (by && by.team !== p.team) resent(world, p, by.id);
     if (by && !m.foe && by.team !== p.team) {
       const d = apart(by, p);
       m.foe = suspect(world, by.id, by.x + world.rng.normal() * d * 0.08, by.y + world.rng.normal() * d * 0.08);
@@ -259,7 +262,7 @@ function look(world, p, m) {
       m[`mourned${f.id}`] = true;
       // Blamed is whoever did it, if they are there to be seen.
       const by = world.person(f.killedBy?.by);
-      if (by && by.team !== p.team && shows(world, p, by, sight) > 0) resent(m, by.id);
+      if (by && by.team !== p.team && shows(world, p, by, sight) > 0) resent(world, p, by.id);
       m.bereavedUntil = world.time + 12;
       m.alertUntil = world.time + ALERT_FOR;
       shout(world, p, 'manDown', null);

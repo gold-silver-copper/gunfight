@@ -4,7 +4,7 @@
 import { apart, clamp, toward, turn } from '../core/math.js';
 import { CARTRIDGES, CLASSES } from '../data/guns.js';
 import { ITEMS, spec } from '../data/catalogue.js';
-import { addRound, canReach, chamberless, count, dropAt, giveRounds, has, hold, move, put, refresh, sling, stow, takeRound } from './items.js';
+import { addRound, canReach, chamberless, count, dropAt, giveRounds, has, hold, put, refresh, sling, stow, takeRound } from './items.js';
 import { apply, hurt, inspectBody, treats } from './health.js';
 import { arms, legs, slowness, tremble, unsteady } from './body.js';
 import { eyeHeight, flat, gunHeight, outrun, topple } from './people.js';
@@ -13,6 +13,7 @@ import { eat } from './needs.js';
 import { launch } from './rounds.js';
 import { release } from './blasts.js';
 import { strike } from './matter.js';
+import { deal } from './trade.js';
 import { boot, thingAt, thingById } from './things.js';
 import { doorTask, hitDoor, nearestDoor, sideOf, swing } from './doors.js';
 
@@ -484,7 +485,7 @@ const TASKS = {
     if (more && p.intent.useHeld) p.task = { ...t, t: 0, wound: more };
   },
   carry(world, p, it, { to }) {
-    const r = move(world, p, it, to);
+    const r = deal(world, p, it, to);
     if (!r.ok) world.say(p, r.why.toUpperCase());
   },
 };

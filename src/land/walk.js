@@ -4,21 +4,24 @@
 import { apart, clamp } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
 import { addHostile } from '../map/ground.js';
+import { supply } from '../map/stock.js';
 import { bring, depart } from '../sim/carry.js';
 import { bleeding } from '../sim/health.js';
 import { bindQuick, issue } from '../sim/loadout.js';
 import { DAY, HOUR, needs, pass } from '../sim/needs.js';
 import { sendAfter } from '../sim/bots.js';
 import { spec } from '../data/catalogue.js';
-import { put, sling, stow } from '../sim/items.js';
+import { near, put, sling, stow } from '../sim/items.js';
+import { TRADES, dealer } from '../sim/trade.js';
+import { heldGun } from '../sim/weapon.js';
 import { muster } from '../sim/squads.js';
 import { UNDEAD, addUndead } from '../sim/undead.js';
 import { able, bury, calm, elapse } from '../sim/rest.js';
 import { middle } from '../sim/things.js';
 import { DT, World } from '../sim/world.js';
 import { Ahead, key } from './ahead.js';
-import { FIRST_DEAD } from './ground.js';
-import { Life, numberOf, tileOf } from './life.js';
+import { FIRST_DEAD, numberOf } from './ground.js';
+import { Life, tileOf } from './life.js';
 import { TILE, planLand } from './plan.js';
 import { SKY_STEP, Sky } from './sky.js';
 
@@ -175,7 +178,17 @@ export class Walk {
     this.born = w.time;
   }
 
-  prompt() { return ''; }
+  /** The counter within reach of whoever is played, and somebody at it who deals with them. */
+  get shop() {
+    const { world: w, me } = this;
+    return w.stores.find((s) => s.trade && near(w, me, s.place.x, s.place.y) && dealer(w, me, s));
+  }
+
+  prompt() {
+    const { shop, me } = this;
+    if (!shop || me.state !== 'up') return '';
+    return heldGun(me) ? 'PUT YOUR GUN AWAY TO TRADE' : `[kit] TRADE WITH THE ${TRADES[shop.trade].title.toUpperCase()}`;
+  }
 
   /** A tile's matter: as it was left if it was changed, or as it was laid. */
   read(r) {
@@ -207,6 +220,15 @@ export class Walk {
     if (touched || this.changed.has(key(r))) this.changed.set(key(r), tile);
   }
 
+  /** Traders get new goods each day, and after days away no more than in one. */
+  supply() {
+    const w = this.world;
+    for (const s of w.stores) if (s.trade && w.time >= s.due) {
+      if (s.due > 0 && w.person(s.keeper)?.state === 'up') supply(w, new Rng(hash(this.land.seed, 'supply', s.id, s.due)), s);
+      s.due = w.time + DAY;
+    }
+  }
+
   /** What lies in the tiles that have come in, and who stands there. */
   enter() {
     const w = this.world, woken = [];
@@ -219,7 +241,7 @@ export class Walk {
         const id = numberOf(q.n, q.k);
         if (this.life.gone.has(id)) continue;
         this.life.gone.add(id);
-        this.waiting.push({ ref: { id, ...(q.k >= FIRST_DEAD ? { team: UNDEAD } : { team: this.land.places[q.n].who.team }) }, x: q.x, y: q.y, n: q.n });
+        this.waiting.push({ ref: { id, ...(q.k >= FIRST_DEAD ? { team: UNDEAD } : { team: this.land.places[q.n].who.team, trade: this.land.places[q.n].who.trades?.[q.k] }) }, x: q.x, y: q.y, n: q.n });
       }
       this.waiting.push(...(this.life.placed.get(k) ?? []));
       this.life.placed.delete(k);
@@ -260,11 +282,11 @@ export class Walk {
   }
 
   /** Someone met for the first time. Neither their post nor their looks hang on who comes by. */
-  settler({ id, team }, at, n) {
+  settler({ id, team, trade }, at, n) {
     const w = this.world;
     if (team === UNDEAD) return Object.assign(addUndead(w, { ...at, id, seed: this.land.seed }), { home: n });
     const rng = new Rng(hash(this.land.seed, 'who', id));
-    const p = addHostile(w, rng, { ...at, team, band: BANDS[team], kind: rng.weighted([['rifleman', 3], ['militia', 3], ['guard', 2], ['smg_rusher', 1], ['breacher', 0.7], ['marksman', 0.6]]), posture: rng.weighted([['guard', 3], ['free', 2]]) });
+    const p = addHostile(w, rng, { ...at, team, band: BANDS[team], kind: rng.weighted([['rifleman', 3], ['militia', 3], ['guard', 2], ['smg_rusher', 1], ['breacher', 0.7], ['marksman', 0.6]]), posture: trade ? 'guard' : rng.weighted([['guard', 3], ['free', 2]]) });
     p.id = id;
     p.home = n;
     return p;
@@ -356,6 +378,7 @@ export class Walk {
     this.meet(MET);
     if (w.steps % LOOKS === 1 && !w.sliding) {
       this.look();
+      this.supply();
       this.life.step(w.time - this.life.time);
     }
     if (w.steps % 30 === 0 && this.me.needs) {

@@ -75,6 +75,8 @@ export function planLand(seed) {
 
 /** How many towns are safe and how many are strongholds, with how many in each. Friends are few. */
 const SAFE = 2, SAFE_OF = [4, 6], STRONG = 3, STRONG_OF = [10, 16];
+/** Who trades in each, as `trade.js` has them. */
+const TRADES_IN = [['food', 'doctor'], ['arms', 'food']];
 /** How likely some others are to be lived in, and by how many. */
 const SQUATS = 0.25, SQUATS_OF = [2, 3], LONE = 0.08, LONE_OF = [1, 3], BLOCKS = 0.3, BLOCKS_OF = [2, 4];
 /** How far from anybody's door one sets out (m). */
@@ -88,7 +90,8 @@ function people({ seed, places }) {
   const rng = new Rng(hash(seed, 'people')), gang = () => rng.pick(['hostile', 'yellow']);
   const live = (p, team, of) => { p.who = { team, size: rng.int(...of) }; };
   const towns = rng.shuffle(places.filter((p) => p.kind === 'town')), safe = towns.splice(0, SAFE);
-  for (const p of safe) live(p, 'others', SAFE_OF);
+  // Between them they have food, a doctor and arms.
+  safe.forEach((p, k) => { live(p, 'others', SAFE_OF); p.who.trades = TRADES_IN[k]; });
   // The strong keep well away from them.
   const off = (p) => Math.min(...safe.map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
   towns.sort((a, b) => off(b) - off(a));

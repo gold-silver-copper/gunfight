@@ -54,7 +54,8 @@ export function landscape({ options, me }) {
   x.font = `600 ${land.places[0].w * K > 150 ? 20 : 15}px sans-serif`; x.textAlign = 'center';
   for (const p of land.places) if (p.kind === 'town') {
     box({ x: p.x + 8, y: p.y + 14, w: p.w - 16, h: p.h - 28 }, COLOURS.town);
-    x.fillStyle = '#14181a'; x.fillText(p.name, (p.x + p.w / 2) * K, (land.h - p.y - p.h / 2) * K + 7);
+    x.fillStyle = '#14181a'; x.fillText(p.name, (p.x + p.w / 2) * K, (land.h - p.y - p.h / 2) * K + (p.who?.trades ? 0 : 7));
+    if (p.who?.trades) { x.fillStyle = '#7a4a10'; x.fillText('TRADE', (p.x + p.w / 2) * K, (land.h - p.y - p.h / 2) * K + 18); }
   }
   arrow(x, me, me.x * K, (land.h - me.y) * K);
   return c;
