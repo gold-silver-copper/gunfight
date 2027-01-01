@@ -43,10 +43,10 @@ test('the host tells nothing of the replay until death, then tells it just once'
   const step = () => host.go({ intents: [null] }).news[0];
   assert.doesNotMatch(JSON.stringify(step()), /"(replay|order|squads|tracks)":/);
   hurt(world, me, { damage: 1000, by: me.id, cause: 'Fragmentation grenade' });
-  const { replay } = step().said.facts;
+  const { replay } = step().facts;
   assert.equal(replay.sentence, 'Your own grenade killed you.');
   assert.equal(replay.killer, null);
-  assert.equal(step().said.facts.replay, undefined);
+  assert.equal(step().facts.replay, undefined);
 });
 
 test('a shot from the front and a flanker behind must belong to the same squad', () => {

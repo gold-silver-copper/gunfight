@@ -276,9 +276,7 @@ export class World {
 
   /** A mark on the ground; the picture paints it once and keeps it. */
   stain(x, y, r, kind, more = {}) {
-    const mark = { x, y, r, kind, seed: this.rng.next(), ...more };
-    this.stains.push(mark);
-    this.emit({ ...mark, kind: 'stain', mark: kind });
+    this.stains.push({ x, y, r, kind, seed: this.rng.next(), ...more });
     if (this.stains.length > 3000) this.stains.splice(0, 500);
   }
 

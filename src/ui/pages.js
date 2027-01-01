@@ -155,7 +155,7 @@ export class Pages {
   dead(session) {
     const a = this.app, me = session.me, k = me.killedBy ?? {}, w = session.world;
     const by = k.by && w.person(k.by), gun = k.gun ? def(k.gun).name : null;
-    const how = by && by !== me ? `${by.name ? cap(by.name) : `A ${by.kind.replace('_', ' ')}`} with ${gun ? `a ${gun}` : k.cause}${k.far > 1 ? `, from ${Math.round(k.far)} metres` : ''}` : cap(k.cause ?? 'blood loss');
+    const how = by && by !== me ? `${`A ${by.kind.replace('_', ' ')}`} with ${gun ? `a ${gun}` : k.cause}${k.far > 1 ? `, from ${Math.round(k.far)} metres` : ''}` : cap(k.cause ?? 'blood loss');
     const places = [...new Set(me.wounds.filter((q) => q.damage > 2).map((q) => q.part.replace(/[LR]$/, '').replace(/([A-Z])/g, ' $1').toLowerCase()))];
     const { figure = null, play = null } = session.replay ? replay(session, a.settings.steady) : {};
     this.playReplay = play;

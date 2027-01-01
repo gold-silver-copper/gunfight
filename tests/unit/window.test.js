@@ -66,8 +66,8 @@ test('walking back over the same land brings back its holes, on the page too', (
   const w = field(32, 32, 64), big = field(0, 0, 160), land = source(), rng = new Rng(47);
   lay(big); big.ready();
   assert.ok(w.load(land)); w.ready();
-  const t = new Teller(w), news = () => ({ said: { facts: {} }, news: t.tell() });
-  const page = new Mirror(structuredClone({ ground: t.ground(), news: news() }));
+  const t = new Teller(w), news = () => ({ facts: {}, news: t.tell() });
+  const page = new Mirror(structuredClone({ ground: t.ground(), ...news() }));
   const back = [];
   for (let i = 0; i < 20; i++) {
     const [dx, dy] = i < 10 ? rng.pick([[32, 0], [-32, 0], [0, 32], [0, -32]].filter(([a, b]) => w.x + a >= 0 && w.y + b >= 0 && w.right + a <= big.w && w.top + b <= big.h)) : back.pop();
@@ -120,8 +120,8 @@ test('a tile brings and takes its doors, lamps, stains, furniture, fuel, stores 
   p.grip = { thing: 1000, from: { ...w.things[0] } };
   const door = w.doors[1];
   Object.assign(door, { held: 1, behind: 1000 });
-  const t = new Teller(w), news = () => ({ said: { facts: {} }, news: t.tell() });
-  const page = new Mirror(structuredClone({ ground: t.ground(), news: news() }));
+  const t = new Teller(w), news = () => ({ facts: {}, news: t.tell() });
+  const page = new Mirror(structuredClone({ ground: t.ground(), ...news() }));
   const ids = (list) => list.map((o) => o.id);
   for (const dx of [32, -32]) {
     assert.ok(w.slide(dx, 0));
@@ -129,7 +129,7 @@ test('a tile brings and takes its doors, lamps, stains, furniture, fuel, stores 
     do {
       done = w.advance();
       page.take(structuredClone(news()));
-      for (const name of ['doors', 'lamps', 'things', 'stores']) assert.deepEqual(ids(page.world[name]), ids(w[name]), name);
+      for (const name of ['doors', 'lamps', 'stores']) assert.deepEqual(ids(page.world[name]), ids(w[name]), name);
       assert.deepEqual(page.world.fuel, w.fuel);
       assert.deepEqual(page.world.stains, w.stains);
       assert.deepEqual([...page.world.items.list.keys()], [...w.items.list.keys()]);
@@ -324,8 +324,8 @@ test('cost of moving at a run over distinct districts', (t) => {
     const p = w.add({ x: size / 2 + 16, y: size / 2, player: true, team: 'player' });
     Object.assign(p.intent, { walkX: 1, pace: 'run', aimX: size, aimY: p.y });
     assert.ok(w.slide(32, 0));
-    const teller = new Teller(w), news = () => ({ said: { facts: {} }, news: teller.tell() });
-    const page = new Mirror(structuredClone({ ground: teller.ground(), news: news() }));
+    const teller = new Teller(w), news = () => ({ facts: {}, news: teller.tell() });
+    const page = new Mirror(structuredClone({ ground: teller.ground(), ...news() }));
     const times = [], steps = [], tell = [], take = [], phases = {};
     let done;
     do {

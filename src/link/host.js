@@ -84,15 +84,15 @@ export class Host {
     this.teller = new Teller(this.session.world);
     this.fight = new LastFight();
     const ground = this.teller.ground();
-    return { ground, news: this.tell(true) };
+    return { ground, ...this.tell(true) };
   }
 
   /** What the page is told after a step, or after anything that may change something. */
   tell(whole = false) {
     const s = this.session, { over, clock } = s;
-    const facts = { over, clock, date: s.date, dark: hidden(s.world, s.me), grips: grips(s.world, s.me) };
+    const facts = { over, clock, date: s.date, prompt: s.prompt(), dark: hidden(s.world, s.me), grips: grips(s.world, s.me) };
     if (whole) Object.assign(facts, { kind: s.kind, options: s.options, short: s.short, g: { gates: s.g.gates?.map(({ x, y }) => ({ x, y })) } });
-    return { said: { facts, prompt: s.prompt() }, news: this.teller.tell() };
+    return { facts, news: this.teller.tell() };
   }
 
   /** Plays a step for each intent, and tells of each. */
@@ -107,7 +107,7 @@ export class Host {
         if (w.steps % 30 === 0) bindQuick(w, me);
         const replay = this.fight?.record(w), cost = performance.now() - began, update = this.tell();
         if (replay) {
-          update.said.facts.replay = replay;
+          update.facts.replay = replay;
           this.fight = null;
         }
         return { ...update, cost };
@@ -183,10 +183,9 @@ function sound(intent, me) {
 /** The buffers in an answer that are its own, to hand over and not copy. */
 function handed(out) {
   const g = out.ground, of = [g?.ground, g?.roof, g?.vox.index, g?.vox.store, g?.nav.fine, g?.nav.level, g?.nav.way];
-  for (const n of [out.news, ...(Array.isArray(out.news) ? out.news : [])]) {
-    const t = n?.news?.steps === undefined ? null : n.news;
-    if (t?.changes) for (const { box } of t.changes) if (box) of.push(box.cells, box.index, box.ground, box.roof);
-    if (t) of.push(t.people.parts, t.bricks?.at, t.bricks?.is, t.bricks?.cells);
+  for (const { news: t } of Array.isArray(out.news) ? out.news : out.news ? [out] : []) {
+    for (const { box } of t.changes ?? []) if (box) of.push(box.cells, box.index, box.ground, box.roof);
+    of.push(t.people.parts, t.bricks?.at, t.bricks?.is, t.bricks?.cells);
   }
   return of.filter(Boolean).map((a) => a.buffer);
 }

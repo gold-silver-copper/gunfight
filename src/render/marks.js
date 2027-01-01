@@ -67,11 +67,6 @@ export class Marks {
     }
   }
 
-  /** Paints whatever the world has marked since last time. */
-  follow(events) {
-    for (const e of events) if (e.kind === 'stain') this.paint({ ...e, kind: e.mark });
-  }
-
   all(world) {
     for (const m of world.stains) this.paint(m);
   }

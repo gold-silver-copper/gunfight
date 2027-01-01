@@ -286,7 +286,6 @@ class App {
     this.renderer.remember(w);
     s.take(news);
     this.fx.take(w, w.events);
-    if (this.renderer.of === w) this.renderer.marks.follow(w.events);
     this.audio.hear(w);
     this.hud.take(w);
     if (s.over && this.endedOf !== s) this.ended();

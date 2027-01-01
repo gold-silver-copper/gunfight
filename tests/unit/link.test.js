@@ -4,6 +4,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Host } from '../../src/link/host.js';
 import { Mirror } from '../../src/link/mirror.js';
+import { Teller } from '../../src/link/tell.js';
+import { Rng } from '../../src/core/rng.js';
+import { hang } from '../../src/sim/doors.js';
+import { dropAt } from '../../src/sim/items.js';
+import { World } from '../../src/sim/world.js';
 import { QuickFight } from '../../src/modes/quick.js';
 import { explode } from '../../src/sim/blasts.js';
 import { bring, depart } from '../../src/sim/carry.js';
@@ -23,7 +28,7 @@ function link() {
 }
 const go = (ask, m, more = {}) => {
   const { news } = ask('go', { intents: [{ ...idle(), aimX: m.me.x + 5, aimY: m.me.y, ...more.intent }], watched: !!more.watched });
-  for (const n of news) if (n.ground) m.open(n); else m.take(n);
+  for (const n of news) m.take(n);
 };
 
 /** Fails unless what the page can see of a world is what there is. */
@@ -122,4 +127,44 @@ test('one who left and came back is known to the page in full, and can be shot a
   for (let k = 0; k < 60; k++) go(ask, m, { intent: { aimZ: NaN, trigger: k % 8 < 4 } });
   assert.ok(w.finite());
   assert.ok(Number.isFinite(me.aimP));
+});
+
+test('whatever goes, comes back or changes places, the page knows neither more nor less than there is', () => {
+  const w = new World({ w: 40, h: 40, seed: 5 }), rng = new Rng(9);
+  w.ready();
+  w.add({ team: 'player', x: 5, y: 5, player: true });
+  const all = { people: [], doors: [], lamps: [], stains: [], stores: [], fuel: [], items: [] };
+  for (let k = 0; k < 8; k++) {
+    all.people.push(w.add({ team: 'others', x: 8 + k * 2, y: 20 }));
+    all.doors.push(hang(w, { x: 3 + k * 3, y: 30, a: 0, length: 1 }));
+    w.addLamp(3 + k * 3, 10);
+    w.stain(5 + k, 35, 0.3, 'blood');
+    const i = w.items.make('med.bandage'), s = w.items.make('container.crate');
+    dropAt(w, i, 10 + k, 12);
+    s.place = { at: 'fixture', x: 20, y: 4 + k };
+    w.stores.push(s);
+    all.items.push(i);
+    all.stores.push(s);
+    all.fuel.push([`f${k}`, { x: k, y: 1, r: 0.4, gone: false }]);
+  }
+  all.lamps = [...w.lamps];
+  all.stains = [...w.stains];
+  const t = new Teller(w), tell = () => structuredClone({ facts: {}, news: t.tell() }), page = new Mirror({ ground: t.ground(), ...tell() });
+  const some = (list) => rng.shuffle(list.filter(() => rng.chance(0.6)));
+  for (let n = 0; n < 60; n++) {
+    w.people = [w.player, ...some(all.people)];
+    for (const k of ['doors', 'lamps', 'stains', 'stores']) w[k] = some(all[k]);
+    w.fuel = new Map(some(all.fuel));
+    w.items.list = new Map([...w.stores, ...some(all.items)].map((i) => [i.id, i]));
+    for (const p of w.people) if (rng.chance(0.3)) p.x += rng.range(-1, 1);
+    for (const d of w.doors) if (rng.chance(0.3)) d.swing = rng.range(-1, 1);
+    for (const l of w.lamps) if (rng.chance(0.3)) l.on = !l.on;
+    for (const i of all.items) if (rng.chance(0.2)) i.place = { ...i.place, x: rng.range(5, 30) };
+    page.take(tell());
+    const q = page.world, by = (list, of) => list.map(of).sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1));
+    assert.deepEqual(q.people.map((p) => [p.id, p.x, p.y, p.z, p.state, p.team, p.face]), w.people.map((p) => [p.id, p.x, p.y, p.z, p.state, p.team, p.face]), `people, ${n}`);
+    for (const [k, of] of [['doors', (d) => [d.id, d.x, d.length, d.swing, d.cells.length]], ['lamps', (l) => [l.id, l.x, l.z, l.on]], ['stains', (m) => [m.seed, m.x, m.kind]], ['stores', (i) => [i.id, i.def, i.place.y]]]) assert.deepEqual(by(q[k], of), by(w[k], of), `${k}, ${n}`);
+    assert.deepEqual(by([...q.fuel], ([k, f]) => [k, f.x, f.r, f.gone]), by([...w.fuel], ([k, f]) => [k, f.x, f.r, f.gone]), `fuel, ${n}`);
+    assert.deepEqual(by([...q.items.list.values()], (i) => [i.id, i.def, i.place.x]), by([...w.items.list.values()], (i) => [i.id, i.def, i.place.x]), `items, ${n}`);
+  }
 });

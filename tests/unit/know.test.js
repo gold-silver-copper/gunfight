@@ -250,8 +250,8 @@ test('nothing reaches the page\'s facts before it was learned', () => {
   // Before any check or look: nothing learned is sent.
   for (let k = 0; k < 40; k++) {
     for (const n of step()) {
-      assert.equal(n.said.facts.checked, undefined);
-      assert.equal(n.said.facts.inspected, undefined);
+      assert.equal(n.facts.checked, undefined);
+      assert.equal(n.facts.inspected, undefined);
       assert.ok(!n.news.events.some((e) => e.kind === 'checked' || e.kind === 'inspected'));
     }
   }
