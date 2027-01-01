@@ -195,7 +195,7 @@ export class Walk {
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(p);
     }
-    for (const g of groups.values()) for (let k = 0; k < g.length; k += 4) muster(this.world, g.slice(k, k + 4), { walks });
+    for (const g of groups.values()) for (let k = 0; k < g.length; k += 4) muster(this.world, g.slice(k, k + 4), { walks, garrison: !walks });
   }
 
   /** Someone met for the first time. Neither their post nor their looks hang on who comes by. */

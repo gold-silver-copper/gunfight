@@ -25,11 +25,30 @@ function dayAt(world, x, y) {
 /** Lamplight goes level at this height (m): so it is drawn, and so it finds people. */
 export const LAMPLIGHT = 1.95;
 
+/**
+ * What has been worked out of light while all stand where they are: a world
+ * keeps one, `lit`, only while it thinks or looks, and otherwise none. It is
+ * begun anew when something in the way of light changes.
+ */
+export const unlit = (world) => ({ sight: world.sightVersion, at: new Map(), shows: new Map() });
+function litOf(world) {
+  if (world.lit && world.lit.sight !== world.sightVersion) world.lit = unlit(world);
+  return world.lit;
+}
+
 /** How bright it is at a place, 0 dark to 1 a clear day. */
 export function lightAt(world, x, y) {
+  const lit = litOf(world), key = x * 65537 + y, had = lit?.at.get(key);
+  if (had !== undefined) return had;
+  const l = measured(world, x, y);
+  lit?.at.set(key, l);
+  return l;
+}
+
+function measured(world, x, y) {
   let l = dayAt(world, x, y);
   for (const p of world.lamps) {
-    if (!p.on) continue;
+    if (!p.on || Math.abs(p.x - x) > 6.5 || Math.abs(p.y - y) > 6.5) continue;
     const d = Math.hypot(p.x - x, p.y - y);
     if (d < 6.5 && 0.26 * p.power * (1 - d / 8) > l && world.clearLine(p.x, p.y, LAMPLIGHT, x, y, LAMPLIGHT)) l = Math.max(l, 0.26 * p.power * (1 - d / 8));
   }
@@ -72,6 +91,14 @@ const givenAway = (world, p) => p.torch || world.time - p.firedAt < FLASH || inB
 export function showsFrom(world, p) {
   // By day this is all that is asked.
   if (dayAt(world, p.x, p.y) >= LIT) return Infinity;
+  const lit = litOf(world), had = lit?.shows.get(p);
+  if (had !== undefined) return had;
+  const far = showsInDark(world, p);
+  lit?.shows.set(p, far);
+  return far;
+}
+
+function showsInDark(world, p) {
   const l = lightAt(world, p.x, p.y);
   if (l >= LIT || givenAway(world, p)) return Infinity;
   return Math.max(UNLIT + STIRS * p.speed, FAR * (l / LIT) ** 4);

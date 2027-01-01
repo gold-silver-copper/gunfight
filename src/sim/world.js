@@ -19,7 +19,7 @@ import { vitals } from './health.js';
 import { ragdoll } from './ragdoll.js';
 import { hands } from './weapon.js';
 import { hear } from './hearing.js';
-import { sense } from './sight.js';
+import { sense, unlit } from './sight.js';
 import { think } from './bots.js';
 
 export const DT = 1 / 60;
@@ -163,8 +163,15 @@ export class World {
     this.emit({ kind, x: p.x, y: p.y, z, by: p.id, ...more });
   }
 
+  /** Someone by number. Where each stood in the list last is tried first, as most are asked for again and again. */
   person(id) {
-    return this.people.find((p) => p.id === id) ?? null;
+    if (id == null) return null;
+    const { people } = this, p = people[this.order?.get(id)];
+    if (p?.id === id) return p;
+    const at = people.findIndex((q) => q.id === id);
+    if (at < 0) return null;
+    this.order = new Map(people.map((q, n) => [q.id, n]));
+    return people[at];
   }
 
   add(options) {
@@ -236,7 +243,11 @@ export class World {
   /** Whether one point sees another past matter and leaves (smoke apart). */
   clearLine(ax, ay, az, bx, by, bz) {
     const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz);
-    return l < 1e-4 || this.seeFar(ax, ay, az, dx / l, dy / l, dz / l, l) >= l - 0.02;
+    if (l < 1e-4) return true;
+    // Most looks end at a wall, and then no leaf matters.
+    if (this.vox.see(ax, ay, az, dx / l, dy / l, dz / l, l) < l - 0.02) return false;
+    const d = nearestDoor(this, ax, ay, az, dx / l, dy / l, dz / l, l);
+    return !d || !OPAQUE[d.m] || d.t >= l - 0.02;
   }
 
   addLamp(x, y, { kind = 'warm', z = 2.25, on = true, power = 1 } = {}) {
@@ -369,7 +380,9 @@ export class World {
     // Long searches are shared out over steps, so a shout is not a stutter.
     this.searches = 2;
     this.smokes = this.smokes.filter((s) => this.time - s.born < s.life);
+    this.lit = unlit(this);
     think(this, DT);
+    this.lit = null;
     this.probe?.('minds');
     for (const p of this.people) hands(this, p, DT);
     for (const p of this.people) walk(this, p, DT);
@@ -413,7 +426,9 @@ export class World {
       this.sightVersion++;
     }
     this.probe?.('walking grid');
+    this.lit = unlit(this);
     sense(this, DT);
+    this.lit = null;
     this.probe?.('sight');
     hear(this);
     this.probe?.('hearing');

@@ -28,6 +28,8 @@ const BLOCKED = 60, ROUND = 30;
 const THROUGH = 40;
 /** One with a shotgun who sees someone within so far (m) racks it first, which takes so long (s). */
 const RACKED = 14, RACKING = 0.35;
+/** Within so far (m, along both sides) someone is looked at every time. */
+const NIGH = 26;
 
 export function giveMind(world, p, kind, { posture = 'free', post = null, beat = null, home = null } = {}) {
   p.mind = {
@@ -150,8 +152,18 @@ function look(world, p, m) {
   const sight = sightOf(world, p);
   const alert = world.time < m.alertUntil || m.foe !== null;
   let best = null, share = 0;
-  for (const o of enemies(world, p)) {
-    const s = shows(world, p, o, sight);
+  const known = (m.eyed ??= new Map());
+  m.looks = (m.looks ?? 0) + 1;
+  for (const o of world.people) {
+    if (o.state === 'dead' || o.surrendered || !against(world, p, o)) continue;
+    // Someone far off is looked for a few times a second, and taken to be as they were meanwhile.
+    const far = Math.abs(o.x - p.x) + Math.abs(o.y - p.y), turns = far < NIGH || o.id === m.foe?.id ? 1 : far < NIGH * 2.5 ? 3 : 6;
+    let s = known.get(o.id) ?? 0;
+    if ((m.looks + o.id) % turns === 0) {
+      const was = s;
+      s = shows(world, p, o, sight);
+      if (s !== was) { if (s > 0) known.set(o.id, s); else known.delete(o.id); }
+    }
     if (s > share) { share = s; best = o; }
   }
   if (best) {
