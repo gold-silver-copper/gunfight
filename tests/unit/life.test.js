@@ -77,6 +77,8 @@ test('a party on the road walks in as people, and goes on out of sight again', (
   life.away = [{ trip: { id: -9, n: s.road.a, to: s.road.b, d, line, stays: 50 }, of }];
   let came = 0, left = false;
   for (let k = 0; k < 15000 && !left; k++) {
+    // Nobody but them: whoever they met might keep them.
+    w.people = w.people.filter((p) => p === s.me || of.some((r) => r.id === p.id));
     Object.assign(s.me, { hp: 1e6, wounds: [], state: 'up' });
     s.step();
     if (k % 30 !== 0) continue;

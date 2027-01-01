@@ -4,7 +4,6 @@
 import { Rng, hash } from '../core/rng.js';
 import { apart } from '../core/math.js';
 import { ofKind } from '../data/catalogue.js';
-import { ARCHETYPES } from '../data/minds.js';
 import { face, giveMind, go } from './bots.js';
 import { issue } from './loadout.js';
 import { stow } from './items.js';
@@ -70,7 +69,8 @@ export function roam(world, p, m) {
   }
   if (m.after) {
     const { x, y, until } = m.after;
-    if (now > until || apart(m.after, p) < THERE) m.after = null;
+    // At a noise's place there is nothing more to go by. Somebody is not reached until they are in hand.
+    if (now > until || (m.after.id == null && apart(m.after, p) < THERE)) m.after = null;
     else return toward(world, p, m, x, y, k);
   }
   // A step or two one way or another, and a long time between.
@@ -104,7 +104,7 @@ function toward(world, p, m, x, y, k) {
 }
 
 /** Whether one still has the wits and the rounds to shoot. */
-export const shoots = (p) => !!KINDS[p.kind]?.armed && !!heldGun(p) && p.mind.a === ARCHETYPES[p.kind];
+export const shoots = (p) => !!KINDS[p.kind]?.armed && !!heldGun(p) && p.mind.kind === p.kind;
 
 /** A noise of the living, or a loud one of anybody's, is gone after: the louder, the surer they are of where. */
 export function roused(world, p, e, db) {
