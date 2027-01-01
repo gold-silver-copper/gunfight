@@ -4,6 +4,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { hurt } from '../../src/sim/health.js';
 import { addUndead } from '../../src/sim/undead.js';
+import { ofKind } from '../../src/data/catalogue.js';
+import { Rng } from '../../src/core/rng.js';
+import { hold } from '../../src/sim/items.js';
+import { makeGun } from '../../src/sim/loadout.js';
 import { World } from '../../src/sim/world.js';
 
 const field = (kind, x = 30) => {
@@ -27,7 +31,7 @@ test('one of the dead sees somebody near, comes, and tears at them', () => {
   }
 });
 
-test('the head stops them, the body hardly, and nothing makes them bleed or afraid', () => {
+test('blows stop them by the head, by the body hardly, and nothing makes them bleed or afraid', () => {
   const { w, z } = field('shambler', 70);
   for (let k = 0; k < 3; k++) hurt(w, z, { damage: 35, part: 'torso' });
   assert.equal(z.state, 'up');
@@ -35,6 +39,32 @@ test('the head stops them, the body hardly, and nothing makes them bleed or afra
   assert.equal(z.suppressed, 0);
   hurt(w, z, { damage: 45, part: 'head' });
   assert.equal(z.state, 'dead');
+});
+
+test('one bullet of any gun ends one of the dead, wherever it hits, unless a plate stops it', () => {
+  for (const d of ofKind('gun')) for (const kind of ['shambler', 'runner']) {
+    const { w, me, z } = field(kind, 24);
+    z.mind = null;
+    hold(w, me, makeGun(w, new Rng(2), d, 0.5).gun);
+    Object.assign(me.intent, { aimX: z.x, aimY: z.y });
+    run(w, 1);
+    let hits = 0;
+    for (let k = 0; k < 600 && hits === 0; k++) {
+      me.intent.trigger = k % 40 < 2;
+      w.step();
+      hits += w.events.filter((e) => e.kind === 'wounded' && e.person === z.id).length;
+    }
+    assert.ok(hits > 0 && z.state === 'dead', `${d.name}, ${kind}: ${hits} hits, ${z.hp} left`);
+  }
+  for (const part of ['head', 'torso', 'pelvis', 'forearmL', 'footR']) for (const stopped of [false, true]) {
+    const { w, z } = field('undead_soldier');
+    hurt(w, z, { damage: 6, part, gun: 'gun', stopped });
+    assert.equal(z.state === 'dead', !stopped, `${part}, ${stopped ? 'stopped' : 'through'}`);
+  }
+  // The living are not so easily ended.
+  const { w, me } = field('shambler');
+  hurt(w, me, { damage: 20, part: 'torso', gun: 'gun' });
+  assert.equal(me.state, 'up');
 });
 
 test('a shot is gone after from far off, and one another is left alone', () => {

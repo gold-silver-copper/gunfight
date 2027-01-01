@@ -10,7 +10,7 @@ import { dropAt } from './items.js';
 import { clean, cure } from './needs.js';
 import { fallen } from './ragdoll.js';
 
-/** What of a blow anywhere but the head one of the dead takes. */
+/** What of a blow or a blast anywhere but the head one of the dead takes. A bullet that gets through to them ends them, wherever it hits. */
 const UNFELT = 0.4;
 const WOUND_MOST = 2.5, DOWN_BLEED = 0.6;
 /** From how near (m) seeing a friend die frightens, and how much. */
@@ -63,7 +63,6 @@ export function hurt(world, p, hit) {
   if (p.state === 'dead') return;
   const part = hit.part ?? 'torso';
   const zone = ZONES[ZONE_OF[PARTS.indexOf(part)]] ?? ZONES.torso;
-  // The dead stop for nothing but the head.
   const dead = p.undead ? (part === 'head' ? (hit.flat ? 2 : 1) : hit.flat ? UNFELT + 0.3 : UNFELT) : 1;
   let damage = hit.damage * (hit.flat ? 1 : zone.damage) * dead;
   if (!(damage > 0.05)) return;
@@ -90,7 +89,7 @@ export function hurt(world, p, hit) {
   world.emit({ kind: 'wounded', x: hit.x ?? p.x, y: hit.y ?? p.y, z: hit.z ?? p.z + 1, person: p.id, by: hit.by ?? null, damage, dx: hit.dx ?? 0, dy: hit.dy ?? 0, stopped: !!hit.stopped });
   // A hit breaks off what the hands were doing to a wound.
   if (p.task?.kind === 'treat') p.task = null;
-  if (p.hp <= 0) return die(world, p, hit);
+  if (p.hp <= 0 || (p.undead && hit.gun && !hit.stopped)) return die(world, p, hit);
   if (p.hp <= DOWN_HP && p.state === 'up' && !p.undead) goDown(world, p);
 }
 
