@@ -6,7 +6,7 @@ import { apart } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
 import { able } from '../sim/rest.js';
 import { key } from './ahead.js';
-import { TILE } from './plan.js';
+import { TILE, along } from './plan.js';
 
 /** How fast a party goes (m/s), how far ahead it looks for its way, and how far one walks behind another (m). */
 const PACE = 2.8, AHEAD = 15, FILE = 1.6;
@@ -24,29 +24,10 @@ const NEW = 100000;
 /** The tile a point is in. */
 export const tileOf = (q) => key({ x: Math.floor(q.x / TILE) * TILE, y: Math.floor(q.y / TILE) * TILE });
 
-const middle = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 const lengthOf = (line) => line.slice(1).reduce((s, q, k) => s + apart(line[k], q), 0);
 
-/** The point so far along a line. */
-export function along(line, d) {
-  for (let k = 1; k < line.length; k++) {
-    const l = apart(line[k - 1], line[k]);
-    if (d <= l && l > 0) { const t = Math.max(0, d) / l; return { x: line[k - 1].x + (line[k].x - line[k - 1].x) * t, y: line[k - 1].y + (line[k].y - line[k - 1].y) * t }; }
-    d -= l;
-  }
-  return { ...line.at(-1) };
-}
-
 /** A road as a line, from the middle of town `n` to that of the other. */
-export function lineOf({ a, strips }, n) {
-  const [s, t, u] = strips.map(middle), half = 3, level = strips[0].w > strips[0].h;
-  // The middle strip runs across the other two, and ends in the middle of each.
-  const line = level ? [{ x: 0, y: s.y }, { x: t.x, y: s.y }, { x: t.x, y: u.y }, { x: 0, y: u.y }] : [{ x: s.x, y: 0 }, { x: s.x, y: t.y }, { x: u.x, y: t.y }, { x: u.x, y: 0 }];
-  const k = level ? 'x' : 'y', size = level ? 'w' : 'h', end = (r) => (middle(r)[k] < t[k] ? r[k] + half : r[k] + r[size] - half);
-  line[0][k] = end(strips[0]);
-  line[3][k] = end(strips[2]);
-  return a === n ? line : line.reverse();
-}
+export const lineOf = ({ a, line }, n) => (a === n ? line : [...line].reverse());
 
 export class Life {
   /** `walk` is the land as walked, which knows who lies asleep where. */

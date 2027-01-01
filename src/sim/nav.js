@@ -342,7 +342,7 @@ const DX = [1, -1, 0, 0, 1, 1, -1, -1];
 const DY = [0, 0, 1, -1, 1, -1, 1, -1];
 
 /** A binary heap of (item, key), least key first, kept between searches. */
-class Heap {
+export class Heap {
   constructor() {
     this.items = new Int32Array(4096);
     this.keys = new Float64Array(4096);

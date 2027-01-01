@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { layPlace, layTile } from '../../src/land/ground.js';
-import { TILE, planLand, within } from '../../src/land/plan.js';
+import { TILE, along, passes, planLand, within } from '../../src/land/plan.js';
 import { Sky } from '../../src/land/sky.js';
 import { MAT } from '../../src/sim/materials.js';
 import { tile } from '../../src/sim/strips.js';
@@ -12,18 +12,21 @@ const meets = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h &&
 
 test('a land has its towns, roads that join them all, and country between, none on top of another', (t) => {
   for (let seed = 0; seed < 200; seed++) {
-    const land = planLand(seed), { places, roads, w, h } = land, towns = places.filter((p) => p.kind === 'town');
-    assert.equal(towns.length, 30);
+    const land = planLand(seed), { places, roads, ways, streams, w, h } = land, towns = places.filter((p) => p.kind === 'town');
+    assert.ok(towns.length >= 20, `${seed}: ${towns.length} towns`);
     assert.equal(new Set(towns.map((p) => p.name)).size, towns.length);
     assert.equal(w % TILE + h % TILE, 0);
     for (const p of places) {
       assert.ok(p.x > 0 && p.y > 0 && p.x + p.w < w && p.y + p.h < h, `${seed}: ${p.kind} hangs over the edge`);
       for (const q of places) if (p.n < q.n) assert.ok(!meets(p, q), `${seed}: ${p.kind} stands in ${q.kind}`);
+      for (const s of streams) assert.ok(!passes(p, s.line, s.wide / 2), `${seed}: ${p.kind} stands in the water`);
       if (p.kind === 'town' || p.kind === 'roadblock') continue;
-      for (const r of roads) for (const s of r.strips) assert.ok(!meets(p, s), `${seed}: ${p.kind} stands in the road`);
+      for (const s of ways) if (s.ground !== 'mud') assert.ok(!passes(p, s.line, s.wide / 2), `${seed}: ${p.kind} stands in the road`);
     }
     // A road goes through no town but its own two.
-    for (const r of roads) for (const s of r.strips) for (const q of towns) if (q.n !== r.a && q.n !== r.b) assert.ok(!meets(s, q), `${seed}: a road runs through ${q.name}`);
+    for (const r of roads) for (const q of towns) if (q.n !== r.a && q.n !== r.b) assert.ok(!passes(q, r.line), `${seed}: a road runs through ${q.name}`);
+    // All of a road is laid, whoever shares it.
+    for (const r of roads) for (let d = 0; d < r.metres; d += 9) { const q = along(r.line, d); assert.ok(ways.some((s) => passes({ ...q, w: 0, h: 0 }, s.line, 1)), `${seed}: a gap in the road from ${r.a} to ${r.b}`); }
     const seen = new Set([0]);
     for (let k = 0; k < towns.length; k++) for (const r of roads) if (seen.has(r.a) || seen.has(r.b)) { seen.add(r.a); seen.add(r.b); }
     assert.equal(seen.size, towns.length, `${seed}: a town cannot be got to`);

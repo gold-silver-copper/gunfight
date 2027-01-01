@@ -1,76 +1,258 @@
-// The whole land on paper, before any of it is laid: where the towns are, the
-// roads that join them, and what stands in the country between.
+// The whole land on paper, before any of it is laid: how it lies, where towns
+// grew up on it, the roads that go between them by the easiest way, and what
+// stands in the country, each where such a thing belongs.
 
+import { apart } from '../core/math.js';
 import { Rng, hash } from '../core/rng.js';
 import { THEMES } from '../data/themes.js';
+import { Heap } from '../sim/nav.js';
+import { CELL, relief, rounded, spread } from './relief.js';
 
 /** Ground comes and goes by squares of so many metres. */
 export const TILE = 32;
-/** Towns stand in a grid of so many, each somewhere in a square of its own (m). */
-const COLS = 6, ROWS = 5, SQUARE = TILE * 9;
-/** A town's plot (m). */
-const PLOT = 144;
+/** How big a land is (m), how many towns are on it, how big their plots are and how near each other (m). */
+const WIDE = TILE * 54, HIGH = TILE * 45, TOWNS = 24, PLOT = 144, BETWEEN = 36;
 const NAMES = ['Ford', 'Mill', 'Heath', 'Quay', 'Vale', 'Ridge', 'Marsh', 'Combe', 'Holt', 'Thorpe', 'Stoke', 'Barrow', 'Wick', 'Fell', 'Garth', 'Leigh', 'Dale', 'Holme', 'Shaw', 'Beck', 'Firth', 'Tarn', 'Croft', 'Down', 'Hythe', 'Brook', 'Cross', 'Moor', 'Stead', 'Weir'];
 /** Places stand on a grid this fine (m), a brick, and so are set into the land without cutting one. */
 const BRICK = 0.25;
 const snap = (v) => Math.round(v / BRICK) * BRICK;
-/** How wide a road is, how near it anything may stand, and how near each other (m). */
-const ROAD = 6, VERGE = 2, APART = 5, EDGE = 8;
-/** What may stand in the country, and how likely. */
-const COUNTRY = [['woods', 5], ['open', 4], ['farmhouse', 3], ['marsh', 1.5], ['quarry', 1], ['camp', 1], ['railyard', 0.7], ['ruin', 1], ['works', 0.6]];
-const TRIES = 4133;
-/** How many of the roads are watched. */
-const WATCHED = 0.43;
+/** How near a road or a stream anything may stand, and how near each other (m). */
+const VERGE = 2, APART = 5, EDGE = 8;
+/** The ways there are, by how many go by them: a main road, a by-road, and a track to a door. */
+const MAIN = { wide: 7, ground: 'asphalt' }, BY = { wide: 4.5, ground: 'gravel' }, TRACK = { wide: 2.6, ground: 'mud' };
+/** What share of the roads, those most gone by, are main roads. */
+const BUSY = 0.35;
+const TRIES = 3200;
+/** How near a road (squares) most things stand, and what share of the rest is left. */
+const NEAR_ROAD = 7, WILDS = 0.16;
+/** How many of the roads are watched, and how far before a bridge (m). */
+const WATCHED = 20, BEFORE = 12;
+/** What has a track to it, and how long at most (m). */
+const TRACKS = new Set(['farmhouse', 'quarry', 'works', 'railyard', 'camp', 'ruin']), TRACK_MOST = 130;
+
+/**
+ * What may stand in the country, and how likely at a spot, by shares from 0 to
+ * 1 of how high, damp, wooded and steep it is, and how far a road and a town
+ * are (squares).
+ */
+const COUNTRY = {
+  woods: (q) => 14 * Math.max(0, q.wood - 0.5) ** 1.2 + 0.1,
+  marsh: (q) => (q.damp > 0.84 ? 9 : 0),
+  quarry: (q) => (q.high > 0.72 ? 1.2 + 5 * Math.max(0, q.steep - 0.6) : 0),
+  open: (q) => (q.wood < 0.6 && q.damp < 0.85 ? 3.2 * (1.1 - q.steep) : 0.05),
+  farmhouse: (q) => (q.wood < 0.72 && q.damp < 0.84 ? (q.road < 9 ? 3.4 : 0.5) * (1.1 - q.steep) : 0.05),
+  works: (q) => (q.town < 9 ? 1.3 : 0.02),
+  railyard: (q) => (q.town < 11 && q.road < 8 ? 1.8 : 0),
+  ruin: (q) => 0.3 + 0.7 * q.high,
+  camp: (q) => (q.road > 12 ? 0.45 : 0.03),
+};
 
 const meets = (a, b, by = 0) => a.x < b.x + b.w + by && a.x + a.w > b.x - by && a.y < b.y + b.h + by && a.y + a.h > b.y - by;
-const middle = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
-/** The strip of road between two places on one line. */
-const strip = (a, b) => ({ x: Math.min(a.x, b.x) - ROAD / 2, y: Math.min(a.y, b.y) - ROAD / 2, w: Math.abs(a.x - b.x) + ROAD, h: Math.abs(a.y - b.y) + ROAD });
+export const middle = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+const lengthOf = (line) => line.slice(1).reduce((s, q, k) => s + apart(line[k], q), 0);
 
-/** A road from the middle of one town to the next: out, across, and in. */
-function road(rng, towns, a, b) {
-  const p = middle(towns[a]), q = middle(towns[b]), level = Math.abs(p.x - q.x) > Math.abs(p.y - q.y), k = level ? 'x' : 'y';
-  const [from, to] = p[k] < q[k] ? [towns[a], towns[b]] : [towns[b], towns[a]], size = level ? 'w' : 'h';
-  // It turns in the open, clear of either plot.
-  const turn = rng.range(from[k] + from[size] + ROAD, to[k] - ROAD);
-  const u = { ...p, [k]: turn }, v = { ...q, [k]: turn };
-  return { a, b, strips: [strip(p, u), strip(u, v), strip(v, q)], metres: Math.abs(p.x - q.x) + Math.abs(p.y - q.y) };
+/** Whether a line comes within `by` metres of a rectangle, or near enough. */
+export function passes({ x, y, w, h }, line, by = 0) {
+  const x0 = x - by, y0 = y - by, x1 = x + w + by, y1 = y + h + by;
+  for (let k = 1; k < line.length; k++) {
+    const p = line[k - 1], q = line[k];
+    if (Math.max(p.x, q.x) < x0 || Math.min(p.x, q.x) > x1 || Math.max(p.y, q.y) < y0 || Math.min(p.y, q.y) > y1) continue;
+    let from = 0, to = 1;
+    for (const [a, d, lo, hi] of [[p.x, q.x - p.x, x0, x1], [p.y, q.y - p.y, y0, y1]]) {
+      if (Math.abs(d) < 1e-9) continue;
+      const s = (lo - a) / d, t = (hi - a) / d;
+      from = Math.max(from, Math.min(s, t));
+      to = Math.min(to, Math.max(s, t));
+    }
+    if (from <= to) return true;
+  }
+  return false;
 }
 
-/** { w, h, places, roads }: all in metres from the land's corner. The first places are the towns. */
-export function planLand(seed) {
-  const rng = new Rng(hash(seed, 'land')), w = COLS * SQUARE, h = ROWS * SQUARE, places = [];
-  const add = (kind, r, more = {}) => places.push({ n: places.length, kind, x: snap(r.x), y: snap(r.y), w: snap(r.w), h: snap(r.h), seed: hash(seed, 'place', places.length), ...more });
-  for (let n = 0; n < COLS * ROWS; n++) {
-    const free = SQUARE - PLOT - EDGE * 2, at = (i) => Math.round(i * SQUARE + EDGE + rng.range(0, free));
-    add('town', { x: at(n % COLS), y: at(Math.floor(n / COLS)), w: PLOT, h: PLOT }, { name: NAMES[n] });
+/** The squares a rectangle lies on. */
+function squares({ cols, rows }, r, by = 0) {
+  const out = [], to = (v, most) => Math.max(0, Math.min(most - 1, Math.floor(v / CELL)));
+  for (let y = to(r.y - by, rows); y <= to(r.y + r.h + by, rows); y++) for (let x = to(r.x - by, cols); x <= to(r.x + r.w + by, cols); x++) out.push(y * cols + x);
+  return out;
+}
+
+/** Where towns grew up: on level ground out of the wet, not far from water, some in company and some alone. */
+function sites(rng, lie, w, h) {
+  const fair = [], out = [], far = spread(lie.wet, lie.cols, 20), step = CELL * 2;
+  for (let y = EDGE; y + PLOT < h - EDGE; y += step) for (let x = EDGE; x + PLOT < w - EDGE; x += step) {
+    const r = { x, y, w: PLOT, h: PLOT };
+    let steep = 0, damp = 0, near = 20, n = 0;
+    for (const i of squares(lie, r)) { near = Math.min(near, far[i]); steep += lie.steep[i]; damp += lie.damp[i]; n++; }
+    if (near > 1) fair.push({ ...r, good: 1 - steep / n - 0.5 * damp / n - 0.03 * near + 0.5 * rng.next() });
   }
-  const towns = [...places], roads = [];
-  for (let n = 0; n < towns.length; n++) {
-    if (n % COLS < COLS - 1) roads.push(road(rng, towns, n, n + 1));
-    if (n + COLS < towns.length) roads.push(road(rng, towns, n, n + COLS));
+  fair.sort((a, b) => b.good - a.good);
+  for (const r of fair) {
+    if (out.length === TOWNS) break;
+    if (!out.some((q) => meets(r, q, BETWEEN)) && !lie.streams.some((s) => passes(r, s.line, s.wide / 2 + VERGE))) out.push(r);
   }
-  const strips = roads.flatMap((r) => r.strips), size = (kind) => { const [a, b] = THEMES[kind].size; return { w: rng.range(a[0], b[0]), h: rng.range(a[1], b[1]) }; };
-  const fits = (r) => r.x > EDGE && r.y > EDGE && r.x + r.w < w - EDGE && r.y + r.h < h - EDGE && !places.some((p) => meets(r, p, APART));
-  // Some roads are watched: a block stands across them.
-  for (const { strips: [out, , into] } of rng.shuffle([...roads]).slice(0, Math.round(roads.length * WATCHED))) {
-    const s = rng.pick([out, into]), { w: bw, h: bh } = size('roadblock');
-    for (let k = 0; k < 20; k++) {
-      const level = s.w > s.h, m = middle(s), x = level ? rng.range(s.x, s.x + s.w) : m.x, y = level ? m.y : rng.range(s.y, s.y + s.h);
-      const r = { x: x - bw / 2, y: y - bh / 2, w: bw, h: bh };
-      if (!fits(r)) continue;
-      add('roadblock', r);
-      break;
+  return out;
+}
+
+/** Which towns have a road between them: all are joined, and where the way round is long there is another. */
+function pairs(towns) {
+  const all = [], joined = towns.map((_, n) => n), out = [], root = (n) => { while (joined[n] !== n) n = joined[n]; return n; };
+  for (const a of towns) for (const b of towns) if (a.n < b.n) all.push({ a: a.n, b: b.n, far: apart(middle(a), middle(b)) });
+  all.sort((p, q) => p.far - q.far);
+  const round = (a, b) => {
+    const far = new Map([[a, 0]]), todo = [a];
+    for (const n of todo) for (const p of out) {
+      const to = p.a === n ? p.b : p.b === n ? p.a : null;
+      if (to !== null && !(far.get(to) <= far.get(n) + p.far)) { far.set(to, far.get(n) + p.far); todo.push(to); }
+    }
+    return far.get(b) ?? Infinity;
+  };
+  for (const p of all) if (root(p.a) !== root(p.b)) { joined[root(p.a)] = root(p.b); out.push(p); }
+  for (const p of all) if (p.far < 480 && round(p.a, p.b) > 2.4 * p.far) out.push(p);
+  // Whoever goes from any town to any other goes by the main roads.
+  for (const p of out) p.by = 0;
+  for (const a of towns) {
+    const far = new Map([[a.n, 0]]), came = new Map(), todo = [a.n];
+    for (const n of todo) for (const p of out) {
+      const to = p.a === n ? p.b : p.b === n ? p.a : null;
+      if (to !== null && !(far.get(to) <= far.get(n) + p.far)) { far.set(to, far.get(n) + p.far); came.set(to, [n, p]); todo.push(to); }
+    }
+    for (const b of towns) for (let q = came.get(b.n); q; q = came.get(q[0])) q[1].by++;
+  }
+  const least = out.map((p) => p.by).sort((p, q) => q - p)[Math.floor(out.length * BUSY)];
+  return out.map((p) => ({ ...p, main: p.by > least }));
+}
+
+/** The cheapest way over squares from one to another, as a list of them. */
+function cheapest(cost, cols, from, to, least) {
+  const far = new Float32Array(cost.length).fill(Infinity), back = new Int32Array(cost.length).fill(-1), open = new Heap(), tx = to % cols, ty = Math.floor(to / cols);
+  const left = (i) => least * Math.hypot((i % cols) - tx, Math.floor(i / cols) - ty);
+  far[from] = 0;
+  open.push(from, left(from));
+  while (open.size > 0) {
+    const i = open.pop();
+    if (i === to) break;
+    const x = i % cols;
+    for (const [dx, dy, l] of [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]]) {
+      const j = i + dx + dy * cols;
+      if (x + dx < 0 || x + dx >= cols || j < 0 || j >= cost.length) continue;
+      const d = far[i] + l * cost[j];
+      if (d < far[j]) { far[j] = d; back[j] = i; open.push(j, d + left(j)); }
     }
   }
-  for (let k = 0; k < TRIES; k++) {
-    const kind = rng.weighted(COUNTRY), s = size(kind), r = { x: rng.range(EDGE, w - EDGE - s.w), y: rng.range(EDGE, h - EDGE - s.h), ...s };
-    if (fits(r) && !strips.some((q) => meets(r, q, VERGE))) add(kind, r);
+  const out = [];
+  for (let i = to; i >= 0; i = back[i]) out.push(i);
+  return out.reverse();
+}
+
+/**
+ * Roads by the easiest way, over others where there are any. Returns { roads,
+ * ways }: each road whole, { a, b, line, metres } from the middle of one town
+ * to that of the other, and every stretch once as it is laid, { line, wide, ground }.
+ */
+function roadsOf(lie, towns) {
+  const { cols, rows } = lie, cost = Float32Array.from(lie.steep, (s, i) => 1 + 5 * s ** 3 + (lie.wet[i] ? 14 : 0) + 2 * Math.max(0, lie.damp[i] - 0.85)), LEAST = 0.35;
+  cost.forEach((_, i) => { const x = i % cols, y = Math.floor(i / cols); if (x < 2 || y < 2 || x > cols - 3 || y > rows - 3) cost[i] = 1e6; });
+  const own = towns.map((t) => squares(lie, t, 4)), at = (q) => Math.floor(q.y / CELL) * cols + Math.floor(q.x / CELL), heart = towns.map((t) => at(middle(t)));
+  for (const list of own) for (const i of list) cost[i] = 1e6;
+  const routes = pairs(towns).map(({ a, b, main }) => {
+    for (const n of [a, b]) for (const i of own[n]) cost[i] = 1;
+    const way = cheapest(cost, cols, heart[a], heart[b], LEAST);
+    for (const n of [a, b]) for (const i of own[n]) cost[i] = 1e6;
+    for (const i of way) if (cost[i] < 1e6) cost[i] = LEAST;
+    return { a, b, main, way };
+  });
+  // Where ways part is a crossing. Between two of them every road by there is the same one.
+  const next = new Map(), link = (i, j) => { if (!next.has(i)) next.set(i, new Set()); next.get(i).add(j); };
+  for (const { way } of routes) for (let k = 1; k < way.length; k++) { link(way[k - 1], way[k]); link(way[k], way[k - 1]); }
+  const ends = new Set([...heart, ...[...next].filter(([, to]) => to.size !== 2).map(([i]) => i)]), laid = new Map();
+  const point = (i) => { const n = heart.indexOf(i); return n >= 0 ? middle(towns[n]) : { x: ((i % cols) + 0.5) * CELL, y: (Math.floor(i / cols) + 0.5) * CELL }; };
+  const roads = routes.map(({ a, b, main, way }) => {
+    const line = [];
+    for (let from = 0, k = 1; k < way.length; k++) {
+      if (!ends.has(way[k])) continue;
+      const part = way.slice(from, k + 1), turned = part[0] > part.at(-1) || (part[0] === part.at(-1) && part[1] > part.at(-2)), key = (turned ? [...part].reverse() : part).join();
+      if (!laid.has(key)) laid.set(key, { line: rounded(straight((turned ? [...part].reverse() : part).map(point), 5)), main: false });
+      const l = laid.get(key);
+      l.main ||= main;
+      line.push(...(turned ? [...l.line].reverse() : l.line).slice(line.length > 0 ? 1 : 0));
+      from = k;
+    }
+    return { a, b, line, metres: lengthOf(line) };
+  });
+  return { roads, ways: [...laid.values()].map(({ line, main: big }) => ({ line, ...(big ? MAIN : BY) })) };
+}
+
+/** Leaves out of a line what is nearer than `by` to the straight way past it. */
+function straight(line, by) {
+  const p = line[0], q = line.at(-1), l = apart(p, q);
+  let most = by, at = 0;
+  for (let k = 1; k < line.length - 1; k++) {
+    const d = l < 1e-6 ? apart(line[k], p) : Math.abs((q.x - p.x) * (p.y - line[k].y) - (p.x - line[k].x) * (q.y - p.y)) / l;
+    if (d > most) { most = d; at = k; }
   }
-  const land = { seed, w, h, places, roads };
+  return at === 0 ? [p, q] : [...straight(line.slice(0, at + 1), by).slice(0, -1), ...straight(line.slice(at), by)];
+}
+
+/** { w, h, lie, streams, places, roads, ways }: all in metres from the land's corner. The first places are the towns. */
+export function planLand(seed) {
+  const rng = new Rng(hash(seed, 'land')), w = WIDE, h = HIGH, lie = relief(seed, w, h), { streams, cols } = lie, places = [], names = rng.shuffle([...NAMES]);
+  const add = (kind, r, more = {}) => places.push({ n: places.length, kind, x: snap(r.x), y: snap(r.y), w: snap(r.w), h: snap(r.h), seed: hash(seed, 'place', places.length), ...more });
+  for (const r of sites(rng, lie, w, h)) add('town', r, { name: names[places.length] });
+  const towns = [...places], { roads, ways } = roadsOf(lie, towns), size = (kind) => { const [a, b] = THEMES[kind].size; return { w: rng.range(a[0], b[0]), h: rng.range(a[1], b[1]) }; };
+  const inside = (r) => r.x > EDGE && r.y > EDGE && r.x + r.w < w - EDGE && r.y + r.h < h - EDGE, free = (r) => inside(r) && !places.some((p) => meets(r, p, APART)), dry = (r) => !streams.some((s) => passes(r, s.line, s.wide / 2 + VERGE));
+  // The best place to stop anyone is before a bridge. Other blocks stand anywhere on a main road.
+  const spots = [];
+  for (const { line } of ways) for (let d = 30, all = lengthOf(line); d < all - 30; d += 6) {
+    const q = along(line, d), wet = lie.wet[Math.floor(q.y / CELL) * cols + Math.floor(q.x / CELL)];
+    if (wet) for (const s of [-1, 1]) spots.push({ line, d: d + s * (20 + BEFORE), good: 1 + rng.next() });
+    else if (rng.chance(0.1)) spots.push({ line, d, good: rng.next() });
+  }
+  let blocks = 0;
+  for (const { line, d } of spots.sort((a, b) => b.good - a.good)) {
+    if (blocks === WATCHED) break;
+    const q = along(line, d), s = size('roadblock'), r = { x: q.x - s.w / 2, y: q.y - s.h / 2, ...s };
+    if (free(r) && dry(r) && !places.some((p) => p.kind === 'roadblock' && apart(middle(p), q) < 150)) { add('roadblock', r); blocks++; }
+  }
+  const marks = (list, test) => { const out = new Uint8Array(lie.wet.length); for (const q of list) for (const i of test(q)) out[i] = 1; return spread(out, cols, 30); };
+  const road = marks(ways.flatMap((s) => s.line.slice(1).flatMap((q, k) => { const p = s.line[k], n = Math.ceil(apart(p, q) / CELL); return Array.from({ length: n }, (_, m) => ({ x: p.x + ((q.x - p.x) * m) / n, y: p.y + ((q.y - p.y) * m) / n })); })), (q) => [Math.floor(q.y / CELL) * cols + Math.floor(q.x / CELL)]);
+  const town = marks(towns, (t) => squares(lie, t));
+  for (let k = 0; k < TRIES; k++) {
+    const q = { x: rng.range(EDGE, w - EDGE), y: rng.range(EDGE, h - EDGE) }, i = Math.floor(q.y / CELL) * cols + Math.floor(q.x / CELL);
+    // Far from any road there is less of anything.
+    if (town[i] === 0 || !rng.chance(road[i] < NEAR_ROAD ? 1 : WILDS)) continue;
+    const spot = { high: lie.high[i], damp: lie.damp[i], wood: lie.wood[i], steep: lie.steep[i], road: road[i], town: town[i] };
+    const kind = rng.weighted(Object.entries(COUNTRY).map(([name, suits]) => [name, suits(spot)])), s = size(kind), r = { x: q.x - s.w / 2, y: q.y - s.h / 2, ...s };
+    if (free(r) && dry(r) && !ways.some((l) => passes(r, l.line, l.wide / 2 + VERGE))) add(kind, r);
+  }
+  for (const p of places) if (TRACKS.has(p.kind)) {
+    const line = track(p, places, ways, streams);
+    if (line) ways.push({ line, ...TRACK });
+  }
+  const land = { seed, w, h, lie, streams, places, roads, ways };
   people(land);
   land.start = start(land);
   return land;
+}
+
+/** A track from a place's edge to the nearest road, if one can go there straight. */
+function track(p, places, ways, streams) {
+  const c = middle(p);
+  let best = null, far = TRACK_MOST;
+  for (const s of ways) for (const q of s.line) { const d = apart(q, c); if (d < far) { far = d; best = q; } }
+  if (!best || far < 20) return null;
+  // Out by the side that looks that way.
+  const dx = best.x - c.x, dy = best.y - c.y, t = Math.min(p.w / 2 / Math.max(1e-6, Math.abs(dx)), p.h / 2 / Math.max(1e-6, Math.abs(dy))), line = [{ x: c.x + dx * t, y: c.y + dy * t }, best];
+  return t < 1 && !places.some((q) => q !== p && passes(q, line, TRACK.wide)) && !streams.some((s) => passes({ x: Math.min(c.x, best.x), y: Math.min(c.y, best.y), w: Math.abs(dx), h: Math.abs(dy) }, s.line)) ? line : null;
+}
+
+/** The point so far along a line. */
+export function along(line, d) {
+  for (let k = 1; k < line.length; k++) {
+    const l = apart(line[k - 1], line[k]);
+    if (d <= l && l > 0) { const t = Math.max(0, d) / l; return { x: line[k - 1].x + (line[k].x - line[k - 1].x) * t, y: line[k - 1].y + (line[k].y - line[k - 1].y) * t }; }
+    d -= l;
+  }
+  return { ...line.at(-1) };
 }
 
 /** How many towns are safe and how many are strongholds, with how many in each. Friends are few. */
@@ -112,4 +294,7 @@ function start({ seed, places }) {
 }
 
 /** What of the land lies in a tile. */
-export const within = (land, tile) => ({ places: land.places.filter((p) => meets(p, tile)), strips: land.roads.flatMap((r) => r.strips).filter((s) => meets(s, tile)) });
+export const within = (land, tile) => ({
+  places: land.places.filter((p) => meets(p, tile)),
+  ways: land.ways.filter((s) => passes(tile, s.line, s.wide)), streams: land.streams.filter((s) => passes(tile, s.line, s.wide)),
+});
