@@ -10,7 +10,7 @@ import { RATE, recipes } from './synth.js';
 
 const VOICES = 44;
 const FAMILY = Object.keys(BREAK);
-const STEP_ON = ['soft', 'gravel', 'hard', 'soft', 'hard', 'hard', 'wood', 'soft', 'hard', 'wood', 'water'];
+const STEP_ON = ['soft', 'gravel', 'hard', 'soft', 'hard', 'hard', 'wood', 'soft', 'hard', 'wood', 'water', 'soft', 'water'];
 /** The level (dB) a sound of full strength is taken to have at the ear. */
 const FULL = 118;
 

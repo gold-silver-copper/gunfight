@@ -156,7 +156,8 @@ export function layTile(land, tile, laid) {
   // Water between its banks, then the ways over it, which are bridges where they cross.
   for (const s of here.streams) stroke(w, tile, { ...s, wide: s.wide + BANK }, () => GROUND.mud);
   for (const s of here.streams) stroke(w, tile, s, () => GROUND.water);
-  for (const s of [...here.ways].sort((a, b) => a.wide - b.wide)) stroke(w, tile, s, (was) => (was === GROUND.water || was === GROUND.concrete ? GROUND.concrete : GROUND[s.ground]));
+  for (const s of here.deeps) stroke(w, tile, s, () => GROUND.deep);
+  for (const s of [...here.ways].sort((a, b) => a.wide - b.wide)) stroke(w, tile, s, (was) => ([GROUND.water, GROUND.deep, GROUND.concrete].includes(was) ? GROUND.concrete : GROUND[s.ground]));
   wild(L, rng, tile, land, here);
   banks(L, land, tile);
   const base = (land.places.length + 1 + tile.x / TILE + (land.w / TILE) * (tile.y / TILE)) * EACH;

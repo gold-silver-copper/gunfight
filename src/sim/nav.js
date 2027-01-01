@@ -1,6 +1,7 @@
 // The walking grid, read from the matter: quarter-metre cells, each open, low
 // (to be vaulted) or shut. Feet collide with a finer grid of eighths.
 
+import { GROUND } from './materials.js';
 import { RES } from './voxels.js';
 
 /** Fine cells a metre, for bodies; and coarse ones, for routes. */
@@ -15,9 +16,11 @@ const LONG = 3000, POCKET = 6000;
 const STEP_TOP = Math.round(0.3 * RES), VAULT_TOP = Math.round(1.05 * RES), HEAD = Math.round(1.8 * RES);
 
 export class Nav {
-  /** Read from the matter, or from what another has `read` of the same. */
-  constructor(vox, read = null) {
+  /** Read from the matter and the ground under it, or from what another has `read` of the same. */
+  constructor(vox, ground, read = null) {
     this.vox = vox;
+    /** What kind of ground each fine cell is: nobody gets through deep water. */
+    this.ground = ground;
     this.fw = vox.nx / (RES / FINE);
     this.fh = vox.ny / (RES / FINE);
     this.fine = new Uint8Array(this.fw * this.fh);
@@ -57,8 +60,15 @@ export class Nav {
     return a * 4 < v.x0 || b * 4 < v.y0 || a * 4 >= v.x1 || b * 4 >= v.y1;
   }
 
-  /** Reads one brick column's four fine cells from the matter. */
+  /** Reads one brick column's four fine cells. */
   column(i) {
+    this.read(i);
+    const base = (i % this.vox.bx) * 2 + ((i / this.vox.bx) | 0) * this.fw * 2;
+    for (const k of [base, base + 1, base + this.fw, base + this.fw + 1]) if (this.ground[k] === GROUND.deep) this.fine[k] = SHUT;
+  }
+
+  /** What the matter makes of them. */
+  read(i) {
     const v = this.vox;
     // The fine grid wraps at exactly the same columns as the matter.
     const layer = v.bx * v.by, g = v.ground;

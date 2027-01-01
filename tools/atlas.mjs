@@ -24,7 +24,8 @@ lands.forEach((land, n) => {
     dot(x, y, [(96 - 70 * wood - 120 * damp) * light * forest + 100 * Math.max(0, lie.risk[i] - 0.66), (108 - 40 * wood - 60 * damp) * light * (forest + 0.12 * (forest < 1)), (70 - 50 * wood + 80 * damp) * light * forest]);
   }
   for (const p of land.places) if (p.kind !== 'town') box(p, rgb(KINDS[p.kind]));
-  for (const s of land.streams) stroke(s, [70, 120, 150]);
+  for (const s of land.streams) stroke(s, [90, 145, 175]);
+  for (const s of land.deeps) stroke({ ...s, wide: s.wide + 2 }, [25, 65, 95]);
   for (const s of land.ways) stroke({ ...s, wide: s.wide + 1 }, { asphalt: [34, 38, 41], gravel: [196, 188, 160], mud: [120, 98, 70] }[s.ground]);
   for (const p of land.places) if (p.kind === 'town') box(p, rgb(p.who?.trades ? '#e6d9a0' : KINDS.town));
 });

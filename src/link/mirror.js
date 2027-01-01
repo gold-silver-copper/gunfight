@@ -28,7 +28,7 @@ export class Mirror {
   /** The ground it opens on, and the first news of it. */
   constructor({ ground: g, ...first }) {
     const w = (this.world = new World({ x: g.x, y: g.y, w: g.w, h: g.h, seed: 0 }));
-    Object.assign(w, { ground: g.ground, roof: g.roof, paint: [], nav: new Nav(Object.assign(w.vox, g.vox), g.nav) });
+    Object.assign(w, { ground: g.ground, roof: g.roof, paint: [], nav: new Nav(Object.assign(w.vox, g.vox), g.ground, g.nav) });
     this.take(first);
   }
 
