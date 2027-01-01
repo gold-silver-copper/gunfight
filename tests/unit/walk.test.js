@@ -15,11 +15,14 @@ const slow = [];
 
 /** Goes to a place at a run, through whatever is in the way, and tells how near the end of the ground was on the way. */
 function run(s, to, each = () => {}) {
-  const { me, world: w } = s, times = [];
+  // Its own count of where it has got to: what pushes back at a wall does not hold it up.
+  const { me, world: w } = s, times = [], at = { x: me.x, y: me.y };
   let least = Infinity;
-  for (let k = 0; k < 9000 && Math.hypot(to.x - me.x, to.y - me.y) > 0.2; k++) {
-    const l = Math.hypot(to.x - me.x, to.y - me.y), step = Math.min(0.1, l);
-    Object.assign(me, { x: me.x + ((to.x - me.x) / l) * step, y: me.y + ((to.y - me.y) / l) * step, hp: 1e6, wounds: [], state: 'up', toppled: 0 });
+  for (let k = 0; k < 20000 && Math.hypot(to.x - at.x, to.y - at.y) > 0.2; k++) {
+    const l = Math.hypot(to.x - at.x, to.y - at.y), step = Math.min(0.1, l);
+    at.x += ((to.x - at.x) / l) * step;
+    at.y += ((to.y - at.y) / l) * step;
+    Object.assign(me, { x: at.x, y: at.y, hp: 1e6, wounds: [], state: 'up', toppled: 0 });
     // Laying is left out, as a page has a thread for it.
     const parts = { laid: 0 }, began = performance.now();
     s.timing = parts;
@@ -50,9 +53,9 @@ test('one runs to a far town and back, and finds all as it was left', (t) => {
   timed(s.ahead, 'take');
   for (const name of ['enter', 'retire', 'leave', 'write', 'follow']) timed(s, name);
   for (const name of ['step', 'advance']) timed(w, name);
-  // To the nearest safe town, and back.
+  // To the nearest place out of sight where somebody lives, and back.
   const mid = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 }), from = { x: me.x, y: me.y }, far = (p) => Math.hypot(mid(p).x - me.x, mid(p).y - me.y);
-  const away = land.places.filter((p) => p.kind === 'town' && p.who?.team === 'others' && far(p) > 350).reduce((a, b) => (far(b) < far(a) ? b : a)), half = { x: (from.x + mid(away).x) / 2, y: (from.y + mid(away).y) / 2 };
+  const away = land.places.filter((p) => p.who && far(p) > 350).reduce((a, b) => (far(b) < far(a) ? b : a)), half = { x: (from.x + mid(away).x) / 2, y: (from.y + mid(away).y) / 2 };
   // A mark on the way out: a wall with a hole, and something dropped by it.
   const x = me.x + 2, y = me.y + 1;
   w.vox.box(x, y, 0, x + 2, y + 0.3, 2, MAT.brick);

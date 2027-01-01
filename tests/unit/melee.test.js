@@ -56,7 +56,7 @@ test('swinging tires, the heavy more, and the tired are slow', () => {
 });
 
 test('a wide blade goes through two, a hammer stops at one', () => {
-  const hit = (id) => { const s = stand(id, { n: 2 }); s.step(0.9, 'melee'); return s.they.filter((z) => z.hp < 100).length; };
+  const hit = (id) => { const s = stand(id, { n: 2 }); s.step(0.1, 'melee'); s.step(0.4); return s.they.filter((z) => z.hp < 100).length; };
   assert.equal(hit('melee.machete'), 2);
   assert.equal(hit('melee.hammer'), 1);
 });
