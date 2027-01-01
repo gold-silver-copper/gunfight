@@ -47,11 +47,16 @@ const DEALS = {
 /** How many things a trader has at most, and gets in a day. */
 const WARES = 14, LOT = 3;
 
-/** What lockers, fridges, drawers and the rest hold. */
-export function stock(w, rng) {
+/** What nobody came for where it is bad, and how likely at the worst one of these lies in a thing that opens. */
+const LEFT = [['army', 5], ['handguns', 1.6], ['med', 2.4], ['pills', 1], ['longs', 0.8], ['rations', 2], ['grenades', 0.7], ['arms', 0.5], ['parts', 1]], BEST = 0.15;
+
+/** What lockers, fridges, drawers and the rest hold. Where the `risk` is high, fewer have been there before. */
+export function stock(w, rng, risk = 0.5) {
   for (const s of w.stores) {
     const row = HOLDS[s.def];
-    if (row && !rng.chance(row[0])) lay(w, rng, s, rng.int(1, row[1]), row[2]);
+    if (!row) continue;
+    if (!rng.chance(row[0] * (1.2 - 0.4 * risk))) lay(w, rng, s, rng.int(1, row[1]), row[2]);
+    if (rng.chance(BEST * risk ** 1.7)) lay(w, rng, s, 1, LEFT);
   }
 }
 

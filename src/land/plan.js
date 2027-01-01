@@ -8,6 +8,7 @@ import { THEMES } from '../data/themes.js';
 import { LIVES } from '../map/district.js';
 import { Heap } from '../sim/nav.js';
 import { CELL, relief, rounded, spread } from './relief.js';
+import { RUINS } from './ruin.js';
 
 /** Ground comes and goes by squares of so many metres. */
 export const TILE = 32;
@@ -222,7 +223,7 @@ function straight(line, by) {
 /** { w, h, lie, streams, places, roads, ways }: all in metres from the land's corner. The first places are the towns. */
 export function planLand(seed) {
   const rng = new Rng(hash(seed, 'land')), w = WIDE, h = HIGH, lie = relief(seed, w, h), { streams, cols } = lie, places = [], names = rng.shuffle([...NAMES]), city = names[0];
-  const add = (kind, r, more = {}) => places.push({ n: places.length, kind, x: snap(r.x), y: snap(r.y), w: snap(r.w), h: snap(r.h), seed: hash(seed, 'place', places.length), ...more });
+  const add = (kind, r, more = {}) => places.push({ n: places.length, kind, x: snap(r.x), y: snap(r.y), w: snap(r.w), h: snap(r.h), seed: hash(seed, 'place', places.length), risk: lie.risk[Math.floor(middle(r).y / CELL) * cols + Math.floor(middle(r).x / CELL)], ...more });
   for (const { size, part, ...r } of sites(rng, lie, w, h)) {
     // Where the rock is they cut stone. The rest is as it happened.
     const high = lie.high[Math.floor(middle(r).y / CELL) * cols + Math.floor(middle(r).x / CELL)];
@@ -303,6 +304,12 @@ const ALONE = 60;
 /** So many of the dead at most are no crowd. */
 const FEW = 8;
 
+/** Up to how much risk a region is a quiet one. */
+const QUIET = 0.4;
+/** How far from a safe town a stronghold is, where it can be (m). */
+const FAR_OFF = 400;
+/** How many of the towns nobody lives in are in ruins. */
+const RUINED = 0.5;
 /** How many of the dead are in a town nobody holds, in one where somebody hides, and in the country, where so many places have any. */
 const DEAD = { town: [24, 46], village: [9, 20], hamlet: [2, 8] }, DEAD_BY = [4, 12], DEAD_OUT = [1, 5], HAUNTED = 0.4;
 
@@ -311,19 +318,24 @@ function people({ seed, places }) {
   const rng = new Rng(hash(seed, 'people')), gang = () => rng.pick(['hostile', 'yellow']);
   const live = (p, team, of) => { p.who = { team, size: rng.int(...of) }; };
   // Who trades has to have a market. The strong hold what is big.
-  const towns = rng.shuffle(places.filter((p) => p.kind === 'town')), safe = towns.filter((p) => p.size !== 'hamlet' && p.part === undefined).slice(0, SAFE), others = towns.filter((p) => !safe.includes(p));
+  const towns = rng.shuffle(places.filter((p) => p.kind === 'town')), safe = towns.filter((p) => p.size !== 'hamlet' && p.part === undefined).sort((a, b) => (a.risk > QUIET) - (b.risk > QUIET)).slice(0, SAFE), others = towns.filter((p) => !safe.includes(p));
   // Between them they have food, a doctor and arms.
   safe.forEach((p, k) => { live(p, 'others', SAFE_OF); p.who.trades = TRADES_IN[k]; });
   // The strong keep well away from them.
   const off = (p) => Math.min(...safe.map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
-  others.sort((a, b) => (b.size === 'town') - (a.size === 'town') || off(b) - off(a));
+  // They sit where it is worst, as that is where there is most to have.
+  others.sort((a, b) => (b.size === 'town') - (a.size === 'town') || (off(b) > FAR_OFF) - (off(a) > FAR_OFF) || b.risk - a.risk);
   for (const p of others.splice(0, STRONG)) live(p, gang(), STRONG_OF);
   for (const p of others) if (rng.chance(SQUATS)) live(p, gang(), SQUATS_OF);
   for (const p of places) {
     if (p.kind === 'town') continue;
     if (p.kind === 'roadblock') { if (rng.chance(BLOCKS)) live(p, gang(), BLOCKS_OF); } else if (rng.chance(LONE)) live(p, rng.chance(0.06) ? 'others' : gang(), LONE_OF);
   }
-  for (const p of places) p.dead = p.kind === 'town' ? (!p.who ? rng.int(...DEAD[p.size]) : p.who.size < SAFE_OF[0] ? rng.int(...DEAD_BY) : 0) : !p.who && rng.chance(HAUNTED) ? rng.int(...DEAD_OUT) : 0;
+  // Where nobody is left to mend it, a place goes to ruin, and the dead are thick in it.
+  for (const p of places) if (p.kind === 'town' && !p.who && rng.chance(RUINED)) p.ruin = rng.pick(RUINS);
+  // In a quiet region there are half as many of the dead as is usual, in a bad one half as many again.
+  const many = (p, of) => Math.min(49, Math.round(rng.int(...of) * (0.5 + p.risk)));
+  for (const p of places) p.dead = p.kind === 'town' ? (!p.who ? many(p, DEAD[p.size]) : p.who.size < SAFE_OF[0] ? many(p, DEAD_BY) : 0) : !p.who && rng.chance(HAUNTED * 2 * p.risk) ? many(p, DEAD_OUT) : 0;
 }
 
 /** How far apart two rectangles are (m). */
@@ -332,7 +344,7 @@ const gap = (a, b) => Math.hypot(Math.max(0, a.x - b.x - b.w, b.x - a.x - a.w), 
 /** Where one sets out: somewhere to shelter, far from the living and from any crowd of the dead. The few dead that were near have gone. */
 function start({ seed, places }) {
   const taken = places.filter((p) => p.who || p.dead > FEW), farms = places.filter((p) => p.kind === 'farmhouse' && !p.who), far = new Map(farms.map((p) => [p, Math.min(...taken.map((q) => gap(p, q)))]));
-  const fit = farms.filter((p) => far.get(p) > ALONE), home = fit.length > 0 ? new Rng(hash(seed, 'start')).pick(fit) : farms.reduce((a, b) => (far.get(b) > far.get(a) ? b : a));
+  const lone = farms.filter((p) => far.get(p) > ALONE), calm = lone.filter((p) => p.risk < QUIET), fit = calm.length > 0 ? calm : lone, home = fit.length > 0 ? new Rng(hash(seed, 'start')).pick(fit) : farms.reduce((a, b) => (far.get(b) > far.get(a) ? b : a));
   for (const p of places) if (!p.who && p.dead <= FEW && gap(p, home) <= ALONE) p.dead = 0;
   return home.n;
 }

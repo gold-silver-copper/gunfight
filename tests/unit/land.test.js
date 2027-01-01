@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { layPlace, layTile } from '../../src/land/ground.js';
+import { FIRST_DEAD, layPlace, layTile } from '../../src/land/ground.js';
+import { RUINS, harmOf } from '../../src/land/ruin.js';
 import { TILE, along, passes, planLand, within } from '../../src/land/plan.js';
 import { Sky } from '../../src/land/sky.js';
 import { GROUND, MAT } from '../../src/sim/materials.js';
@@ -119,6 +120,26 @@ test('every kind of place can be laid, wherever it stands', (t) => {
     assert.ok(x >= p.x - 0.3 && y >= p.y - 0.3 && x + world.w <= p.x + p.w + 0.3 && y + world.h <= p.y + p.h + 0.3, `${p.kind} is bigger than its plot`);
   }
   t.diagnostic(`GROUND places, ms at worst: ${Object.entries(worst).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', ')}`);
+});
+
+test('a town in ruins is broken in patches: walls are down, nothing hangs there, the dead are about, and one can still cross it', () => {
+  for (let seed = 3; seed < 7; seed++) for (const how of RUINS) {
+    const town = planLand(seed).places.find((p) => p.size === 'town' && !p.who), whole = layPlace({ ...town, ruin: undefined, dead: 30 }), { world: w, stands, x, y } = layPlace({ ...town, ruin: how, dead: 30 }), harm = harmOf(town.seed), what = `${seed}, ${how}`;
+    let worst = 0, kept = 0, stood = 0;
+    for (let b = 0; b < w.h; b += 0.5) for (let a = 0; a < w.w; a += 0.5) {
+      const h = harm({ x: a, y: b }), was = whole.world.vox.at(a, b, 1.5) !== 0, is = w.vox.at(a, b, 1.5) !== 0;
+      if (h > 0.66) { worst++; if (is && how === 'burnt') assert.fail(`${what}: something stands where nothing is left, at ${a}, ${b}`); }
+      if (h < 0.5 && was) { stood++; kept += is; }
+    }
+    assert.ok(worst > 0 && stood > 0 && kept === stood, `${what}: ${worst} laid waste, ${kept} of ${stood} kept where no harm came`);
+    for (const k of ['doors', 'lamps']) assert.ok(stands[k].every((q) => harm({ x: q.x - x, y: q.y - y }) < 0.55), `${what}: ${k} hang in the air`);
+    assert.ok(stands.doors.length < whole.stands.doors.length);
+    const dead = stands.posts.filter((q) => q.k >= FIRST_DEAD), there = dead.filter((q) => harm({ x: q.x - x, y: q.y - y }) > 0.5).length;
+    assert.ok(there > dead.length * 0.7, `${what}: ${there} of ${dead.length} dead are where it is worst`);
+    w.ready();
+    const { rooms } = whole, open = rooms.flatMap((r) => r.open), reach = w.nav.flood(open[0].x, open[0].y), got = open.filter((q) => w.nav.reached(reach, q.x, q.y)).length;
+    assert.ok(got > open.length * 0.85, `${what}: only ${got} of ${open.length} spots can be got to`);
+  }
 });
 
 /** What is in every brick, whatever slot it is kept in. */
