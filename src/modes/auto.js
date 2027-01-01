@@ -15,5 +15,5 @@ export function lead(s) {
   if (!me.mind) adopt(s);
   if (me.mind.foe || w.steps % 30 !== 0) return;
   const [to = s.g.exit] = w.people.filter(fighting).sort((a, b) => apart(a, me) - apart(b, me));
-  if (to) Object.assign(me.mind, { posture: 'free', waitAt: 0, home: [to.x, to.y], goal: [to.x, to.y] });
+  if (to) Object.assign(me.mind, { posture: 'free', waitAt: 0, home: { x: to.x, y: to.y }, goal: { x: to.x, y: to.y } });
 }

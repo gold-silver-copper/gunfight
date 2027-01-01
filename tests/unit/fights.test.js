@@ -183,7 +183,7 @@ test('all of a patrol sent off get going, whatever rounds they had', () => {
   w.ready();
   w.sky.fog = 1;
   const me = w.add({ team: 'player', x: 15, y: 30, player: true });
-  const beats = [[80, 5], [105, 55], [60, 55]], squad = [26, 30, 34].map((y) => addHostile(w, rng, { x: 85, y, kind: 'rifleman', beat: beats }));
+  const beats = [{ x: 80, y: 5 }, { x: 105, y: 55 }, { x: 60, y: 55 }], squad = [26, 30, 34].map((y) => addHostile(w, rng, { x: 85, y, kind: 'rifleman', beat: beats }));
   muster(w, squad, { helps: Infinity });
   for (let k = 0; k < 30; k++) w.step();
   patrolTo(w, me);
@@ -362,7 +362,7 @@ test('a fight is left by either end, whoever is still in it, and from nowhere el
       const s = new QuickFight(options), { me, g, world: w } = s, at = g[where] ?? w.nav.near(w.w / 2, w.h / 2, 6);
       for (const p of w.people) if (p !== me) p.mind = null;
       if (me.hands) put(me.hands, { at: 'floor', x: 1, y: 1, a: 0 });
-      Object.assign(me, { x: at.x ?? at[0], y: at.y ?? at[1] });
+      Object.assign(me, { x: at.x, y: at.y });
       s.step();
       assert.equal(s.prompt() !== '', out, where);
       s.world.onInteract(me);

@@ -121,8 +121,8 @@ function calm(world, q, up) {
   const [first, ...rest] = up;
   q.home = { x: first.x, y: first.y };
   for (const p of rest) {
-    p.mind.home = [first.x, first.y];
-    if (p.mind.goal && Math.hypot(p.mind.goal[0] - first.x, p.mind.goal[1] - first.y) > 8) {
+    p.mind.home = { x: first.x, y: first.y };
+    if (p.mind.goal && apart(p.mind.goal, first) > 8) {
       p.mind.goal = null;
       p.mind.waitAt = 0;
     }
@@ -154,7 +154,7 @@ function attack(world, q, up) {
     // The side each is already on, the second of two the other.
     const own = (p.x - q.news.x) * -Math.sin(from) + (p.y - q.news.y) * Math.cos(from) >= 0 ? 1 : -1, side = k % 2 ? -own : own;
     const spot = [1.7, 1.2, -1.7, 2.6].map((a) => world.nav.near(q.news.x + Math.cos(from + side * a) * 8, q.news.y + Math.sin(from + side * a) * 8, 2.5)).find(Boolean);
-    if (spot) order(p, 'flank', { x: spot[0], y: spot[1] });
+    if (spot) order(p, 'flank', spot);
     else order(p, 'assault', q.news);
   });
 }
@@ -200,7 +200,7 @@ function search(world, q, up) {
     if (o?.do === 'search' && !o.done) continue;
     q.turn += 2.399963;
     const r = out * Math.sqrt(world.rng.range(0.15, 1)), at = world.nav.near(q.news.x + Math.cos(q.turn) * r, q.news.y + Math.sin(q.turn) * r, 3);
-    order(p, 'search', at ? { x: at[0], y: at[1] } : q.news);
+    order(p, 'search', at ?? q.news);
   }
 }
 

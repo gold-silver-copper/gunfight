@@ -71,7 +71,7 @@ export class Walk {
     w.ready();
     this.enter();
     this.meet(Infinity);
-    const at = w.nav.near(from.x, from.y, 12), me = w.add({ team: 'player', x: at[0], y: at[1], player: true });
+    const at = w.nav.near(from.x, from.y, 12), me = w.add({ team: 'player', ...at, player: true });
     issue(w, me, 'castaway', { rng, band: 'armband.blue', marked: true });
     this.settle(me);
     this.sky.hour = rng.int(6, 9);
@@ -131,7 +131,7 @@ export class Walk {
     const hours = Math.max(1, Math.round((now - from) / HOUR));
     if (!comes) return `Slept ${hours} hours`;
     const a = rng.range(0, Math.PI * 2), at = w.nav.near(me.x + Math.cos(a) * 9, me.y + Math.sin(a) * 9, 5);
-    if (at) Object.assign(comes, { x: at[0], y: at[1], z: w.nav.levelAt(...at) });
+    if (at) Object.assign(comes, at, { z: w.nav.levelAt(at.x, at.y) });
     if (comes.undead) comes.mind.after = { id: null, x: me.x, y: me.y, until: w.time + 30 };
     else sendAfter(w, comes, { id: me.id, x: me.x, y: me.y }, 3);
     return `Something wakes you after ${hours} hour${hours === 1 ? '' : 's'}`;
@@ -167,7 +167,7 @@ export class Walk {
       const a = turn + k * 2.4, q = { x: was.x + Math.cos(a) * COMES, y: was.y + Math.sin(a) * COMES };
       if (w.people.every((p) => p.state === 'dead' || apart(p, q) > COMES / 2)) at = w.nav.near(q.x, q.y, 10);
     }
-    const [x, y] = at ?? w.nav.near(was.x, was.y, 30) ?? [was.x, was.y], p = w.add({ team: 'player', x, y });
+    const { x, y } = at ?? w.nav.near(was.x, was.y, 30) ?? was, p = w.add({ team: 'player', x, y });
     issue(w, p, 'castaway', { rng: new Rng(hash(this.land.seed, 'who', p.id)), band: 'armband.blue', marked: true });
     this.settle(p);
     w.player = p;
@@ -260,11 +260,11 @@ export class Walk {
   }
 
   /** Someone met for the first time. Neither their post nor their looks hang on who comes by. */
-  settler({ id, team }, a, b, n) {
+  settler({ id, team }, at, n) {
     const w = this.world;
-    if (team === UNDEAD) return Object.assign(addUndead(w, { x: a, y: b, id, seed: this.land.seed }), { home: n });
+    if (team === UNDEAD) return Object.assign(addUndead(w, { ...at, id, seed: this.land.seed }), { home: n });
     const rng = new Rng(hash(this.land.seed, 'who', id));
-    const p = addHostile(w, rng, { x: a, y: b, team, band: BANDS[team], kind: rng.weighted([['rifleman', 3], ['militia', 3], ['guard', 2], ['smg_rusher', 1], ['breacher', 0.7], ['marksman', 0.6]]), posture: rng.weighted([['guard', 3], ['free', 2]]) });
+    const p = addHostile(w, rng, { ...at, team, band: BANDS[team], kind: rng.weighted([['rifleman', 3], ['militia', 3], ['guard', 2], ['smg_rusher', 1], ['breacher', 0.7], ['marksman', 0.6]]), posture: rng.weighted([['guard', 3], ['free', 2]]) });
     p.id = id;
     p.home = n;
     return p;
@@ -274,14 +274,14 @@ export class Walk {
   raise(list) {
     const w = this.world, up = [];
     for (const { ref, x, y, n, dead } of list) {
-      const [a, b] = w.nav.near(x, y, 12) ?? [x, y];
+      const at = w.nav.near(x, y, 12) ?? { x, y };
       let { p } = ref;
       if (p) {
         bring(w, p, ref.kit);
-        Object.assign(p, { x: a, y: b, z: w.nav.levelAt(a, b) });
-        if (p.mind) Object.assign(p.mind, { home: [a, b], beat: null });
+        Object.assign(p, at, { z: w.nav.levelAt(at.x, at.y) });
+        if (p.mind) Object.assign(p.mind, { home: at, beat: null });
         calm(w, p);
-      } else p = this.settler(ref, a, b, n);
+      } else p = this.settler(ref, at, n);
       if (dead) bury(w, p);
       else up.push(p);
     }

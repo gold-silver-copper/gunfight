@@ -146,7 +146,7 @@ export class Life {
       }
       const m = first.mind, spot = w.nav.near(next.x, next.y, 12);
       if (!spot) continue;
-      if (!m.goal || Math.hypot(m.goal[0] - first.x, m.goal[1] - first.y) < 6 || Math.hypot(m.goal[0] - spot[0], m.goal[1] - spot[1]) > AHEAD * 1.5) Object.assign(m, { goal: spot, home: spot, waitAt: 0, path: null, beat: null });
+      if (!m.goal || apart(m.goal, first) < 6 || apart(m.goal, spot) > AHEAD * 1.5) Object.assign(m, { goal: spot, home: spot, waitAt: 0, path: null, beat: null });
       for (const { mind } of of) Object.assign(mind, { posture: 'free', hurry: true });
     }
     for (const id of this.trips.keys()) { const p = w.person(id); if (!p || !able(p)) this.trips.delete(id); }
