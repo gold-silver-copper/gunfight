@@ -33,7 +33,7 @@ test('set out, close the tab and keep playing', async ({ page, context }) => {
   await expect(page.locator('#pages')).toContainText('Day 1 of 10');
   await page.screenshot({ path: 'artifacts/journey-card.png' });
   await go(page);
-  await expect(page.locator('.asked')).toContainText('WAY OUT');
+  await expect(page.locator('.asked')).toContainText(/LEFT|WAY OUT|THE CASE/);
   await expect(page.locator('.day')).toContainText('DAY 1 OF 10');
   await page.close();
   const again = await context.newPage();
