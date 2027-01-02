@@ -1,6 +1,7 @@
-// What is kept between visits: settings in local storage, a land in the
+// What is kept between visits: settings in local storage, a journey in the
 // browser's own database. A page that may keep nothing still plays.
 
+import { CONTENT } from '../data/catalogue.js';
 import { known } from '../data/looks.js';
 
 const NAME = 'gunfight', SHELF = 'saves';
@@ -31,11 +32,11 @@ export function saveSettings(s) {
 
 const db = () => new Promise((done, fail) => {
   if (!globalThis.indexedDB) return void fail(new Error('this browser keeps no saves'));
-  const r = indexedDB.open(NAME, 2);
+  const r = indexedDB.open(NAME, 3);
   r.onupgradeneeded = (e) => {
     if (e.oldVersion === 0) return void r.result.createObjectStore(SHELF);
-    // What a game that is no more had kept, and nothing can open.
-    r.transaction.objectStore(SHELF).delete(IDBKeyRange.bound('region', 'region\uffff'));
+    // What games that are no more had kept, and nothing can open.
+    r.transaction.objectStore(SHELF).clear();
   };
   r.onsuccess = () => done(r.result);
   r.onerror = () => fail(r.error);
@@ -55,34 +56,7 @@ async function shelf(mode, work) {
   }
 }
 
-export const get = (key) => shelf('readonly', (s) => s.get(key));
-
-// The land is one record and its title, written together.
-const LAND = 'land', LAND_STATE = 'land.state';
-export const landTitle = () => get(LAND);
-
-export async function readLand(stamp) {
-  const kept = await get(LAND_STATE), title = await landTitle();
-  if (!kept) throw new Error('the land save is incomplete');
-  if (title?.stamp !== stamp || kept.stamp !== (title.snapshot ?? stamp)) throw new Error('another tab changed the land');
-  return { state: kept.state, died: !!title.died };
-}
-
-/** Without a state it only marks a death, on the last whole one. */
-export async function writeLand(previous, stamp, state = null) {
-  let stale = false;
-  await shelf('readwrite', (s) => {
-    const check = s.get(LAND);
-    check.onsuccess = () => {
-      stale = check.result?.stamp !== previous;
-      if (stale) return;
-      if (!state) {
-        s.put({ ...check.result, stamp, snapshot: check.result.snapshot ?? previous, died: true, over: 'dead' }, LAND);
-        return;
-      }
-      s.put({ stamp, state }, LAND_STATE);
-      s.put({ stamp, over: state.over, time: state.world.time }, LAND);
-    };
-  });
-  if (stale) throw new Error('another tab changed the land');
-}
+/** The one journey there is, as `Journey.keep` has it, with what it was made from; or nothing. */
+const JOURNEY = 'journey';
+export const journey = async () => { const kept = await shelf('readonly', (s) => s.get(JOURNEY)); return kept?.content === CONTENT ? kept : null; };
+export const keepJourney = (kept) => shelf('readwrite', (s) => (kept ? s.put({ ...kept, content: CONTENT }, JOURNEY) : s.delete(JOURNEY)));

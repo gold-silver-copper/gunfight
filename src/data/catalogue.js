@@ -1,5 +1,6 @@
 // Every item definition by id, checked once as the game loads.
 
+import { hash } from '../core/rng.js';
 import { AMMO_ITEMS, CARTRIDGES, GUN_ITEMS, LOADS, MAGAZINE_ITEMS } from './guns.js';
 import { ARMOUR, GEAR_ITEMS } from './gear.js';
 
@@ -47,3 +48,6 @@ export function def(id) {
 export const spec = (item) => ITEMS.get(item.def);
 
 export const ofKind = (kind) => all.filter((d) => d.kind === kind);
+
+/** Changes whenever an item is added, dropped or changed: what was kept with others is not opened. */
+export const CONTENT = hash(...[...ITEMS.values()].map((d) => JSON.stringify(d)));

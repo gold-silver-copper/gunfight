@@ -26,9 +26,8 @@ export class Marks {
     const r = m.r * PER_M;
     const c = Math.cos(m.smear ?? 0), s = Math.sin(m.smear ?? 0);
     const reach = Math.ceil(r * long + 1);
-    const { world } = this;
-    const x0 = Math.max(world.x * PER_M, Math.floor(cx - reach)), x1 = Math.min(world.right * PER_M - 1, Math.ceil(cx + reach));
-    const y0 = Math.max(world.y * PER_M, Math.floor(cy - reach)), y1 = Math.min(world.top * PER_M - 1, Math.ceil(cy + reach));
+    const x0 = Math.max(0, Math.floor(cx - reach)), x1 = Math.min(this.w - 1, Math.ceil(cx + reach));
+    const y0 = Math.max(0, Math.floor(cy - reach)), y1 = Math.min(this.h - 1, Math.ceil(cy + reach));
     let seed = Math.floor((m.seed ?? 0.5) * 1e6) + 1;
     const next = () => {
       seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
@@ -42,12 +41,11 @@ export class Marks {
         const d = Math.hypot(u, v) / Math.max(0.6, r);
         const n = next();
         if (d > 1 || n < d * d * 0.8) continue;
-        const a = x & (world.vox.mx * 4 + 3), b = y & (world.vox.my * 4 + 3);
-        const page = (a & ~MASK) + this.w * (b & ~MASK);
+        const page = (x & ~MASK) + this.w * (y & ~MASK);
         let data = this.pages.get(page);
         if (!data) this.pages.set(page, (data = new Uint8Array(PATCH * PATCH * 4)));
         this.dirty.add(page);
-        const i = ((a & MASK) + PATCH * (b & MASK)) * 4;
+        const i = ((x & MASK) + PATCH * (y & MASK)) * 4;
         if (blood) data[i] = Math.min(255, data[i] + 90 + 120 * (1 - d));
         else if (soot) data[i + 1] = Math.min(255, data[i + 1] + 235 * (1 - d) ** 0.7);
         else if (rubble) {
@@ -55,14 +53,6 @@ export class Marks {
           data[i + 3] = kind;
         }
       }
-    }
-  }
-
-  /** Forget a box of bricks, aligned on whole patches. */
-  clear(x, y, w, h) {
-    for (let b = y * 4; b < (y + h) * 4; b += PATCH) for (let a = x * 4; a < (x + w) * 4; a += PATCH) {
-      const page = a + this.w * b;
-      if (this.pages.delete(page)) this.dirty.add(page);
     }
   }
 

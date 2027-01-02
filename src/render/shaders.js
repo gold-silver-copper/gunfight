@@ -23,9 +23,7 @@ const COMMON = `
 uniform vec2 uCam;
 uniform vec2 uHalf;
 uniform ivec2 uOrigin;
-uniform ivec2 uLow;
 uniform ivec2 uLimit;
-uniform ivec2 uMask;
 uniform vec2 uMid;
 uniform float uHigh;
 uniform float uFine;
@@ -51,10 +49,8 @@ float weave(ivec2 p) {
   return (float(B[(p.x & 3) + 4 * (p.y & 3)]) + 0.5) / 16.0;
 }
 float depthOf(float z) { return clamp((4.0 - z) / 6.0, 0.0, 1.0); }
-/* Where a place is kept, with so many cells to a brick: the ground wraps as it does in voxels.js. */
-ivec2 ring(ivec2 p, int scale) { return p & ((uMask + 1) * scale - 1); }
 ivec2 surface(vec2 p) {
-  return ring(clamp(ivec2(floor(p * 8.0)), uLow >> 2, (uLimit >> 2) - 1), 2);
+  return clamp(ivec2(floor(p * 8.0)), ivec2(0), (uLimit >> 2) - 1);
 }
 bool roofed(vec2 p) {
   return texelFetch(uRoof, surface(p), 0).r > 0u;
@@ -96,7 +92,6 @@ uniform sampler2D uPalette;
 uniform int uHeight;
 uniform int uBase;
 const float RES = 32.0;
-ivec3 brick(ivec3 v) { return (v >> 3) & ivec3(uMask, -1); }
 /* Walks the bricks from o (voxels) along d until something solid. */
 bool walk(vec3 o, vec3 d, float t, float most, int steps, bool clearToo, out ivec3 cell, out int raw, out float at, out int axis) {
   vec3 inv = 1.0 / d;
@@ -104,8 +99,8 @@ bool walk(vec3 o, vec3 d, float t, float most, int steps, bool clearToo, out ive
   axis = 2;
   ivec3 v = ivec3(floor(o + d * t));
   for (int i = 0; i < steps; i++) {
-    if (t > most || any(lessThan(v, ivec3(uLow, 0))) || any(greaterThanEqual(v, ivec3(uLimit, uHeight)))) return false;
-    int s = texelFetch(uIndex, brick(v), 0).r;
+    if (t > most || any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, ivec3(uLimit, uHeight)))) return false;
+    int s = texelFetch(uIndex, (v >> 3), 0).r;
     ivec3 lo = v, hi = v;
     if (s == 0) { lo = (v >> 3) << 3; hi = lo + 7; }
     else {
@@ -150,8 +145,8 @@ float smoothNoise(vec2 p) {
   return mix(mix(hash3(ivec3(q, 21)), hash3(ivec3(q + ivec2(1, 0), 21)), f.x), mix(hash3(ivec3(q + ivec2(0, 1), 21)), hash3(ivec3(q + ivec2(1, 1), 21)), f.x), f.y);
 }
 bool solid(ivec3 v) {
-  if (any(lessThan(v, ivec3(uLow, 0))) || any(greaterThanEqual(v, ivec3(uLimit, uHeight)))) return false;
-  int s = texelFetch(uIndex, brick(v), 0).r;
+  if (any(lessThan(v, ivec3(0))) || any(greaterThanEqual(v, ivec3(uLimit, uHeight)))) return false;
+  int s = texelFetch(uIndex, (v >> 3), 0).r;
   if (s <= 0) return s < 0;
   return texelFetch(uBricks, ivec3(s & 63, (s >> 6) & 31, s >> 11) * 8 + (v & 7), 0).r != 0u;
 }
@@ -203,7 +198,7 @@ void main() {
   bool ground = m == 1 && up && (v.z == uBase - 1 || (floor1 == 10 && v.z < uBase - 1));
   vec3 c = ground ? texelFetch(uPalette, ivec2(floor1, 4 + boldGround(floor1, v.xy)), 0).rgb : tone(bold(pattern, v, axis), m);
   if (up && w.z < 0.3) {
-    vec4 k = texelFetch(uMarks, ring(ivec2(floor(w.xy * 16.0)), 4), 0);
+    vec4 k = texelFetch(uMarks, ivec2(floor(w.xy * 16.0)), 0);
     if (k.b > 0.2 + hash3(v / 2) * 0.7) c = mix(vec3(0.66, 0.63, 0.57), vec3(0.48, 0.35, 0.28), k.a) * (hash3(v) > 0.5 ? 1.0 : 0.8);
     if (k.g > 0.25 + weave(px) * 0.4) c *= 0.4;
     if (k.r > 0.22) c = k.r > 0.62 ? vec3(0.36, 0.045, 0.05) : vec3(0.52, 0.08, 0.07);

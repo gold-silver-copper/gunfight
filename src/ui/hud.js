@@ -1,6 +1,5 @@
 // What the fight says about itself: the body, the gun, the slots.
 
-import { feels } from '../sim/needs.js';
 import { apart } from '../core/math.js';
 import { spec } from '../data/catalogue.js';
 import { doorTask } from '../sim/doors.js';
@@ -57,10 +56,12 @@ export class Hud {
     this.slots = h('div.slots');
     this.prompt = h('div.prompt', { role: 'status' });
     this.notes = h('div.notes', { role: 'status' });
+    this.asked = h('div.asked', { role: 'status' });
+    this.day = h('div.day');
     this.shouts = h('div.shouts', { 'aria-hidden': 'true' });
     this.task = h('div.task', h('i'));
     this.cursor = h('div.cursor', { 'aria-hidden': 'true' }, h('i.n'), h('i.e'), h('i.s'), h('i.w'), h('u'));
-    fill(root, h('div.body', this.figure, h('div.vitals', this.wounds, this.state)), h('div.arms', this.gun, this.gunSaid, this.more), this.slots, this.prompt, this.notes, this.shouts, this.task, this.cursor);
+    fill(root, h('div.body', this.figure, h('div.vitals', this.wounds, this.state)), h('div.arms', this.gun, this.gunSaid, this.more), this.slots, this.prompt, this.notes, this.asked, this.day, this.shouts, this.task, this.cursor);
     this.clear();
   }
 
@@ -114,13 +115,14 @@ export class Hud {
     if (me.deaf > 0.3) bits.push('EARS RINGING');
     if (me.load > 32) bits.push('HEAVY LOAD');
     if (me.stance === 'crouch' && me.state === 'up') bits.push('CROUCHED');
-    bits.push(...feels(me));
     if (session.dark) bits.push('IN THE DARK');
     text(this.state, bits.join('\n'));
     this.arms(w, me, now);
     this.quick(w, me);
     this.pointer(w, me, camera, menu);
     text(this.prompt, this.prompting(session, w, me));
+    text(this.asked, session.lines?.left ?? '');
+    text(this.day, session.lines?.right ?? '');
     for (const n of w.notes) this.note(n.text);
     w.notes = [];
     this.said = this.said.filter((n) => n.until > now);

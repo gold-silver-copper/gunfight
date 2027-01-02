@@ -457,8 +457,7 @@ export class Renderer {
   common(world, cam, sun) {
     const s = world.sky, me = world.player, sight = world.mySight ?? { near: 12, range: 60 };
     return {
-      uLow: [world.vox.x0, world.vox.y0], uLimit: [world.vox.x1, world.vox.y1],
-      uMask: [world.vox.mx, world.vox.my],
+      uLimit: [world.vox.nx, world.vox.ny],
       uCam: [cam.x, cam.y], uHalf: [cam.hw, cam.hh], uOrigin: [cam.ox, cam.oy], uMid: [cam.mx, cam.my], uHigh: cam.high, uFine: cam.fine, uEye: this.eye,
       uSight: [me ? Math.atan2(me.aimY - me.y, me.aimX - me.x) : 0, 1.05, sight.near, sight.range], uSeeAll: this.seeAll || !me ? 1 : 0,
       uSun: sun.sun, uSky: sun.sky, uIndoor: sun.indoor, uFog: [sun.sky[0] * 0.95, sun.sky[1] * 0.97, sun.sky[2], s.fog * 0.16 + s.snow * 0.02],

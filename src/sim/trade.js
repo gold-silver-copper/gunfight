@@ -6,14 +6,13 @@ import { apart } from '../core/math.js';
 import { ARMOUR } from '../data/gear.js';
 import { ITEMS, spec } from '../data/catalogue.js';
 import { resent } from './bots.js';
-import { move, outermost, refuse } from './items.js';
+import { move, near, outermost, refuse } from './items.js';
 import { shows } from './sight.js';
 
 /** Who trades: what they are called, and what share of its worth they give for each kind of thing. */
 export const TRADES = {
-  food: { title: 'Food seller', gives: { food: 0.7, medical: 0.6, ammo: 0.45, melee: 0.5, carry: 0.5, clothing: 0.5, salvage: 0.6, phone: 0.6 }, other: 0.3 },
-  doctor: { title: 'Doctor', gives: { medical: 0.8, food: 0.6, clothing: 0.4, salvage: 0.5, phone: 0.5, ammo: 0.35 }, other: 0.25 },
-  arms: { title: 'Arms dealer', gives: { gun: 0.6, ammo: 0.7, magazine: 0.6, part: 0.6, grenade: 0.7, armour: 0.6, melee: 0.4, medical: 0.5, food: 0.5 }, other: 0.2 },
+  doctor: { title: 'Doctor', gives: { medical: 0.8, clothing: 0.4, salvage: 0.5, phone: 0.5, ammo: 0.35 }, other: 0.25 },
+  arms: { title: 'Arms dealer', gives: { gun: 0.6, ammo: 0.7, magazine: 0.6, part: 0.6, grenade: 0.7, armour: 0.6, melee: 0.4, medical: 0.5 }, other: 0.2 },
 };
 /** What they ask for a thing, as a share of its worth. */
 const ASKS = 1.5;
@@ -22,10 +21,9 @@ const MINDS = 3.5;
 /** How long one who has been told that it is theft may go on with it (s). */
 const SURE = 6;
 
-/** What one of a kind is worth, whole and clean. A day's food is about thirty. */
+/** What one of a kind is worth, whole and clean. A dressing is about twenty. */
 const WORTH = {
-  food: (d) => 4 + 30 * d.eat + 14 * Math.max(0, d.drink),
-  medical: (d) => (8 + 12 * d.tier) * ({ rot: 2, kit: 2 }[d.treats] ?? 1),
+  medical: (d) => (8 + 12 * d.tier) * (d.treats === 'kit' ? 2 : 1),
   ammo: (d) => 0.7 * (1 + d.tier),
   magazine: (d) => 5 + 4 * d.tier,
   gun: (d) => 25 + 45 * d.tier + (d.long ? 15 : 0),
@@ -65,10 +63,13 @@ export function dealer(world, person, shop) {
 }
 
 /** Whether whoever keeps a counter is at it. */
-export function minded(world, shop) {
+function minded(world, shop) {
   const p = world.person(shop.keeper);
   return !!p && apart(p, shop.place) < MINDS;
 }
+
+/** Whether somebody can trade at a counter as they stand. */
+export const attended = (world, person, shop) => near(world, person, shop.place.x, shop.place.y) && minded(world, shop) && !!dealer(world, person, shop);
 
 /** Moves a thing as `move` does. Over a counter it is bought or sold. */
 export function deal(world, person, item, to) {

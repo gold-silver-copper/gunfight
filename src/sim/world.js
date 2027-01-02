@@ -5,7 +5,6 @@ import { apart, clamp } from '../core/math.js';
 import { Rng } from '../core/rng.js';
 import { BREAK, GROUND, MAT, MATERIALS, OPAQUE } from './materials.js';
 import { Voxels } from './voxels.js';
-import { load, slide, tile } from './strips.js';
 import { Nav } from './nav.js';
 import { makePerson, settleBody, walk } from './people.js';
 import { pose } from './pose.js';
@@ -26,10 +25,10 @@ export const DT = 1 / 60;
 const CELL = 8;
 
 export class World {
-  constructor({ w, h, seed, x = 0, y = 0 }) {
+  constructor({ w, h, seed }) {
     this.seed = seed;
     this.rng = new Rng(seed ^ 0x5bd1e995);
-    this.vox = new Voxels(w, h, MAT.earth, x, y);
+    this.vox = new Voxels(w, h, MAT.earth);
     this.w = this.vox.w;
     this.h = this.vox.h;
     /** What the ground is surfaced with, eight cells a metre. */
@@ -45,7 +44,7 @@ export class World {
     this.items = new Items();
     /** Lockers and crates that hold things. */
     this.stores = [];
-    /** Loose things, each the box of matter it is. A ground from an older save has none. */
+    /** Loose things, each the box of matter it is. */
     this.things = [];
     this.doors = [];
     this.lamps = [];
@@ -81,40 +80,6 @@ export class World {
     this.onInteract = null;
     /** Called with each stage's name as it ends, when something measures. */
     this.probe = null;
-  }
-
-  /** Lay the first tiles before ready(). False while the source is fetching. */
-  load(source) {
-    return load(this, source);
-  }
-
-  /** Move one tile along either axis. Retire distant actors first. */
-  slide(dx, dy) {
-    return slide(this, dx, dy);
-  }
-
-  get sliding() { return !!this.moving; }
-
-  /** Before a save: cancel a request still waiting, or finish with the tiles in hand. */
-  finishSlide() {
-    if (this.right - this.x === this.w && this.top - this.y === this.h) this.moving = null;
-    else while (!this.advance()) continue;
-  }
-
-  tile(rect) {
-    return tile(this, rect);
-  }
-
-  /** Whether matter in this tile was written since it came in. */
-  touched({ x, y }) {
-    return this.vox.tiles?.has(this.vox.tileAt(x * 4, y * 4)) ?? false;
-  }
-
-  /** One slice per step. True when the whole new strip is open. */
-  advance() {
-    if (this.moving && !this.moving.next().done) return false;
-    this.moving = null;
-    return true;
   }
 
   /** Reads the walking grid once the matter is laid. */
@@ -187,11 +152,6 @@ export class World {
     if (p === this.player) this.notes.push({ text });
   }
 
-  get x() { return this.vox.x0 / 32; }
-  get y() { return this.vox.y0 / 32; }
-  get right() { return this.vox.x1 / 32; }
-  get top() { return this.vox.y1 / 32; }
-
   groundAt(x, y) {
     const a = Math.floor(x * CELL), b = Math.floor(y * CELL);
     return !this.vox.contains(x, y) ? 0 : this.ground[this.vox.fineAt(a, b)];
@@ -203,10 +163,9 @@ export class World {
   }
 
   surface(x0, y0, x1, y1, ground, roof = null) {
-    for (let b = Math.max(this.y * CELL, Math.round(y0 * CELL)); b < Math.min(this.top * CELL, Math.round(y1 * CELL)); b++) {
-      for (let a = Math.max(this.x * CELL, Math.round(x0 * CELL)); a < Math.min(this.right * CELL, Math.round(x1 * CELL)); a++) {
+    for (let b = Math.max(0, Math.round(y0 * CELL)); b < Math.min(this.gh, Math.round(y1 * CELL)); b++) {
+      for (let a = Math.max(0, Math.round(x0 * CELL)); a < Math.min(this.gw, Math.round(x1 * CELL)); a++) {
         const i = this.vox.fineAt(a, b);
-        if ((ground !== null && ground !== this.ground[i]) || (roof !== null && roof !== this.roof[i])) this.vox.tiles?.add(this.vox.tileAt(a >> 1, b >> 1));
         if (ground !== null) this.ground[i] = ground;
         if (roof !== null) this.roof[i] = roof;
       }
@@ -214,12 +173,11 @@ export class World {
   }
 
   strainKey(x, y, z) {
-    return this.source ? `${x},${y},${z}` : x + this.vox.nx * (y + this.vox.ny * z);
+    return x + this.vox.nx * (y + this.vox.ny * z);
   }
 
   glassKey(x, y) {
-    const a = Math.floor(x * 2), b = Math.floor(y * 2);
-    return this.source ? `${a},${b}` : a + 10000 * b;
+    return Math.floor(x * 2) + 10000 * Math.floor(y * 2);
   }
 
   glassAt(x, y) {

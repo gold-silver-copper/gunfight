@@ -51,13 +51,11 @@ export class Nav {
   }
 
   outside(a, b) {
-    const v = this.vox;
-    return a * 8 < v.x0 || b * 8 < v.y0 || a * 8 >= v.x1 || b * 8 >= v.y1;
+    return a < 0 || b < 0 || a >= this.w || b >= this.h;
   }
 
   off(a, b) {
-    const v = this.vox;
-    return a * 4 < v.x0 || b * 4 < v.y0 || a * 4 >= v.x1 || b * 4 >= v.y1;
+    return a < 0 || b < 0 || a >= this.fw || b >= this.fh;
   }
 
   /** Reads one brick column's four fine cells. */

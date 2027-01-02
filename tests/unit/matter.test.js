@@ -10,7 +10,6 @@ import { PROPS } from '../../src/data/props.js';
 import { Lay } from '../../src/map/lay.js';
 import { explode, smoky } from '../../src/sim/blasts.js';
 import { shows } from '../../src/sim/sight.js';
-import { pack, unpack } from '../../src/sim/save.js';
 import { def } from '../../src/data/catalogue.js';
 import { CARTRIDGES, LOADS } from '../../src/data/guns.js';
 
@@ -210,16 +209,16 @@ test('a frag against brick hides two people from one another along the wall for 
 
 test('wrecking a house gives the same bounded clouds each time and leaves old smoke alone', () => {
   const wreck = () => {
-    const old = field();
-    old.smokes.push({ x: 1, y: 8, r: 3.6, born: 0, life: 18, seed: 0.25 });
-    for (const x of [4, 9, 14, 19]) old.vox.box(x, 1, 0, x + 0.2, 15, 2.7, MAT.concrete);
-    const w = unpack(pack(old), old);
+    const w = field(), old = { x: 1, y: 8, r: 3.6, born: 0, life: 18, seed: 0.25 };
+    w.smokes.push({ ...old });
+    for (const x of [4, 9, 14, 19]) w.vox.box(x, 1, 0, x + 0.2, 15, 2.7, MAT.concrete);
+    w.ready();
     for (const x of [4, 9, 14, 19]) for (const y of [2, 6, 10, 14]) explode(w, { x: x - 0.05, y, z: 0.2, charge: 0.25 });
     for (let i = 0; i < 100; i++) {
       w.step();
       assert.ok(w.smokes.length <= 13);
     }
-    assert.deepEqual(w.smokes[0], old.smokes[0]);
+    assert.deepEqual(w.smokes[0], old);
     assert.ok(smoky(w, 0, 8, 2, 8));
     assert.equal(w.smokes.length, 13);
     return [w.digest(), w.smokes];

@@ -45,7 +45,7 @@ for (const f of all) {
       else if (!from.has(theirs)) wrong.push(`${at}: ${m[2]} exports no ${theirs}`);
     }
   }
-  if (/^src\/(core|sim|data|map|modes|land)\//.test(at)) {
+  if (/^src\/(core|sim|data|map|modes|journey)\//.test(at)) {
     for (const [re, why] of [[/Math\.random/, 'rolls outside dice'], [/\b(document|window|localStorage|performance)\./, 'touches the page'], [/\b(setTimeout|requestAnimationFrame)\(/, 'waits on a clock']]) if (re.test(code)) wrong.push(`${at}: ${why}`);
   }
   if (/\u2014/.test(text)) wrong.push(`${at}: has an em dash`);

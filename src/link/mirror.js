@@ -5,7 +5,6 @@
 import { put } from '../sim/items.js';
 import { Nav } from '../sim/nav.js';
 import { PARTS, idle } from '../sim/people.js';
-import { apply } from '../sim/strips.js';
 import { World } from '../sim/world.js';
 
 /** Takes news of a list into it: each thing stays the object it was. */
@@ -27,7 +26,7 @@ const stranger = (id) => ({ id, worn: {}, slots: [null, null, null], hands: null
 export class Mirror {
   /** The ground it opens on, and the first news of it. */
   constructor({ ground: g, ...first }) {
-    const w = (this.world = new World({ x: g.x, y: g.y, w: g.w, h: g.h, seed: 0 }));
+    const w = (this.world = new World({ w: g.w, h: g.h, seed: 0 }));
     Object.assign(w, { ground: g.ground, roof: g.roof, paint: [], nav: new Nav(Object.assign(w.vox, g.vox), g.ground, g.nav) });
     this.take(first);
   }
@@ -41,7 +40,6 @@ export class Mirror {
     const w = this.world, { steps, time, shots, sightVersion, mySight, events, sounds } = n;
     Object.assign(this, facts);
     w.notes.push(...n.notes);
-    for (const change of n.changes ?? []) apply(w, change);
     this.takeBricks(n.bricks);
     // After the matter, which counts them anew.
     Object.assign(w, { steps, time, shots, sightVersion, mySight, events, sounds, sky: n.sky ?? w.sky, smokes: n.smokes ?? w.smokes });

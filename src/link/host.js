@@ -3,17 +3,16 @@
 
 import { adopt, lead } from '../modes/auto.js';
 import { QuickFight, Sandbox } from '../modes/quick.js';
-import { Walk } from '../land/walk.js';
+import { Journey } from '../journey/run.js';
 import { explode } from '../sim/blasts.js';
 import { grips } from '../sim/grip.js';
 import { split, unload } from '../sim/items.js';
 import { bindQuick } from '../sim/loadout.js';
 import { hidden } from '../sim/sight.js';
 import { LastFight } from './death.js';
-import { Keeper } from './land.js';
 import { Teller } from './tell.js';
 
-const SESSIONS = { land: (o) => new Walk(o), quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o) };
+const SESSIONS = { journey: (o) => new Journey(o), quick: (o) => new QuickFight(o), sandbox: (o) => new Sandbox(o) };
 /** Steps of the fight played to nobody. */
 const REHEARSAL = 900;
 
@@ -23,7 +22,6 @@ export class Host {
     this.answer = answer;
     this.session = null;
     this.teller = null;
-    this.keeper = new Keeper();
     this.practice = this.rehearsal();
     this.line = Promise.resolve();
   }
@@ -33,26 +31,22 @@ export class Host {
     return (this.line = this.line.then(() => this[ask](rest)).then((out = {}) => this.answer({ id, out }, handed(out))).catch((e) => this.answer({ id, error: e.message })));
   }
 
-  async begin({ kind, options, previous, look = null }) {
+  begin({ kind, options, look = null }) {
     const session = SESSIONS[kind](options);
     if (look) session.me.look = look;
-    const out = this.take(session);
-    if (kind !== 'land') return out;
-    await this.keeper.writing;
-    this.keeper.stamp = previous;
-    return this.kept(out);
+    return this.kept(this.take(session));
   }
 
-  async resume({ stamp }) {
-    return this.take(await this.keeper.open(stamp));
+  /** On to the next stop of a journey. */
+  onward() {
+    this.session.onward();
+    return this.kept(this.arrive());
   }
 
-  /** An answer, once the land is kept as it is now. */
-  async kept(out = {}, death = false) {
-    return { ...out, save: await this.keeper.save(this.session, death) };
+  /** An answer with what is to be kept of the session, for a page to keep: null if there is nothing any more. */
+  kept(out) {
+    return this.session.keep ? { ...out, kept: this.session.keep() } : out;
   }
-
-  save() { return this.kept(); }
 
   take(session) {
     this.session?.end?.();
@@ -71,7 +65,8 @@ export class Host {
   /** What the page is told after a step, or after anything that may change something. */
   tell(whole = false) {
     const s = this.session, { over, clock } = s;
-    const facts = { over, clock, date: s.date, prompt: s.prompt(), dark: hidden(s.world, s.me), grips: grips(s.world, s.me) };
+    const facts = { over, clock, prompt: s.prompt(), lines: s.lines?.() ?? null, dark: hidden(s.world, s.me), grips: grips(s.world, s.me) };
+    if (whole || over) facts.card = s.card?.();
     if (whole) Object.assign(facts, { kind: s.kind, options: s.options, short: s.short, g: { gates: s.g.gates?.map(({ x, y }) => ({ x, y })) } });
     return { facts, news: this.teller.tell() };
   }
@@ -94,8 +89,7 @@ export class Host {
         return { ...update, cost };
       }),
     };
-    if (s.kind !== 'land') return out;
-    return s.over && !over ? this.kept(out, true) : { ...out, save: this.keeper.now(s) };
+    return s.over && !over ? this.kept(out) : out;
   }
 
   /** An act with the things it names, or none if one is gone. */
@@ -110,18 +104,6 @@ export class Host {
   kit({ what, item }) {
     const { world, me } = this.session, i = world.items.get(item);
     return { why: i ? ({ split, unload }[what](world, me, i).why ?? '') : '' };
-  }
-
-  sleep() {
-    const why = this.session.awake();
-    if (why) return { message: why };
-    const message = this.session.sleep();
-    return this.kept({ ...this.arrive(), message }, this.session.over === 'dead');
-  }
-
-  another() {
-    this.session.another();
-    return this.kept(this.arrive());
   }
 
   leave() {
