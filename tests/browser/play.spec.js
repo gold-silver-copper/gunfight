@@ -167,7 +167,7 @@ test('the game opens with no connection once it has been seen', async ({ page, c
   }
   if (!server) await context.setOffline(true);
   await page.reload();
-  await expect(page.locator('#land')).toBeVisible();
+  await expect(page.locator('#journey')).toBeVisible();
   await page.locator('#quick').click();
   await page.locator('#fight').click();
   await steps(page, 5);

@@ -326,18 +326,16 @@ function yard(L, s, t, rng) {
 function causeway(L, s, t, rng) {
   const wide = rng.range(...t.deck), mid = s.y + s.h / 2 + rng.range(-1.5, 1.5);
   const a = mid - wide / 2, b = mid + wide / 2;
-  L.surface(s.x, s.y, s.x + s.w, s.y + s.h, 'mud');
+  // Deep water from one side of the ground to the other: there is no way round.
+  L.surface(s.x, 0, s.x + s.w, L.h, 'deep');
   L.surface(s.x, a, s.x + s.w, b, 'asphalt');
   for (const y of [a, b]) L.wall(s.x + 1, y, s.x + s.w - 1, y, 0.3, 'concrete', { h: 0.95, openings: gapsAlong(rng, s.w - 2, 3, 1.8) });
-  for (const [y0, y1] of [[s.y + 1, a - 1.6], [b + 1.6, s.y + s.h - 1]]) if (y1 - y0 > 2) ditch(L, rng, s.x + 3, (y0 + y1) / 2, s.x + s.w - 3, (y0 + y1) / 2, Math.min(3, y1 - y0), true);
   for (let k = 0, n = between(rng, t.posts); k < n; k++) {
     const x = s.x + (s.w * (k + 0.7)) / (n + 0.4), y = k % 2 ? a + 1.4 : b - 3.2;
     L.box(x, y, 0, x + 0.6, y + 1.9, 1, 'sand');
   }
   for (let k = 0; k < rng.int(2, 4); k++) scatter(L, rng, [s.x + 3, a + 0.6, s.x + s.w - 3, b - 0.6], rng.weighted(t.hulks), 1, 1, [0, 2]);
   L.zone('deck', [s.x + 1, a + 0.4, s.x + s.w - 1, b - 0.4]);
-  L.zone('flats', [s.x + 1, s.y + 1, s.x + s.w - 1, a - 0.6]);
-  L.zone('flats', [s.x + 1, b + 0.6, s.x + s.w - 1, s.y + s.h - 1]);
 }
 
 /** A drain cut in the ground, its spoil heaped along one side. */

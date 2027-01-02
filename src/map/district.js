@@ -23,9 +23,6 @@ const MOST_PEOPLE = 60, PATROLS = 4, PATROL = 3;
 const OTHERS = 2, OF_THEM = 4;
 /** What a block may hold, and how likely where it fits. */
 const SMALL = { home: 3, farmhouse: 2.4, ruin: 0.5 };
-/** What more there is of where a place lives by something, as so many times what is usual. */
-const LIVINGS = { farms: { farmhouse: 6, home: 1.5, warehouse: 1.5 }, rails: { warehouse: 5, works: 4 }, stone: { works: 6, cqb: 2 }, army: { base: 12, compound: 5, shelter: 3 }, sick: { ward: 10, office: 1.5 }, trade: { office: 3, warehouse: 2, home: 1.5 } };
-export const LIVES = Object.keys(LIVINGS);
 const BLOCKS = { home: 2, farmhouse: 0.8, office: 1.6, ward: 0.7, cqb: 1, cells: 0.6, ruin: 1, warehouse: 1.4, shelter: 0.6, works: 0.8, compound: 1, base: 0.4 };
 
 /** Cuts a rectangle into blocks, the cuts streets, each narrower than the one it leaves. */
@@ -44,9 +41,8 @@ function blocks(rng, [x0, y0, x1, y1], wide, streets) {
 }
 
 /** A theme for a block: one it has room for, seldom one there is already. */
-function themeFor(rng, b, used, { size, lives }) {
-  return rng.weighted(Object.entries(size === 'hamlet' ? SMALL : BLOCKS).map(([name, usual]) => {
-    const weight = usual * (LIVINGS[lives]?.[name] ?? 1);
+function themeFor(rng, b, used, size) {
+  return rng.weighted(Object.entries(size === 'hamlet' ? SMALL : BLOCKS).map(([name, weight]) => {
     const [[w, h], [mw, mh]] = THEMES[name].size, fits = b.w >= w - 4 && b.h >= h - 3;
     const over = Math.max(0, b.w * b.h - mw * mh) / 300;
     return [name, fits ? weight / (1 + over) / (1 + 3 * used.filter((u) => u === name).length) : 1e-6];
@@ -67,8 +63,8 @@ function dress(L, rng, [x0, y0, x1, y1]) {
   for (const [name, every] of [['barrier', 16], ['crate', 30], ['barrel', 34], ['drum', 60]]) scatter(L, rng, area, name, Math.round(long / every * rng.range(0.4, 1.3)), 0.7);
 }
 
-/** Lays a district out, for `makeGround`; `open` to the country round it, or banked in. */
-function lay(rng, { seed, quarter, mirrored, open = false, size = 'town', lives = null }) {
+/** Lays a district out, for `makeGround`, `size` being how big. */
+function lay(rng, { seed, quarter, mirrored, size = 'town' }) {
   const [wide, high] = SIZES[size], w = rng.range(...wide) + ROUND * 2, h = rng.range(...high) + ROUND * 2;
   const L = new Lay(Math.ceil(w), Math.ceil(h), quarter, mirrored), world = new World({ w: L.size[0], h: L.size[1], seed });
   L.world = world;
@@ -78,7 +74,7 @@ function lay(rng, { seed, quarter, mirrored, open = false, size = 'town', lives 
   const mid = { x: w / 2, y: h / 2 }, middle = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
   const heart = [...sites].sort((a, b) => apart(middle(a), mid) - apart(middle(b), mid))[0], used = [];
   for (const b of sites) {
-    b.name = b === heart && size !== 'hamlet' ? 'market' : themeFor(rng, b, used, { size, lives });
+    b.name = b === heart && size !== 'hamlet' ? 'market' : themeFor(rng, b, used, size);
     used.push(b.name);
     Object.assign(b, { x: b.x + PAVEMENT, y: b.y + PAVEMENT, w: b.w - PAVEMENT * 2, h: b.h - PAVEMENT * 2 });
     const first = L.zones.length;
@@ -90,31 +86,24 @@ function lay(rng, { seed, quarter, mirrored, open = false, size = 'town', lives 
     L.surface(...(along ? [s[0], s[1] + 0.8, s[2], s[3] - 0.8] : [s[0] + 0.8, s[1], s[2] - 0.8, s[3]]), 'asphalt');
   }
   for (const s of streets) dress(L, rng, s);
-  if (!open) edge(L, rng, L);
+  edge(L, rng, L);
   // In by a street that comes to one side, and the far side for a way out.
   const ends = (x) => streets.filter((s) => Math.abs(s[x] - inner[x]) < 0.01 && s[2] - s[0] > s[3] - s[1]).map((s) => (s[1] + s[3]) / 2);
   const start = { x: 2.6, y: rng.pick(ends(0)) ?? h / 2 }, exit = { x: L.w - 2.6, y: rng.pick(ends(2)) ?? h / 2 };
-  if (!open) L.box(start.x + 1.5, start.y - 2, 0, start.x + 1.8, start.y + 2, 2.7, 'concrete');
+  L.box(start.x + 1.5, start.y - 2, 0, start.x + 1.8, start.y + 2, 2.7, 'concrete');
   return { world, L, start, exit, sites, streets };
 }
 
-/** A town, a village or a hamlet as it stands in the country: a district with nothing round it. */
-export function townOf({ seed, size, lives }) {
+/** A town, a village or a hamlet before anyone comes to it. */
+export function townOf({ seed, size }) {
   const rng = new Rng(hash(seed, 'district'));
-  return makeGround({ seed, names: ['town'], quarter: rng.int(0, 3), mirrored: rng.chance(0.5), build: (dice, frame) => lay(dice, { ...frame, open: true, size, lives }) });
-}
-
-/** A district before anyone comes to it. */
-export function streetsOf(seed, weather = null) {
-  const rng = new Rng(hash(seed, 'district'));
-  const g = makeGround({ seed, names: ['district'], quarter: rng.int(0, 3), mirrored: rng.chance(0.5), build: lay }), { world } = g;
-  world.sky = skyFor(seed, weather);
-  return { g, rng };
+  return makeGround({ seed, names: [size], quarter: rng.int(0, 3), mirrored: rng.chance(0.5), build: (dice, frame) => lay(dice, { ...frame, size }) });
 }
 
 /** Quick play's own ground: the player at its edge and everyone who holds it. */
 export function district({ seed, kit = 'operator', weather = null, others = true }) {
-  const { g, rng } = streetsOf(seed, weather), { world } = g;
+  const g = townOf({ seed, size: 'town' }), rng = new Rng(hash(seed, 'held')), { world } = g;
+  world.sky = skyFor(seed, weather);
   const me = world.add({ team: 'player', x: g.start.x, y: g.start.y, player: true, face: Math.atan2(g.exit.y - g.start.y, g.exit.x - g.start.x) });
   issue(world, me, kit, { rng, band: 'armband.blue' });
   let left = MOST_PEOPLE - PATROLS * PATROL;

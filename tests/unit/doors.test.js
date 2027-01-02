@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { handle, hang, hitDoor, tear } from '../../src/sim/doors.js';
 import { die } from '../../src/sim/health.js';
 import { hold } from '../../src/sim/items.js';
-import { pack, unpack } from '../../src/sim/save.js';
 import { World } from '../../src/sim/world.js';
 
 function start(id = 'grenade.frag') {
@@ -131,22 +130,6 @@ test('shooting a patch away or tearing off the leaf trips a smoke grenade once',
     assert.equal(world.smokes.length, 1);
     assert.equal(world.items.get(item.id), null);
   }
-});
-
-test('a kept world keeps the hands at the door, then the grenade on it', () => {
-  const room = start(), halfway = unpack(pack(room.world), room.world);
-  assert.equal(halfway.player.task.door, room.door.id);
-  assert.deepEqual(halfway.player.task.target, room.me.task.target);
-  run(halfway, 75);
-  const world = unpack(pack(halfway), halfway);
-  const door = world.doors[0], item = world.items.get(room.item.id);
-  assert.equal(door.grenade, item);
-  assert.equal(item.place.in, door);
-  one({ world, item });
-  run(world, 90);
-  tear(world, door);
-  assert.equal(world.thrown[0].item, item);
-  one({ world, item });
 });
 
 test('a rigged door is taken off only from the side it hangs on', () => {

@@ -2,11 +2,11 @@
 // not evenly: whole at one end of a street, and at the other down to the floors.
 
 import { Rng, hash } from '../core/rng.js';
-import { Lay } from '../map/lay.js';
-import { scatter } from '../map/sites.js';
+import { Lay } from './lay.js';
+import { scatter } from './sites.js';
 import { GROUND } from '../sim/materials.js';
 import { middle } from '../sim/things.js';
-import { noise } from './relief.js';
+import { noise } from '../core/noise.js';
 
 /** From how much harm on walls are broken, and from how much there is hardly anything left, as shares of all there is. */
 const TORN = 0.54, GONE = 0.63;

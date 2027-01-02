@@ -122,7 +122,7 @@ function places(g, r) {
 }
 
 /** Puts `counts[n]` hostiles on each site, never in sight of the start. */
-export function garrison(g, { rng, counts, minimum = 8 }) {
+export function garrison(g, { rng, counts, minimum = 8, boost = 0 }) {
   const { world, start } = g;
   const band = rng.pick(BANDS.slice(1));
   const taken = [];
@@ -139,7 +139,7 @@ export function garrison(g, { rng, counts, minimum = 8 }) {
       if (taken.some((o) => apart(o, q) < 1.2)) continue;
       taken.push(q);
       const kind = rng.weighted(t.who);
-      here.push(addHostile(world, rng, { x: q.x, y: q.y, kind, boost: t.tier, band, posture: rng.weighted(t.postures), beat: rng.chance(t.patrols) ? beat(rng, r) : null }));
+      here.push(addHostile(world, rng, { x: q.x, y: q.y, kind, boost: t.tier + boost, band, posture: rng.weighted(t.postures), beat: rng.chance(t.patrols) ? beat(rng, r) : null }));
     }
     for (let k = 0; k < here.length; k += 4) muster(world, here.slice(k, k + 4), { helps: n % 3 === 0 && k === 0 ? 0 : Infinity });
   });

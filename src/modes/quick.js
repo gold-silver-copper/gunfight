@@ -20,7 +20,7 @@ const QUIET = 14, AGAIN = 9;
 const WAY_OUT = 3.5;
 
 /** What a fight keeps: its ground, its clock, its end. */
-class Fight {
+export class Fight {
   constructor(kind, options, g) {
     Object.assign(this, { kind, options, g, clock: 0, over: null });
   }

@@ -9,7 +9,6 @@ import { apply, hurt, inspectBody, treats } from './health.js';
 import { arms, legs, slowness, tremble, unsteady } from './body.js';
 import { eyeHeight, flat, gunHeight, outrun, topple } from './people.js';
 import { letGo, take, within } from './grip.js';
-import { eat } from './needs.js';
 import { launch } from './rounds.js';
 import { release } from './blasts.js';
 import { strike } from './matter.js';
@@ -340,11 +339,7 @@ function slot(world, p, n) {
   const it = world.items.ownedBy(p).filter((i) => i.def === want).sort((a, b) => (a.uses ?? 0) - (b.uses ?? 0))[0];
   if (!it) return;
   if (p.task?.kind === 'treat') return;
-  if (d.kind === 'food') {
-    if (!p.needs) return;
-    p.task = { kind: 'eat', item: it, key: n, t: 0, time: d.seconds ?? (d.eat > 0 ? 5 : 2.5), slow: 0.6 };
-    world.sound(p, 'cloth', 1);
-  } else if (d.kind === 'medical') {
+  if (d.kind === 'medical') {
     const wound = treats(p, d);
     // Feeling for a wound that is not there takes as long as a look, so a tap leaks nothing.
     p.task = { kind: 'treat', item: it, key: n, t: 0, time: wound ? d.seconds : 2, slow: 0.45, wound };
@@ -473,10 +468,6 @@ const TASKS = {
     if (it === p.hands) world.emit({ kind: 'checked', person: p.id, gun: it.id, ...gunCheck(it) });
   },
   inspect(world, p) { world.emit({ kind: 'inspected', person: p.id, wounds: inspectBody(p) }); },
-  eat(world, p, it) {
-    eat(p, spec(it));
-    if (--it.uses <= 0) world.items.drop(it);
-  },
   treat(world, p, it, t) {
     const d = spec(it), wound = treats(p, d);
     if (!wound) return world.say(p, 'NOTHING TO TREAT WITH THAT');

@@ -11,7 +11,6 @@ import { dropAt } from '../../src/sim/items.js';
 import { World } from '../../src/sim/world.js';
 import { QuickFight } from '../../src/modes/quick.js';
 import { explode } from '../../src/sim/blasts.js';
-import { bring, depart } from '../../src/sim/carry.js';
 import { eyeHeight, idle } from '../../src/sim/people.js';
 
 /** A host whose answers are copied, as a thread's are. */
@@ -112,10 +111,13 @@ test('things are moved, split and refused by number', async () => {
 test('one who left and came back is known to the page in full, and can be shot at by a door', async () => {
   const { host, ask } = link(), m = new Mirror(await ask('begin', { kind: 'quick', options: { seed: 2, theme: 'home' } })), { world: w, me } = host.session;
   await go(ask, m);
-  const p = w.people.find((q) => q !== me), kit = depart(w, p);
+  const p = w.people.find((q) => q !== me), kit = w.items.ownedBy(p), at = w.people.indexOf(p);
+  w.people.splice(at, 1);
+  for (const i of kit) w.items.list.delete(i.id);
   for (let k = 0; k < 3; k++) await go(ask, m);
   assert.equal(m.world.person(p.id), null);
-  bring(w, p, kit);
+  w.people.push(p);
+  for (const i of kit) w.items.list.set(i.id, i);
   await go(ask, m);
   alike(m, w, 'back again');
   const q = m.world.person(p.id);

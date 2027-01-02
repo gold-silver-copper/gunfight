@@ -28,8 +28,8 @@ test('the player looks as they chose', async () => {
   assert.deepEqual(host.session.me.look, look);
 });
 
-test('every food and every medicine has a look of its own', () => {
-  const all = [...ofKind('food'), ...ofKind('medical')].map((d) => [d.id, JSON.stringify(LOOKS[d.id.split('.')[1]])]);
+test('every medicine has a look of its own', () => {
+  const all = ofKind('medical').map((d) => [d.id, JSON.stringify(LOOKS[d.id.split('.')[1]])]);
   for (const [id, look] of all) assert.ok(look, `${id} has none`);
   assert.equal(new Set(all.map(([, look]) => look)).size, all.length);
 });

@@ -9,11 +9,11 @@ export function adopt(s) {
   s.me.mind.hurry = true;
 }
 
-/** Sends the player's mind on to the nearest foe, or to the way out when there is none. */
+/** Sends the player's mind on to where the session has it go, or the nearest foe, or to the way out when there is none. */
 export function lead(s) {
   const me = s.me, w = s.world;
   if (!me.mind) adopt(s);
   if (me.mind.foe || w.steps % 30 !== 0) return;
-  const [to = s.g.exit] = w.people.filter(fighting).sort((a, b) => apart(a, me) - apart(b, me));
+  const [foe] = w.people.filter((p) => fighting(p) || (p.undead && p.state !== 'dead')).sort((a, b) => apart(a, me) - apart(b, me)), to = s.goal ?? foe ?? s.g.exit;
   if (to) Object.assign(me.mind, { posture: 'free', waitAt: 0, home: { x: to.x, y: to.y }, goal: { x: to.x, y: to.y } });
 }

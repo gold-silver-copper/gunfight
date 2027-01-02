@@ -57,7 +57,7 @@ const numbered = (place) => {
   return on ? { ...rest, [on.worn ? 'by' : 'in']: on.id } : place;
 };
 /** The player's own, besides what is told of anyone. */
-const MINE = ['hp', ...STORES, 'deaf', 'load', 'stance', 'speed', 'ears', 'ready', 'quick', 'killedBy', 'wounds', 'limbs', 'recoil', 'needs'];
+const MINE = ['hp', ...STORES, 'deaf', 'load', 'stance', 'speed', 'ears', 'ready', 'quick', 'killedBy', 'wounds', 'limbs', 'recoil'];
 
 export class Teller {
   constructor(world) {
@@ -79,13 +79,12 @@ export class Teller {
   ground() {
     const w = this.world, v = w.vox, n = w.nav;
     v.dirty.clear();
-    if (w.source) w.changes = [];
     // With room for more, so the first hole does not make the page copy it all.
     const store = new Uint8Array(Math.ceil(v.used * 1.25 + 1024) * 512);
     store.set(v.store.subarray(0, v.used * 512));
     return {
-      x: w.x, y: w.y, w: w.w, h: w.h, ground: w.ground.slice(), roof: w.roof.slice(),
-      vox: { partial: v.partial, index: v.index.slice(), store, used: v.used, free: v.free, patterns: v.patterns, shared: v.shared }, nav: { fine: n.fine.slice(), level: n.level.slice(), way: n.way.slice() },
+      w: w.w, h: w.h, ground: w.ground.slice(), roof: w.roof.slice(),
+      vox: { index: v.index.slice(), store, used: v.used, free: v.free }, nav: { fine: n.fine.slice(), level: n.level.slice(), way: n.way.slice() },
     };
   }
 
@@ -101,7 +100,7 @@ export class Teller {
     const w = this.world;
     return {
       steps: w.steps, time: w.time, shots: w.shots, sightVersion: w.sightVersion, edits: w.vox.edits, mySight: w.mySight, notes: w.notes.splice(0), events: w.events, sounds: w.sounds,
-      sky: this.changed('sky', w.sky), changes: w.changes?.splice(0), bricks: this.tellBricks(), smokes: this.changed('smokes', w.smokes.length) !== null | this.changed('smoke', w.smokes.at(-1)) !== null ? w.smokes : null,
+      sky: this.changed('sky', w.sky), bricks: this.tellBricks(), smokes: this.changed('smokes', w.smokes.length) !== null | this.changed('smoke', w.smokes.at(-1)) !== null ? w.smokes : null,
       people: this.tellPeople(), items: this.tellItems(), doors: this.tellDoors(), lamps: this.lamps.news(w.lamps), stores: this.stores.news(w.stores), stains: this.stains.news(w.stains),
       fuel: this.fuel.news([...w.fuel].map(([id, f]) => ({ ...f, id }))), pieces: this.pieces.news(w.pieces), thrown: this.thrown.news(w.thrown),
     };

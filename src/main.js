@@ -16,14 +16,14 @@ import { Hud } from './ui/hud.js';
 import { Inventory } from './ui/inventory.js';
 import { Pace } from './ui/pace.js';
 import { Pages } from './ui/pages.js';
-import { loadSettings, landTitle, saveSettings } from './ui/store.js';
+import { journey, keepJourney, loadSettings, saveSettings } from './ui/store.js';
 
 const $ = (id) => document.getElementById(id);
 /** At most this many steps are caught up on in one frame. */
 const CATCH_UP = 3;
 
 /** What each kind of session is called while it is made. */
-const MAKING = { land: 'Laying the land', quick: 'Laying the ground', sandbox: 'Laying the ground' };
+const MAKING = { journey: 'Setting out', quick: 'Laying the ground', sandbox: 'Laying the ground' };
 
 class App {
   constructor() {
@@ -58,12 +58,7 @@ class App {
     $('view').addEventListener('webglcontextrestored', () => this.renderer.setup());
     addEventListener('resize', () => this.resize());
     for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => this.audio.start());
-    const away = () => {
-      this.pause();
-      if (this.session?.kind === 'land') this.save();
-    };
-    document.addEventListener('visibilitychange', () => { if (document.hidden) away(); });
-    addEventListener('pagehide', away);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
     this.applySettings();
     this.resize();
     const q = new URLSearchParams(location.search);
@@ -128,12 +123,12 @@ class App {
 
   /** Makes a session of a kind and goes to it; without a seed, on a fresh one. */
   async begin(kind, options = {}) {
-    if (kind === 'land' && this.land && !confirm('Replace the saved land?')) return;
-    const made = await this.goTo(MAKING[kind], 'begin', { kind, previous: this.land?.stamp, options: { ...options, seed: options.seed ?? this.freshSeed() }, look: this.chosen() ?? anyone(new Rng(this.freshSeed())) });
+    if (kind === 'journey' && this.journey && !confirm('Give up the journey you are on?')) return;
+    const made = await this.goTo(MAKING[kind], 'begin', { kind, options: { ...options, seed: options.seed ?? this.freshSeed() }, look: this.chosen() ?? anyone(new Rng(this.freshSeed())) });
     if (!made) return;
     const { short, g } = this.session;
     if (short > 0) this.hud.note(`ONLY ${options.enemies - short} WOULD FIT HERE`);
-    if (g.gates) this.hud.note(`${keyName(this.input.keys.map)} SHOWS THE MAP`, 6);
+    if (g.gates && kind !== 'journey') this.hud.note(`${keyName(this.input.keys.map)} SHOWS THE MAP`, 6);
   }
 
   play() {
@@ -167,31 +162,19 @@ class App {
   }
 
   async toTitle(message = '') {
-    if (this.session?.kind === 'land') {
-      this.pages.show('wait', 'Keeping the land');
-      await this.save();
-      message ||= this.saveError;
-    }
     if (this.session) this.far.ask('leave');
     this.session = null;
     this.kit.hide();
     $('hud').hidden = true;
     if (this.audio.ctx) this.audio.hush();
-    this.land = await landTitle().catch(() => null);
+    await this.keeping;
+    this.journey = await journey().catch(() => null);
     this.pages.show('title', message);
   }
 
-  saved(save) {
-    if (!save) return;
-    this.lastSave = save;
-    this.saveError = save.error ? `The land was not saved: ${save.error}` : '';
-    if (save.error) this.hud.note(this.saveError.toUpperCase(), 10);
-    if (save.stamp) this.land = { stamp: save.stamp };
-  }
-
-  save() {
-    this.saving ??= this.far.ask('save').then(({ save }) => this.saved(save), (e) => this.saved({ error: e.message })).finally(() => { this.saving = null; });
-    return this.saving;
+  /** Keeps a journey as it stands, or nothing of one that is over. */
+  keep(kept) {
+    this.keeping = keepJourney(kept).catch((e) => this.hud.note(`THE JOURNEY COULD NOT BE KEPT: ${e.message.toUpperCase()}`, 10));
   }
 
   /** Goes to what was asked for, or back to all as it was if nothing came of it. Returns whether anything did. */
@@ -199,16 +182,19 @@ class App {
     const opening = await this.make(words, ask, more);
     if (!opening) return false;
     if (opening.ground) this.take(new Mirror(opening));
-    if (this.session.over) this.pages.show('dead', this.session);
+    if (this.session.card) this.pages.show('card', this.session);
     else this.play();
-    if (opening.message) this.hud.note(opening.message.toUpperCase(), 6);
-    this.saved(opening.save);
+    if (opening.kept !== undefined) this.keep(opening.kept);
     return true;
   }
 
-  load() { return this.goTo('Back in the land', 'resume', { stamp: this.land.stamp }); }
-  another() { return this.goTo('Another life', 'another'); }
-  sleep() { return this.goTo('Asleep', 'sleep'); }
+  /** From the morning of the day a kept journey had come to, or on to the next stop of this one. */
+  load() {
+    const { content, ...options } = this.journey;
+    return this.goTo('Back on the road', 'begin', { kind: 'journey', options });
+  }
+
+  onward() { return this.goTo('On the road', 'onward'); }
 
   keys() {
     const i = this.input, s = this.session;
@@ -227,7 +213,6 @@ class App {
     }
     if (i.take('pace')) this.meter.toggle();
     if (this.pages.open || !s) return;
-    if (i.take('sleep') && s.kind === 'land' && !s.over) this.sleep();
     if (i.take('help')) this.pages.show('controls', 'close');
     if (this.kit.open) {
       if (i.take('reload')) this.kit.key1('turn');
@@ -266,9 +251,9 @@ class App {
     this.asked = true;
     try {
       const intents = Array.from({ length: n }, () => this.intent());
-      const { news, save } = await this.far.ask('go', { intents, watched });
+      const { news, kept } = await this.far.ask('go', { intents, watched });
       if (this.session !== s) return;
-      this.saved(save);
+      if (kept !== undefined) this.keep(kept);
       this.told.push(...news);
     } catch (e) {
       console.error(e);

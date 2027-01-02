@@ -71,8 +71,8 @@ export function inReach(world, { x, y, z }, radius) {
   const v = world.vox, g = v.ground, cx = x * RES, cy = y * RES, cz = z * RES + g, r = radius * RES;
   const out = [];
   for (let bz = Math.max(g >> 3, Math.floor((cz - r) / 8)); bz <= Math.min(v.bz - 1, Math.floor((cz + r) / 8)); bz++) {
-    for (let by = Math.max(v.y0 >> 3, Math.floor((cy - r) / 8)); by <= Math.min((v.y1 >> 3) - 1, Math.floor((cy + r) / 8)); by++) {
-      for (let bx = Math.max(v.x0 >> 3, Math.floor((cx - r) / 8)); bx <= Math.min((v.x1 >> 3) - 1, Math.floor((cx + r) / 8)); bx++) {
+    for (let by = Math.max(0, Math.floor((cy - r) / 8)); by <= Math.min(v.by - 1, Math.floor((cy + r) / 8)); by++) {
+      for (let bx = Math.max(0, Math.floor((cx - r) / 8)); bx <= Math.min(v.bx - 1, Math.floor((cx + r) / 8)); bx++) {
         const brick = v.brickAt(bx, by, bz), far = Math.hypot(bx * 8 + 4 - cx, by * 8 + 4 - cy, bz * 8 + 4 - cz);
         if (v.index[brick] !== 0 && far < r + 7) out.push([brick, far]);
       }
