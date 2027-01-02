@@ -84,14 +84,16 @@ test('ten days are gone through one after another, and what one had is there the
     assert.equal(s.over, null, 'out by the way in');
     finish(s);
     assert.ok(s.met, `${what}: done, and not noticed`);
-    const had = w.items.ownedBy(me).map((i) => i.def).sort();
+    const had = w.items.ownedBy(me).map((i) => i.def).sort(), wore = [me.hands?.def, ...me.slots.map((i) => i?.def), ...Object.entries(me.worn).map(([k, i]) => `${k} ${i.def}`).sort()];
     press(s, s.g.exit);
     assert.equal(s.over, stop.last ? 'won' : 'through', what);
     if (stop.last) break;
     const kept = structuredClone(s.keep());
     s.onward();
     assert.deepEqual(s.world.items.ownedBy(s.me).map((i) => i.def).sort(), had, `${what}: something was lost or made`);
-    assert.ok(s.me.hands === null || s.me.hands.place.in === s.me);
+    const held = (p) => [p.hands?.def, ...p.slots.map((i) => i?.def), ...Object.entries(p.worn).map(([k, i]) => `${k} ${i.def}`).sort()];
+    assert.deepEqual(held(s.me), wore, `${what}: what was in hand or worn is not`);
+    assert.ok(!s.me.hands || s.me.held, 'a gun in hand that nobody holds');
     const again = new Journey(kept);
     assert.equal(again.stop.title, s.stop.title);
     assert.deepEqual(again.world.items.ownedBy(again.me).map((i) => i.def).sort(), had, 'not what was kept');

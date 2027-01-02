@@ -42,6 +42,8 @@ export class Journey extends Fight {
     const { stop } = this, g = (this.g = groundOf(stop)), w = g.world, me = w.add({ team: 'player', x: g.start.x, y: g.start.y, face: Math.atan2(g.exit.y - g.start.y, g.exit.x - g.start.x), player: true });
     if (this.kept) unpack(w, me, structuredClone(this.kept));
     else issue(w, me, 'traveller', { rng: new Rng(hash(this.options.seed, 'kit')), band: 'armband.blue', marked: true });
+    // Among friends one need not hide.
+    me.torch = !!stop.camp;
     g.gates = [g.exit];
     w.events = [];
     w.onInteract = (p) => { if (p === me && this.atExit && this.met) this.leave(); };
@@ -123,9 +125,9 @@ export class Journey extends Fight {
 
   /** The two lines over the fight: what is asked, and how far along one is. */
   lines() {
-    const { stop, me, g } = this, out = `WAY OUT ${towards(me, g.exit)}`;
-    const now = this.met ? out : { clear: () => `${this.left} LEFT`, take: () => `THE CASE ${towards(me, this.goal)}`, hold: () => `${Math.ceil(HOLDS - this.clock)} S` }[stop.asks]();
-    return { left: `${this.met && stop.asks !== 'reach' && !stop.camp ? 'DONE' : ORDERS[stop.asks].toUpperCase()}   ${now}`, right: stop.camp ? `NIGHT ${stop.day}` : `DAY ${stop.day} OF ${DAYS}   ${stop.title.toUpperCase()}` };
+    const { stop, me, g, world: w } = this, out = `WAY OUT ${towards(me, g.exit)}`;
+    const shops = stop.camp ? w.stores.filter((s) => s.trade).map((s) => `${TRADES[s.trade].title.toUpperCase()} ${towards(me, s.place)}`).join('   ') : '', now = shops || (this.met ? out : { clear: () => `${this.left} LEFT`, take: () => `THE CASE ${towards(me, this.goal)}`, hold: () => `${Math.ceil(HOLDS - this.clock)} S` }[stop.asks]());
+    return { left: stop.camp ? now : `${this.met && stop.asks !== 'reach' ? 'DONE' : ORDERS[stop.asks].toUpperCase()}   ${now}`, right: stop.camp ? `NIGHT ${stop.day}` : `DAY ${stop.day} OF ${DAYS}   ${stop.title.toUpperCase()}` };
   }
 
   /** All that the pages between say of a stop, and of the road. */

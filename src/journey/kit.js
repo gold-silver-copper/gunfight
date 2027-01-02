@@ -1,6 +1,6 @@
 // What goes along from one day to the next: a body, and all that is on it.
 
-import { refresh } from '../sim/items.js';
+import { put, refresh } from '../sim/items.js';
 
 /** What a night mends: hit points, and how much of a hurt limb is still hurt. What a wound left open costs by morning, each and at most. */
 const RESTED = 30, LEFT = 0.35, OPEN = 9, OPEN_MOST = 30;
@@ -22,8 +22,13 @@ export function unpack(world, me, { p, body, items }) {
   Object.assign(me, body);
   for (const i of items) {
     i.id = world.items.next++;
-    if (i.place.in === p) i.place = { ...i.place, in: me };
     world.items.list.set(i.id, i);
+    // What was on them is put on again, so hands and slings know of it.
+    if (i.place.in === p) {
+      const place = { ...i.place, in: me };
+      i.place = null;
+      put(i, place);
+    }
   }
   refresh(world, me);
 }

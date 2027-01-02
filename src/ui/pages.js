@@ -13,6 +13,8 @@ import { replay } from './replay.js';
 import { ACTIONS, keyName } from './input.js';
 import { tip, tips } from './tips.js';
 
+/** How somebody is, in words. */
+const well = (hp) => (hp > 90 ? 'in one piece' : hp > 65 ? 'sore' : hp > 35 ? 'badly hurt' : 'barely standing');
 /** About how many, as word of it gets about. */
 const say = (n) => (n < 5 ? 'a few' : n < 8 ? 'about half a dozen' : n < 12 ? 'ten or so' : 'more than a dozen');
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -182,7 +184,7 @@ export class Pages {
   /** The morning of a day, or the evening at a camp. */
   card(session) {
     const { card: c } = session;
-    return h('main.sheet.wide', h('p.quiet', c.camp ? `The night after day ${c.day}` : `Day ${c.day} of ${c.of}`), h('div.stop', h('div', this.brief(c), h('p.fact', h('span', 'You'), c.hp >= 95 ? 'in one piece' : `${c.hp} in a hundred`)), c.camp ? null : plan(session)),
+    return h('main.sheet.wide', h('p.quiet', c.camp ? `The night after day ${c.day}` : `Day ${c.day} of ${c.of}`), h('div.stop', h('div', this.brief(c), h('p.fact', h('span', 'You'), well(c.hp))), c.camp ? null : plan(session)),
       this.days(c, c.camp ? c.day + 1 : c.day), h('div.row', this.item('Go', () => this.app.play(), { first: true, id: 'go', key: 'Enter' }), this.item('Title', () => this.app.toTitle(), { letter: 'M' })));
   }
 
@@ -190,7 +192,7 @@ export class Pages {
   through({ card: c }) {
     const n = c.next;
     return h('main.sheet.end', h('p.quiet', c.camp ? 'The fire is out' : `Day ${c.day} is behind you`), h('h1', n.camp ? 'Night' : `Day ${n.day}`), h('p.order', n.title), h('p', n.brief),
-      h('p.quiet', `${c.tally.killed} dead by your hand, ${clock(c.tally.time)} on your feet. You are at ${c.hp} in a hundred.`), this.days(c, n.camp ? c.day + 1 : n.day),
+      h('p.quiet', `${c.tally.killed} dead by your hand, ${clock(c.tally.time)} on your feet. You are ${well(c.hp)}.`), this.days(c, n.camp ? c.day + 1 : n.day),
       h('div.row', this.item('Go on', () => this.app.onward(), { first: true, id: 'onward', key: 'Enter' }), this.item('Title', () => this.app.toTitle(), { letter: 'M' })));
   }
 
