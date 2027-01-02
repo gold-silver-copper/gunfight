@@ -1,5 +1,5 @@
 // How hard each day of a journey is for a mind at the player's keys, who sets
-// out on it fresh, as a castaway with what the days before would have brought:
+// out on it fresh, with what the days before would likely have brought:
 //   node tools/road.mjs 1,2,3 [whole]
 // With `whole` it goes the road from its first day until it falls.
 
@@ -7,11 +7,12 @@ import { lead } from '../src/modes/auto.js';
 import { Journey } from '../src/journey/run.js';
 import { planRoad } from '../src/journey/road.js';
 import { Rng, hash } from '../src/core/rng.js';
+import { move } from '../src/sim/items.js';
 import { issue } from '../src/sim/loadout.js';
 
 const [seeds = '1,2,3,4,5,6', whole] = process.argv.slice(2), days = new Map(), ends = [];
 /** What one is likely to have by then. */
-const kitOf = (day) => (day < 3 ? null : day < 6 ? 'militia' : 'rifleman');
+const kitOf = (day) => (day < 6 ? null : 'rifleman');
 
 function play(s) {
   const from = s.me.hp;
@@ -22,6 +23,7 @@ function play(s) {
     const t = performance.now();
     s.step();
     worst = Math.max(worst, performance.now() - t);
+    if (!s.met && s.g.case && Math.hypot(s.me.x - s.g.case.place.x, s.me.y - s.g.case.place.y) < 1.4) move(s.world, s.me, s.g.case, { at: 'any' });
     if (s.met && s.atExit && !s.over) s.leave();
   }
   return { over: s.over ?? 'late', clock: s.clock, hp: s.me.hp, from, worst, left: s.left };

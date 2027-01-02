@@ -14,7 +14,7 @@ import { ACTIONS, keyName } from './input.js';
 import { tip, tips } from './tips.js';
 
 /** About how many, as word of it gets about. */
-const say = (n) => (n < 5 ? 'a few' : n < 8 ? 'half a dozen' : n < 12 ? 'ten' : 'fifteen');
+const say = (n) => (n < 5 ? 'a few' : n < 8 ? 'about half a dozen' : n < 12 ? 'ten or so' : 'more than a dozen');
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 export class Pages {
@@ -176,7 +176,7 @@ export class Pages {
   brief(c) {
     const row = (name, words) => h('p.fact', h('span', name), words);
     return [h('h1', c.title), h('p.order', c.order), h('p', c.brief), row('The light', SKIES[c.sky][1].name),
-      c.camp ? null : row('Word is', c.living > 0 && c.dead > 0 ? 'there are men there, and the dead' : c.living > 0 ? `about ${say(c.living)} men, and armed` : `the dead, ${c.dead > 20 ? 'and a great many' : 'a good few'}`)];
+      c.camp ? null : row('Word is', c.living > 0 && c.dead > 0 ? 'there are men there, and the dead' : c.living > 0 ? `${say(c.living)} men, and armed` : `the dead, ${c.dead > 20 ? 'and a great many' : 'a good few'}`)];
   }
 
   /** The morning of a day, or the evening at a camp. */

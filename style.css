@@ -37,7 +37,7 @@ kbd { font: inherit; }
 .quick img { width: 86%; height: 1.9rem; object-fit: contain; margin-top: 0.6rem; }
 .quick .n { position: absolute; right: 4px; bottom: 0; font-size: 0.8rem; }
 .prompt, .notes { position: absolute; left: 50%; transform: translateX(-50%); text-align: center; white-space: pre-line; }
-.asked, .day { position: absolute; top: 1.1rem; font-size: 1.05rem; }
+.asked, .day { position: absolute; top: 1.1rem; font-size: 1.05rem; white-space: pre; }
 .asked { left: 1.3rem; } .day { right: 1.3rem; color: var(--quiet); }
 .prompt { bottom: 22%; font-size: 1.08rem; }
 .notes { top: 15%; color: #f3dfae; font-size: 1.08rem; }

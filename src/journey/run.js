@@ -41,7 +41,7 @@ export class Journey extends Fight {
   arrive() {
     const { stop } = this, g = (this.g = groundOf(stop)), w = g.world, me = w.add({ team: 'player', x: g.start.x, y: g.start.y, face: Math.atan2(g.exit.y - g.start.y, g.exit.x - g.start.x), player: true });
     if (this.kept) unpack(w, me, structuredClone(this.kept));
-    else issue(w, me, 'castaway', { rng: new Rng(hash(this.options.seed, 'kit')), band: 'armband.blue', marked: true });
+    else issue(w, me, 'traveller', { rng: new Rng(hash(this.options.seed, 'kit')), band: 'armband.blue', marked: true });
     g.gates = [g.exit];
     w.events = [];
     w.onInteract = (p) => { if (p === me && this.atExit && this.met) this.leave(); };
